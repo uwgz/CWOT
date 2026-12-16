@@ -1,0 +1,110 @@
+{# Stock › Property: rental property (rent and expenses per item, how much has come back) and business equipment
+   (cost, used up, value now). #}
+{% from "_ui.html" import card_head, hint, delete_with_confirmation %}
+<div class="card mt-3" id="rentals">
+  {% call card_head('Property') %}
+    <span class="{{ hint }}">Owned and used for years · bought as property in Finance, not as an expense</span>
+  {% endcall %}
+  <h3 class="mb-2 text-[13px] font-bold">{{ _('Rental property') }} <span class="font-normal text-muted">· {{ _('rented out, not sold · rent and expenses come from Finance') }}</span></h3>
+  {% if rentals %}
+  <div class="tbl"><table>
+    <thead><tr>
+      <th>Item</th><th class="num">Owned</th><th class="num">Rent ({{ cur }})</th><th class="num">Cost</th>
+      <th class="num">Rent received</th><th class="num">Expenses</th><th class="num">Earned</th><th>Paid back</th>
+      {% if can_rent %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for i in rentals %}
+      {% set s = rental_stats[i.id] %}
+      <tr class="{{ 'opacity-60' if not i.is_active }}">
+        <td><b>{{ i.name }}</b>{% if not i.is_active %} <span class="badge">Stopped</span>{% endif %}
+          {% if i.note %}<span class="block text-xs text-muted">{{ i.note }}</span>{% endif %}</td>
+        <td class="num">{{ i.quantity|money }}</td>
+        <td class="num">{{ i.rate|amount }} <span class="block text-[11px] text-faint">{{ i.rate_label }}</span></td>
+        <td class="num">{{ i.cost|amount if i.cost else '—' }}</td>
+        <td class="num text-good">{{ s.income|amount }}</td>
+        <td class="num text-bad">{{ s.expenses|amount }}</td>
+        <td class="num font-semibold">{{ s.net|amount }}</td>
+        <td class="min-w-[150px]">
+          {% if i.cost <= 0 %}
+            <span class="text-xs text-faint" data-tip="Add what it cost you to see when it pays for itself">No cost entered</span>
+          {% elif s.paid_back %}
+            <span class="text-xs font-semibold text-good">✓ Paid for itself{% if i.breakeven_on %}<span class="block font-normal text-muted">on {{ i.breakeven_on|short_date }}</span>{% endif %}</span>
+          {% else %}
+            {# what it has earned back so far, and how much of its cost that is: 3,002,000 (75%) #}
+            <b class="block text-[13px] tabular-nums whitespace-nowrap" data-tip="{{ s.missing|amount }} {{ cur }} still to earn">{{ [s.net, 0]|max|amount }} ({{ s.paid_pct }}%)</b>
+            <span class="block text-[11px] text-faint">
+              {%- if s.estimate_label %}about {{ s.estimate_label }}{% elif s.count %}costs more than it earns{% else %}no rent yet{% endif -%}
+            </span>
+          {% endif %}
+        </td>
+        {% if can_rent %}
+        <td class="row-actions"><div class="flex justify-end gap-1">
+          <button type="button" class="icon-btn" data-open-modal="rentalModal" aria-label="Edit {{ i.name }}" data-menu-label="{{ _('Edit') }}"
+                  data-rental='{{ {"id": i.id, "kind": "rental", "name": i.name, "quantity": i.quantity, "rate": i.rate|plain_amount, "unit": i.rate_unit,
+                                   "cost": i.cost|plain_amount, "acquired_on": i.acquired_on.isoformat(), "note": i.note or "",
+                                   "years": ((i.useful_months or 36) / 12)|round(1)}|tojson }}'>{{ icon('edit') }}</button>
+          <form method="post" action="{{ url_for('stock.toggle_rental', item_id=i.id) }}" class="contents">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm" data-menu-label="{{ _('Stop renting') if i.is_active else _('Rent again') }}">{{ _('Stop' if i.is_active else 'Restart') }}</button>
+          </form>
+          {% if not s.income and not s.expenses %}
+          {{ delete_with_confirmation(url_for('stock.delete_rental', item_id=i.id),
+                                      'Delete ' ~ i.name ~ '?',
+                                      explain='Nothing has been recorded for it. Its purchase in Finance (if any) is removed too.',
+                                      name='Delete',
+                                      tip='Delete',
+                                      button_class='icon-btn text-bad') }}
+          {% endif %}
+        </div></td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="{{ hint }} mt-2.5">Earned = rent received − expenses. An item has paid for itself when it has earned what it cost.</p>
+  {% else %}
+    <p class="{{ hint }}">Nothing rented out yet. {% if can_rent %}Use <b>Property</b> › <b>Rental property</b> for chairs, tents, a car, a room … anything you rent out instead of selling.{% endif %}</p>
+  {% endif %}
+
+  <h3 class="mb-2 mt-6 text-[13px] font-bold">{{ _('Business equipment') }} <span class="font-normal text-muted">· {{ _('used to work, its cost spread over the years it is used') }}</span></h3>
+  {% if equipment %}
+  <div class="tbl"><table>
+    <thead><tr>
+      <th>Item</th><th class="num">Owned</th><th>Bought on</th><th class="num">Cost ({{ cur }})</th><th class="num">Years</th>
+      <th class="num">A month</th><th class="num">Used up so far</th><th class="num">Value now</th>
+      {% if can_rent %}<th></th>{% endif %}
+    </tr></thead>
+    <tbody>
+    {% for i in equipment %}
+      {% set s = equipment_stats[i.id] %}
+      <tr data-tip="{{ i.name }}: {{ i.cost|amount }} {{ cur }} spread over {{ s.months }} months · {{ s.months_left }} months left">
+        <td><b>{{ i.name }}</b>{% if i.note %}<span class="block text-xs text-muted">{{ i.note }}</span>{% endif %}</td>
+        <td class="num">{{ i.quantity|money }}</td>
+        <td class="whitespace-nowrap">{{ i.acquired_on|short_date }}</td>
+        <td class="num">{{ i.cost|amount }}</td>
+        <td class="num">{{ '%g'|format(s.months / 12) }}</td>
+        <td class="num text-muted">{{ s.per_month|amount }}</td>
+        <td class="num text-muted">{{ s.used|amount }}</td>
+        <td class="num font-semibold">{{ s.value|amount }}</td>
+        {% if can_rent %}
+        <td class="row-actions"><div class="flex justify-end gap-1">
+          <button type="button" class="icon-btn" data-open-modal="rentalModal" aria-label="Edit {{ i.name }}" data-menu-label="{{ _('Edit') }}"
+                  data-rental='{{ {"id": i.id, "kind": "equipment", "name": i.name, "quantity": i.quantity, "rate": "", "unit": "day",
+                                   "cost": i.cost|plain_amount, "acquired_on": i.acquired_on.isoformat(), "note": i.note or "",
+                                   "years": (s.months / 12)|round(1)}|tojson }}'>{{ icon('edit') }}</button>
+          {{ delete_with_confirmation(url_for('stock.delete_rental', item_id=i.id),
+                                      'Delete ' ~ i.name ~ '?',
+                                      explain='Its purchase in Finance is removed too, so profit no longer counts it.',
+                                      name='Delete', tip='Delete', button_class='icon-btn text-bad') }}
+        </div></td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="{{ hint }} mt-2.5">A month = cost ÷ the months it will be used: what profit counts each month (depreciation). Value now = cost − used up so far.</p>
+  {% else %}
+    <p class="{{ hint }}">No equipment yet. {% if can_rent %}Use <b>Property</b> › <b>Business equipment</b> for a computer, a fridge, a delivery motorbike … anything the business uses to work.{% endif %}</p>
+  {% endif %}
+</div>

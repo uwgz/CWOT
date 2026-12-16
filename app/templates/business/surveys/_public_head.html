@@ -1,0 +1,5 @@
+{# Business name and logo at the top of the public survey pages #}
+<div class="flex items-center gap-3 px-1">
+  {% if logo %}<img src="{{ logo }}" alt="" class="size-10 rounded-xl bg-white object-contain p-0.5">{% endif %}
+  <b class="truncate text-[15px]">{{ business.name }}</b>
+</div>

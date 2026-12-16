@@ -1,0 +1,50 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, empty_state, delete_with_confirmation %}
+{% block content %}
+{{ page_head('Notifications', '') }}
+{% macro note_row(n) -%}
+<div class="group flex items-center gap-1 border-b border-line last:border-b-0 hover:bg-hover">
+  <a href="{{ url_for('notifications.open_notification', note_id=n.id) }}" class="flex min-w-0 flex-1 items-start gap-3 px-1 py-3 no-underline">
+    <span class="grid size-9 flex-none place-items-center rounded-[10px] [&_svg]:size-[18px]" style="background:{{ n.color }}1f;color:{{ n.color }}">{{ icon(n.icon) }}</span>
+    <span class="min-w-0 flex-1">
+      <span class="block text-[13px] {{ 'font-semibold text-ink' if not n.read_at else 'text-ink' }}">{{ n.title }}</span>
+      {% if n.body %}<span class="block truncate text-xs text-muted">{{ n.body }}</span>{% endif %}
+    </span>
+    <span class="flex flex-none items-center gap-2 text-[11px] text-faint">{{ n.created_at|time_ago }}
+      {% if not n.read_at %}<i class="size-2 rounded-full bg-brand" aria-label="Unread"></i>{% endif %}</span>
+  </a>
+  <form method="post" action="{{ url_for('notifications.delete', note_id=n.id) }}" class="pr-1">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="icon-btn sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100" aria-label="Delete notification" data-tip="Delete">{{ icon('trash') }}</button>
+  </form>
+</div>
+{%- endmacro %}
+{% if new_items or old_items %}
+<div class="card">
+  <div class="mb-1 flex items-center justify-between gap-2">
+    <h3 class="text-sm font-semibold">New{% if new_items %} <span class="font-normal text-muted">· {{ new_items|length }}</span>{% endif %}</h3>
+    {% if new_items %}
+    <form method="post" action="{{ url_for('notifications.read_all') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm">{{ icon('check_all') }}Mark all as read</button>
+    </form>
+    {% endif %}
+  </div>
+  {% for n in new_items %}{{ note_row(n) }}{% else %}<p class="py-3 text-xs text-faint">Nothing new — you're all caught up.</p>{% endfor %}
+  {% if old_items %}
+    <div class="mt-4 mb-1 flex items-center justify-between gap-2">
+      <h3 class="text-sm font-semibold">Earlier <span class="font-normal text-muted">· {{ old_items|length }}</span></h3>
+      {{ delete_with_confirmation(url_for('notifications.delete_read'),
+                                  'Delete read notifications?',
+                                  explain='All ' ~ old_items|length ~ ' notification' ~ ('' if old_items|length == 1 else 's') ~ " you've already read will be removed.",
+                                  label='Delete read',
+                                  form_class=none,
+                                  button_class='btn btn-sm') }}
+    </div>
+    {% for n in old_items %}{{ note_row(n) }}{% endfor %}
+  {% endif %}
+</div>
+{% else %}
+  {{ empty_state('bell', "You're all caught up", 'Low stock, salaries to pay, your salary payments and when an administrator has seen your work show up here.') }}
+{% endif %}
+{% endblock %}

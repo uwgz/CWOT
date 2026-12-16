@@ -1,0 +1,143 @@
+{% extends "business/base.html" %}
+{% from "_form.html" import one_field_modal %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, list_item, meta, side, hint, link, asks_first, delete_with_confirmation %}
+{% block content %}
+{% set cur = current_business.currency %}
+{% call page_head('Team', current_business.name ~ ' · staff and their sign-in accounts') %}
+  {% if can_pay %}<button type="button" class="btn" data-open-modal="salaryModal" {% if not salary_staff %}disabled{% endif %}>{{ icon('wallet') }}Pay salary</button>{% endif %}
+  <button type="button" class="btn btn-pri" data-open-modal="employeeModal">{{ icon('user_plus') }}Add team member</button>
+{% endcall %}
+
+{% set current = employees|rejectattr('status', 'equalto', 'left')|list %}
+<div class="{{ kpis }}">
+  {{ kpi('Headcount', 'people', current|length, '', 'Current staff') }}
+  {{ kpi('Monthly payroll', 'cash', payroll|short_amount, ' ' ~ cur, 'Total salaries', tip=payroll|amount ~ ' ' ~ cur ~ ' a month') }}
+  {{ kpi('Invited', 'key', invited, '', 'Not signed in yet', tip='Have a temporary password and have not signed in yet') }}
+  {% set salaried = current|selectattr('salary')|list %}
+  {{ kpi('Average salary', 'chart', ((payroll / salaried|length) if salaried else 0)|short_amount, ' ' ~ cur, 'Per person with a salary') }}
+</div>
+
+{% if employees %}
+<div class="{{ grid }}">
+  <div class="card {{ span.s12 }}">
+    <div class="tbl"><table>
+      <thead><tr><th>Name</th><th>Contact</th><th class="hidden xl:table-cell">Started</th><th class="num">Salary ({{ cur }})</th><th>Access</th>{% if is_admin %}<th>{{ _('Last seen') }}</th>{% endif %}<th>Status</th><th></th></tr></thead>
+      <tbody>
+      {% for e in employees %}
+        <tr class="{{ 'opacity-60' if e.status == 'left' }}" data-tip="{{ e.full_name }}{% if e.user %} · signs in as {{ e.user.username }}{% endif %}">
+          <td><span class="flex items-center gap-2.5">{{ avatar(e.full_name) }}<span><b>{{ e.full_name }}</b><br><span class="text-xs text-muted">{{ e.job_title }}</span></span></span></td>
+          <td>{% if e.email %}<a class="text-ink no-underline hover:text-brand hover:underline" href="mailto:{{ e.email }}">{{ e.email }}</a>{% else %}—{% endif %}
+              <br><span class="text-xs whitespace-nowrap text-muted">{{ e.phone|phone or 'No phone' }}</span></td>
+          <td class="hidden xl:table-cell">{{ e.start_date|short_date if e.start_date else '—' }}</td>
+          <td class="num">{{ e.salary|amount }}</td>
+          <td>{{ e.user.role_label if e.user else '—' }}</td>
+          {% if is_admin %}
+          {# administrators only: Live = using the app now (last 5 minutes); otherwise hours since they last used it #}
+          <td class="whitespace-nowrap">
+            {% if not e.user %}<span class="text-faint">—</span>
+            {% else %}{% set how, hours = e.user.seen %}
+              {# on what it was last used: a phone, or a computer (a browser, or the Windows app) #}
+              {% if how != 'never' and e.user.last_device %}
+              <span class="mr-1.5 inline-flex align-middle text-muted [&_svg]:size-4"
+                    data-tip="{{ {'phone': _('On a phone'), 'computer': _('On a computer'), 'app': _('On the Windows app')}[e.user.last_device] }}"
+                    aria-label="{{ {'phone': _('On a phone'), 'computer': _('On a computer'), 'app': _('On the Windows app')}[e.user.last_device] }}">{{ icon('phone' if e.user.last_device == 'phone' else 'monitor') }}</span>
+              {% endif %}
+              {% if how == 'live' %}
+                <span class="relative inline-flex size-2.5" data-tip="{{ _('Live: using the app now') }}" aria-label="{{ _('Live') }}"><span class="absolute inline-flex size-full animate-ping rounded-full bg-good opacity-60"></span><span class="relative inline-flex size-2.5 rounded-full bg-good"></span></span>
+              {% elif how == 'never' %}<span class="text-faint" data-tip="{{ _('Has not signed in yet') }}">—</span>
+              {% else %}
+                {% set label = e.user.seen_short %}
+                {# up to 5 hours: grey · up to 15 hours: amber · more: red #}
+                {% set tone = e.user.seen_tone %}
+                <span class="{{ 'font-semibold text-bad' if tone == 'bad' else ('font-semibold text-warn' if tone == 'warn' else 'text-muted') }} tabular-nums"
+                      data-tip="{{ _('Last used the app') }}: {{ e.user.seen_at|short_date }} {{ e.user.seen_at|local_time }}">{{ label }}</span>
+              {% endif %}
+            {% endif %}
+          </td>
+          {% endif %}
+          <td>{{ badge(e.display_status) }}</td>
+          <td class="row-actions"><div class="flex gap-2">
+            {% if is_admin %}
+              <button type="button" class="btn btn-sm" aria-label="Edit {{ e.full_name }}" data-menu-label="{{ _('Edit') }}" data-menu-main
+                      data-open-modal="editEmployeeModal" data-employee='{{ employee_data(e)|tojson }}'>{{ icon('edit') }}</button>
+            {% endif %}
+            {% if can_pay and e.status != 'left' %}
+              <button type="button" class="btn btn-sm" data-open-modal="salaryModal" data-pay-employee="{{ e.id }}" data-menu-label="{{ _('Pay salary') }}">{{ icon('wallet') }}Pay</button>
+            {% endif %}
+            {% if is_admin and current_business.offline_mode and current_business.offline_enabled and e.user and e.user.role in ('manager', 'staff') and e.status != 'left' %}
+              {# online-and-offline businesses: this manager may take the business offline in the desktop app #}
+              <form method="post" action="{{ url_for('employees.offline_permission', ref=e.ref) }}" {{ asks_first(_m('Let {name} work offline?', name=e.first_name) if not e.user.can_work_offline else _m('Stop {name} working offline?', name=e.first_name), _('Allow') if not e.user.can_work_offline else _('Stop'), explain=_('They can take the business offline in the desktop app. Meanwhile everyone else, you included, can only view.') if not e.user.can_work_offline else _('They can no longer take the business offline. A session they already started goes on until it ends.')) }}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="allow" value="{{ '' if e.user.can_work_offline else '1' }}">
+                <button type="submit" class="btn btn-sm {{ 'text-brand' if e.user.can_work_offline }}" aria-label="{{ _('Working offline') }}" data-menu-label="{{ _('Stop offline work') if e.user.can_work_offline else _('Allow offline work') }}"
+                        data-tip="{{ _('May work offline (desktop app): click to stop') if e.user.can_work_offline else _('May not work offline: click to allow') }}">{{ icon('globe') }}</button>
+              </form>
+            {% endif %}
+            {% if can_change_status(e) %}
+              <button type="button" class="btn btn-sm" data-open-modal="statusModal" data-status-employee="{{ e.ref }}"
+                      data-status-name="{{ e.full_name }}" data-status-current="{{ 'left' if e.status == 'left' else ('inactive' if e.user and not e.user.is_active_account else 'active') }}"
+                      data-status-login="{{ '1' if e.user else '' }}" data-menu-label="{{ _('Change status') }}">{{ icon('people') }}Status</button>
+            {% endif %}
+            {% if can_manage(e) and e.status != 'left' %}
+              <button type="button" class="btn btn-sm" aria-label="Change username" data-tip="Change username ({{ e.user.username }})"
+                      data-open-modal="usernameModal" data-edit-url="{{ url_for('employees.change_username', ref=e.ref) }}"
+                      data-edit-value="{{ e.user.username }}" data-edit-label="{{ e.full_name }}">{{ icon('user') }}</button>
+              <button type="button" class="btn btn-sm" aria-label="Time zone" data-tip="Time zone: {{ (e.user.timezone or _('same as the business'))|replace('_', ' ') }}"
+                      data-open-modal="timezoneModal" data-tz-url="{{ url_for('employees.change_timezone', ref=e.ref) }}"
+                      data-tz-name="{{ e.full_name }}" data-tz-value="{{ e.user.timezone or '' }}">{{ icon('clock') }}</button>
+              <form method="post" action="{{ url_for('employees.reset_password', ref=e.ref) }}" {{ asks_first('Give ' ~ e.first_name ~ ' a new temporary password?', 'Reset password', explain=e.full_name ~ "'s current password stops working. You'll see the new one once, to give to them.") }}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm" aria-label="Reset password" data-tip="Reset password — give {{ e.first_name }} a new temporary password">{{ icon('key') }}</button>
+              </form>
+            {% elif e.user and e.user.id == current_user.id %}
+              <span class="{{ hint }} self-center">You</span>
+            {% endif %}
+            {% if is_admin and not (e.user and e.user.id == current_user.id) %}
+              {{ delete_with_confirmation(url_for('employees.delete', ref=e.ref), _m('Delete {name}?', name=e.full_name),
+                                          explain=_("Only for someone added by mistake: their sign-in account goes too. Someone who already recorded orders, payments or reports can't be deleted: set their Status to Left instead."),
+                                          name='Delete', form_class=none, button_class='btn btn-sm') }}
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {# Below the list, side by side: staff by job · recent salary payments #}
+  <div class="card {{ span.s6 if can_pay else span.s12 }}">
+    {{ card_head('Staff by job') }}
+    {% set top = jobs[0][1] if jobs else 1 %}
+    {% for name, count in jobs %}
+      {{ bar_row(name, count * 100 / top, avatar_color(name), count, tip=name ~ ': ' ~ count ~ (' person' if count == 1 else ' people')) }}
+    {% endfor %}
+  </div>
+  {% if can_pay %}
+  <div class="card {{ span.s6 }}">
+      {% call card_head('Recent salary payments') %}<a class="{{ link }}" href="{{ url_for('finance.index', kind='salary', period='all') }}">See all →</a>{% endcall %}
+      {% for p in recent_payments %}
+        <div class="{{ list_item }}" data-tip="{{ p.period_label }} · basic {{ p.basic|amount }}{% if p.bonus %} · bonus {{ p.bonus|amount }}{% endif %}">
+          {{ avatar(p.employee_name) }}
+          <div class="{{ meta }}"><div>{{ p.employee_name }}</div><div>{{ p.period_label }} · {{ p.paid_on|short_date }}</div></div>
+          <div class="{{ side }} font-semibold text-ink">{{ p.net|amount }}</div>
+        </div>
+      {% else %}<p class="{{ hint }}">No salary payments yet.</p>{% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% else %}
+  {% call empty_state('people', 'No team members yet', 'Add your first team member. They get a username and temporary password to sign in.') %}
+    <button type="button" class="btn btn-pri" data-open-modal="employeeModal">{{ icon('user_plus') }}Add team member</button>
+  {% endcall %}
+{% endif %}
+
+{% include "business/employees/_add_modal.html" %}
+{% include "business/employees/_timezone_modal.html" %}
+{{ one_field_modal('usernameModal', 'Change username', 'What they type to sign in', 'user', '#3b82f6',
+                   username_form.username, 'Username', open_modal == 'usernameModal',
+                   {'name': edit_employee.full_name} if edit_employee else none,
+                   url_for('employees.change_username', ref=edit_employee.ref) if edit_employee else '', input_type='text') }}
+{% if credentials %}{% include "business/employees/_credentials_modal.html" %}{% endif %}
+{% include "business/employees/_status_modal.html" %}
+{% if is_admin %}{% include "business/employees/_edit_modal.html" %}{% endif %}
+{% if can_pay %}{% with return_to='employees' %}{% include "business/finance/_salary_modal.html" %}{% endwith %}{% endif %}
+{% endblock %}

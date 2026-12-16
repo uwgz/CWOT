@@ -1,0 +1,48 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, empty_state, hint %}
+{% block title %}Downloads · Platform{% endblock %}
+{% block page %}
+{{ page_head('Downloads', 'Who may use the Windows app, business by business') }}
+
+{% if not ready %}
+<div class="card mb-3 text-[13px]">
+  <b>Not set up yet.</b> On the website (Vercel → Settings → Environment variables) add <span class="font-mono">DESKTOP_REPO</span>
+  (owner/repository of the private GitHub repository with the releases) and <span class="font-mono">GITHUB_TOKEN</span>
+  (a fine-grained token that can read its contents), then deploy.
+</div>
+{% endif %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Businesses', 'building', rows|length, '', 'With the desktop app') }}
+  {{ kpi('Computers', 'monitor', rows|sum(attribute='count'), '', 'Codes made') }}
+  {{ kpi('Given', 'check', rows|sum(attribute='given'), '', 'To a person', 'good') }}
+</div>
+
+{% if rows %}
+<div class="card">
+  {% if rows|length > 8 %}
+  <input class="input mb-3" style="max-width:320px" type="search" placeholder="Search a business…" aria-label="Search a business"
+         oninput="const q=this.value.toLowerCase();document.querySelectorAll('[data-dl-row]').forEach(r=>r.hidden=!r.dataset.dlRow.includes(q))">
+  {% endif %}
+  <div class="tbl"><table>
+    <thead><tr><th>Business</th><th>Desktop app</th><th class="num">Given</th><th class="num">Downloads</th><th>Last download</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      {% set b = r.business %}
+      <tr data-dl-row="{{ (b.name ~ ' ' ~ b.username)|lower }}">
+        <td><a class="font-semibold no-underline" href="{{ url_for('platform.downloads_business', ref=b.username) }}">{{ b.name }}</a>
+          <span class="font-mono text-xs text-muted">{{ b.username }}</span></td>
+        <td>{% if r.on %}<span class="text-good">On</span>{% else %}<span class="text-bad">Off (not paid)</span>{% endif %}</td>
+        <td class="num"><b>{{ r.given }}</b> <span class="text-muted">/ {{ r.count }}</span></td>
+        <td class="num">{{ r.downloads }}</td>
+        <td>{{ r.last|short_date if r.last else '—' }}</td>
+        <td class="text-right"><a class="btn btn-sm" href="{{ url_for('platform.downloads_business', ref=b.username) }}">Open</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% else %}
+  {{ empty_state('download', 'No business has the desktop app yet', 'Turn on the Desktop app for a business on the Businesses page, with its number of computers.') }}
+{% endif %}
+{% endblock %}

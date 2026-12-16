@@ -1,0 +1,78 @@
+{# A customer brings items back (stock/returns.py): how many, when, why. Stock comes back; the money is a Refund.
+   Filled from data-return; the person who recorded the sale or an administrator. Rows that can't come back send
+   nothing, so item_id and item_qty pair up. #}
+{% from "_form.html" import modal, modal_head, label_cls, total_cls %}
+{% set cur = current_business.currency %}
+{% call modal('returnModal', open_modal == 'returnModal', action=(return_open.action if return_open else '#'), size='wide',
+              attrs='data-loading="Saving…" id="returnForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Return', 'Items come back into stock, the money goes back to the customer', 'return', '#ef4444') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="rounded-lg border border-bad/30 bg-bad-soft px-3 py-2.5 text-[13px] font-semibold text-bad" id="retError" {% if not return_error %}hidden{% endif %}>{{ return_error or '' }}</div>
+    <p class="rounded-lg bg-subtle px-3 py-2 text-[13px]" id="retWho"></p>
+    <div class="rounded-[10px] border border-line">
+      <div class="grid grid-cols-[1fr_70px_90px] gap-2 border-b border-line px-3 py-2 text-[11px] font-bold tracking-wider text-muted uppercase sm:grid-cols-[1fr_90px_110px_110px]">
+        <span>{{ _('Item') }}</span><span class="text-right">{{ _('Can come back') }}</span><span>{{ _('Coming back') }}</span><span class="hidden text-right sm:block">{{ _('Money back') }}</span>
+      </div>
+      <div id="retLines"></div>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-[170px_1fr]">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
+        <input type="date" name="occurred_on" class="input" id="retDate"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Why it comes back') }}</span>
+        <input name="reason" class="input" id="retReason" maxlength="200" required placeholder="{{ _('e.g. damaged, wrong size') }}"></label>
+    </div>
+    <p class="text-xs text-faint">{{ _('The order stays as it was. The return gets its own number, and the money paid back is recorded in Finance.') }}</p>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="retTotal">{{ _('Money back') }}<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-danger">{{ icon('return') }}{{ _('Save return') }}</button>
+  </div>
+{% endcall %}
+<script type="application/json" id="returnOpen">{{ {"data": return_open, "form": (request.form.to_dict(flat=false) if return_error else none)}|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('returnForm'); if (!form) return;
+  const cur = {{ cur|tojson }}, money = n => cwMoney(n), esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const box = document.getElementById('retLines'), total = document.getElementById('retTotal');
+  function update() {
+    let sum = 0;
+    box.querySelectorAll('[data-line]').forEach(r => {
+      const q = Math.min(+r.querySelector('[name=item_qty]').value || 0, +r.dataset.left), each = +r.dataset.price;
+      sum += q * each;
+      r.querySelector('[data-money]').textContent = q ? money(q * each) : '—';
+    });
+    total.innerHTML = {{ _('Money back')|tojson }} + '<b>' + money(sum) + ' ' + cur + '</b>';
+  }
+  function fill(d, typed) {
+    form.action = d.action;
+    document.getElementById('retWho').innerHTML = `<b>${esc(d.customer)}</b> · ${esc(d.no)}`;
+    const date = document.getElementById('retDate');
+    date.min = d.date; date.max = new Date().toLocaleDateString('en-CA'); date.value = (typed && typed.occurred_on && typed.occurred_on[0]) || new Date().toLocaleDateString('en-CA');
+    document.getElementById('retReason').value = (typed && typed.reason && typed.reason[0]) || '';
+    const qtys = {};
+    if (typed && typed.item_id) typed.item_id.forEach((id, i) => qtys[id] = (typed.item_qty || [])[i] || '');
+    box.innerHTML = d.lines.map(l => {
+      const left = l.sold - l.returned;
+      return `<div class="grid grid-cols-[1fr_70px_90px] items-center gap-2 border-b border-line px-3 py-2 last:border-0 sm:grid-cols-[1fr_90px_110px_110px]" data-line data-left="${left}" data-price="${l.price}">
+        <span class="min-w-0"><b class="block truncate text-[13px]">${esc(l.name)}</b><span class="text-xs text-muted">${money(l.price)} ${cur}${l.returned ? ' · ' + l.returned + ' ' + {{ _('already back')|tojson }} : ''}</span></span>
+        <span class="text-right text-[13px] tabular-nums">${left}</span>
+        <span>${left > 0 && l.in_stock_list
+          ? `<input type="hidden" name="item_id" value="${l.id}"><input class="input h-[34px]!" type="number" name="item_qty" min="0" max="${left}" step="1"
+              value="${esc(qtys[l.id] || '')}" placeholder="0" aria-label="${esc(l.name)}">`
+          : '<span class="text-xs text-muted">—</span>'}</span>
+        <span class="hidden text-right text-[13px] font-semibold tabular-nums sm:block" data-money>—</span></div>`;
+    }).join('');
+    update();
+  }
+  box.addEventListener('input', update);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-return]'); if (!b) return;
+    document.getElementById('retError').hidden = true;
+    fill(JSON.parse(b.dataset.return), null);
+  }, true);
+  const open = JSON.parse(document.getElementById('returnOpen').textContent);
+  if (open.data) fill(open.data, open.form);
+})();
+</script>

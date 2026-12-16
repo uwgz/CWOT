@@ -1,0 +1,217 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, empty_state, hint, mail_status, asks_first %}
+{% from "_form.html" import modal, modal_head, label_cls, error_cls %}
+{% block title %}Personal accounts · Platform{% endblock %}
+{% block page %}
+{% call page_head('CountWell Personal', _('{fee} a month · the first month is free', fee=personal_fee|price(fee_cur) ~ ' ' ~ fee_cur) if fee_cur and personal_fee else _('Price not set · the first month is free')) %}
+  <a class="btn" href="{{ url_for('personal.auth.home') }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open CountWell Personal</a>
+  {% if cannot_create.personal %}<a class="btn" href="{{ url_for('platform.settings') }}" data-tip="{{ cannot_create.personal }}">{{ icon('user_plus') }}Set the price first</a>{% else %}<button type="button" class="btn btn-pri" data-open-modal="personalModal">{{ icon('user_plus') }}New personal account</button>{% endif %}
+{% endcall %}
+
+{% if problem %}<div class="card mb-3 text-[13px] text-bad">{{ problem }}</div>{% endif %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Personal accounts', 'people', people|length, '', 'People') }}
+  {{ kpi('Active this month', 'check', people|selectattr('last_active')|selectattr('last_active', 'ge', month_start)|list|length, '', 'Signed in since the 1st') }}
+  {% set n_unpaid = person_statuses.values()|selectattr('state', 'in', ['unpaid', 'due'])|list|length %}
+  {{ kpi('Not paid', 'warn', n_unpaid, '', 'This or next month' if n_unpaid else 'Everyone paid', 'bad' if n_unpaid else 'good',
+         tip='Not paid for this month (switched off on the 1st) or not yet for next month') }}
+  {{ kpi('Transactions', 'chart', people|sum(attribute='transactions'), '', 'All people together') }}
+</div>
+
+{% if people %}
+<div class="card">
+  <div class="tbl"><table>
+    <thead><tr><th>Person</th><th>Subscription</th><th>AI suggests</th><th>Currency</th><th class="num">Accounts</th><th>Created</th><th>Last active</th><th></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+      <tr>
+        <td><span class="flex items-center gap-2.5">{{ avatar(p.name) }}<span><b>{{ p.name }}</b><br><span class="text-xs text-muted">{{ p.email }}{% if p.username %} · <span class="font-mono">{{ p.username }}</span>{% endif %}</span></span></span></td>
+        {% set st = person_statuses[p.id] %}
+        <td><span class="badge {{ {'paid': 'badge-good', 'due': 'badge-warn', 'unpaid': 'badge-bad', 'manual': ''}[st.state] }}"
+                  data-tip="{{ _('Works until') ~ ' ' ~ st.runs_until|short_date if st.runs_until else _('Can\'t sign in until paid') }} · {{ st.fee|fee_text(fee_cur, '/month') }}">{{ _(st.label) }}</span></td>
+        <td>{% for f in person_feats.get(p.id, []) %}
+          <span class="flex items-center gap-1.5 whitespace-nowrap">
+            <span class="badge {{ 'badge-good' if f.on and not (f.days_left is not none and f.days_left <= 3) else ('badge-warn' if f.on else '') }}"
+                  data-tip="{{ f.label }}{{ ' · free month' if f.free_now }} · {{ f.fee|fee_text(fee_cur, '/month') }}">{{ 'On' if f.on else 'Off' }}</span>
+            {% if f.free_left and not f.on %}
+            <form method="post" action="{{ url_for('platform.personal_feature', user_id=p.id, key=f.key) }}"
+                  {{ asks_first('Give ' ~ p.name ~ ' a free month of ' ~ f.name ~ '?', 'Start free month', explain='It works from today for one month. After that, it switches off unless they pay ' ~ f.fee|fee_text(fee_cur, ' a month', 'its monthly price') ~ '.') }}>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="free" value="1">
+              <button type="submit" class="btn btn-sm">Free month</button>
+            </form>
+            {% endif %}
+            <button type="button" class="btn btn-sm {{ 'btn-pri' if f.on and f.days_left is not none and f.days_left <= 3 }}" data-open-modal="featureModal"
+                    data-feature='{{ {"action": url_for("platform.personal_feature", user_id=p.id, key=f.key), "business": p.name, "name": f.name,
+                                      "key": f.key, "fee": f.fee, "on": f.on, "until": f.until.isoformat() if f.until else None, "ends": f.ends_for}|tojson }}'>{{ 'Renew' if f.on else 'Pay' }}</button>
+          </span>
+        {% endfor %}</td>
+        <td>{{ p.currency }}</td>
+        <td class="num">{{ p.accounts }}</td>
+        <td class="whitespace-nowrap">{{ p.created_at|short_date if p.created_at else '—' }}</td>
+        <td>{{ p.last_active|time_ago if p.last_active else '—' }}</td>
+        <td class="row-actions"><div class="flex items-center justify-end gap-1.5">
+          <button type="button" class="btn btn-sm {{ 'btn-pri' if st.state in ('due', 'unpaid') }}" data-open-modal="paymentModal"
+                  data-pay-business="p{{ p.id }}">{{ icon('cash') }}Record payment</button>
+          <a class="btn btn-sm" href="{{ url_for('platform.subscriptions', business='p' ~ p.id) }}" data-tip="Payments from {{ p.name }}"
+             aria-label="Payments">{{ icon('history') }}</a>
+          <form method="post" action="{{ url_for('platform.toggle_personal', user_id=p.id) }}"
+                {% if not p.switched_off %}{{ asks_first('Switch off ' ~ p.name ~ "'s account?", 'Switch off', danger=true,
+                                                         explain="They can't sign in until you switch it back on. Their data is kept.") }}
+                {% else %}{{ asks_first('Switch ' ~ p.name ~ "'s account back on?", 'Switch on', explain='They can sign in again.') }}{% endif %}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm" {% if p.switched_off and not st.covers_this %}disabled data-tip="Record a payment for this month first — that switches it back on"{% endif %}>{{ _('Switch off' if not p.switched_off else 'Switch on') }}</button>
+          </form>
+          {% set person_json = {"id": p.id, "name": p.name, "email": p.email, "username": p.username or "", "currency": p.currency,
+                                "edit": url_for("platform.edit_personal", user_id=p.id), "delete": url_for("platform.delete_personal", user_id=p.id)}|tojson %}
+          <button type="button" class="btn btn-sm" data-open-modal="editPersonModal" aria-label="Edit {{ p.name }}" data-menu-label="Edit"
+                  data-person='{{ person_json }}'>{{ icon('edit') }}</button>
+          <button type="button" class="btn btn-sm danger" data-open-modal="deletePersonModal" data-menu-label="Delete…"
+                  data-person='{{ person_json }}'>{{ icon('trash') }}</button>
+          <form method="post" action="{{ url_for('platform.personal_link', email=p.email) }}" {{ asks_first('Send ' ~ (p.name.split()[0]) ~ ' a new link?', 'Send link', explain='They get an email with a link to choose a new password (30 days, works once). Their current password keeps working until they use it.') }}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm" data-tip="Email a link to choose a password" aria-label="Send link">{{ icon('send') }}</button>
+          </form>
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <p class="{{ hint }} mt-2.5">You only see counts. Nobody but the person sees their money.</p>
+</div>
+{% else %}
+  {% call empty_state('wallet', 'No personal accounts yet', 'Create one for someone who wants CountWell Personal. They get an email to choose their password.') %}
+    {% if cannot_create.personal %}<a class="btn" href="{{ url_for('platform.settings') }}" data-tip="{{ cannot_create.personal }}">{{ icon('user_plus') }}Set the price first</a>{% else %}<button type="button" class="btn btn-pri" data-open-modal="personalModal">{{ icon('user_plus') }}New personal account</button>{% endif %}
+  {% endcall %}
+{% endif %}
+
+{% call modal('personalModal', open_modal == 'personalModal', action=url_for('platform.create_personal'), size='narrow', attrs='data-loading="Creating…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('New personal account', 'They get an email to choose their password', 'user_plus', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    {% for name, label, type, placeholder in [('name', 'Full name', 'text', 'e.g. Marie Uwera'), ('email', 'Email', 'email', 'e.g. marie@gmail.com')] %}
+    <div class="flex flex-col gap-[5px]">
+      <label for="p_{{ name }}" class="{{ label_cls }}">{{ label }}</label>
+      <input id="p_{{ name }}" name="{{ name }}" type="{{ type }}" class="input" placeholder="{{ placeholder }}" value="{{ form_data.get(name, '') }}" required>
+    </div>
+    {% endfor %}
+    <div class="flex flex-col gap-[5px]">
+      <label for="p_username" class="{{ label_cls }}">Username <span class="font-normal text-faint">(optional)</span></label>
+      <input id="p_username" name="username" type="text" class="input font-mono" placeholder="e.g. marie.uwera" value="{{ form_data.get('username', '') }}"
+             autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="40" pattern="[A-Za-z]+(\.[A-Za-z]+)+">
+      <div class="text-[11px] text-faint">Their pages: /marie.uwera/… Leave empty to make it from the email.</div>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="p_currency" class="{{ label_cls }}">Main currency</label>
+      <select id="p_currency" name="currency" class="input">
+        {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == form_data.get('currency', 'RWF') }}>{{ c }}</option>{% endfor %}
+      </select>
+      <div class="text-[11px] text-faint">Everything is added up in this currency. They can change it later.</div>
+    </div>
+    {% if error %}<div class="{{ error_cls }}">{{ error }}</div>{% endif %}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Create and email</button>
+  </div>
+{% endcall %}
+
+{# Edit a person: filled from the row's data-person (or reopened with what was typed); Delete opens a second pop-up. #}
+{% set e = edit or {} %}
+{% call modal('editPersonModal', open_modal == 'editPersonModal', action=url_for('platform.edit_personal', user_id=e.id) if e.id else '', size='narrow', attrs='id="editPersonForm" data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Edit personal account', 'Name, email, username and currency', 'edit', '#3b82f6') }}
+  <div class="m-body flex flex-col gap-3">
+    <div class="flex flex-col gap-[5px]">
+      <label for="e_name" class="{{ label_cls }}">Full name</label>
+      <input id="e_name" name="name" class="input" value="{{ e.get('name', '') }}" required>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="e_email" class="{{ label_cls }}">Email</label>
+      <input id="e_email" name="email" type="email" class="input" value="{{ e.get('email', '') }}" required>
+      <div class="text-[11px] text-faint">They sign in with it, and their sign-in codes go to it.</div>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="e_username" class="{{ label_cls }}">Username</label>
+      <input id="e_username" name="username" type="text" class="input font-mono" value="{{ e.get('username', '') }}" required
+             autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="40" pattern="[A-Za-z]+(\.[A-Za-z]+)+">
+      <div class="text-[11px] text-faint">Their pages: /<span id="e_username_echo">{{ e.get('username') or 'marie.uwera' }}</span>/dashboard</div>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="e_currency" class="{{ label_cls }}">Main currency</label>
+      <select id="e_currency" name="currency" class="input">
+        {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == e.get('currency') }}>{{ c }}</option>{% endfor %}
+      </select>
+      <div class="text-[11px] text-faint">Totals are in this currency; their savings goal is converted.</div>
+    </div>
+    {% if e.error %}<div class="{{ error_cls }}" id="e_error" role="alert">{{ e.error }}</div>{% endif %}
+  </div>
+  <div class="m-foot">
+    {# Delete: in the account's ⋮ menu #}
+    <button type="button" class="btn ml-auto" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save</button>
+  </div>
+{% endcall %}
+
+{# Delete a person: from the account's ⋮ menu; the Delete button works once the username is typed #}
+{% call modal('deletePersonModal', false, action=url_for('platform.delete_personal', user_id=e.id) if e.id else '', size='narrow', attrs='id="deletePersonForm" data-loading="Deleting…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Delete this account', "This can't be undone", 'trash', '#ef4444') }}
+  <div class="m-body flex flex-col gap-3">
+    <p class="text-[13px] leading-relaxed text-muted">Deletes <b class="text-ink" data-person-name>{{ e.get('name', 'them') }}</b>'s accounts, transactions,
+      loans, goals, journal and everything else, for good. Their subscription payments stay on the Subscriptions page: delete those there if you want.</p>
+    <div class="flex flex-col gap-[5px]">
+      <label for="e_confirm" class="{{ label_cls }}">Type <b class="font-mono text-ink" data-person-username>{{ e.get('username', '') }}</b> to confirm</label>
+      <input id="e_confirm" name="confirm" class="input font-mono" autocapitalize="none" autocomplete="off" spellcheck="false">
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn border-bad bg-bad text-white hover:opacity-90 disabled:opacity-40" id="e_delete" disabled>{{ icon('trash') }}Delete account</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  // Fill the pop-ups from the row's pencil (data-person); Delete only works once the username is typed
+  const edit = document.getElementById('editPersonForm'), del = document.getElementById('deletePersonForm');
+  const confirmBox = document.getElementById('e_confirm'), delBtn = document.getElementById('e_delete');
+  const echo = document.getElementById('e_username_echo');
+  let expected = {{ (e.get('username') or '')|tojson }};
+  function check() { delBtn.disabled = !expected || confirmBox.value.trim().toLowerCase() !== expected.toLowerCase(); }
+  document.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-person]'); if (!b) return;
+    const p = JSON.parse(b.dataset.person);
+    edit.action = p.edit; del.action = p.delete;
+    for (const k of ['name', 'email', 'username', 'currency']) edit.elements[k].value = p[k] || '';
+    del.querySelector('[data-person-name]').textContent = p.name;
+    del.querySelector('[data-person-username]').textContent = p.username || p.email;
+    expected = p.username || p.email; echo.textContent = p.username || 'marie.uwera';
+    const err = document.getElementById('e_error'); if (err) err.remove();     // an old mistake for someone else
+    confirmBox.value = ''; check();
+  }, true);
+  confirmBox.addEventListener('input', check);
+  del.addEventListener('submit', ev => { check(); if (delBtn.disabled) ev.preventDefault(); });
+  edit.elements.username.addEventListener('input', () => { echo.textContent = edit.elements.username.value.trim().toLowerCase() || 'marie.uwera'; });
+  check();
+})();
+</script>
+
+{% if invite %}
+<div class="modal-bg" id="inviteModal" data-autofocus data-replace-url="{{ url_for('platform.personal') }}">
+  <div class="modal max-w-[440px]">
+    <div class="m-body text-center">
+      <div class="mx-auto mb-3 grid size-14 place-items-center rounded-full bg-good-soft text-good [&_svg]:size-7">{{ icon('check') }}</div>
+      <h3 class="mb-1 text-[17px] font-semibold">{{ invite.title }}</h3>
+      <p class="text-[13px] text-muted">{{ invite.name.split()[0] }} signs in with <b class="text-ink">{{ invite.email }}</b> after choosing a password with this link. It works for 30 days, once.{% if invite.username %} Their pages: <b class="font-mono text-ink">/{{ invite.username }}/</b>{% endif %}</p>
+      <input class="input mt-4 font-mono text-xs" id="inviteLink" value="{{ invite.link }}" readonly>
+      {{ mail_status(invite.mail, invite.name.split()[0]) }}
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn" data-copy-from="inviteLink" data-copied="Link copied">{{ icon('copy') }}Copy link</button>
+      <button type="button" class="btn btn-pri" data-close>Done</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% include "platform/_feature_modal.html" %}
+{% endblock %}

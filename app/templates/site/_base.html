@@ -1,0 +1,230 @@
+{# Public pages: header with the Products menu, footer, Flora, {% block page %} (css/landing.css). #}
+{% extends "layout.html" %}
+{% from "_ui.html" import theme_toggle, lang_menu %}
+{% block head %}<meta name="description" content="Your business accountant and your personal accountant in one app. Orders, stock, audits. Personal accounts, financial goals. For you, with you.">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/landing.css') }}">
+{% block extra_head %}{% endblock %}
+{% endblock %}
+{% block html_class %}scroll-smooth{% endblock %}
+{% block body_class %}lp{% endblock %}
+{% block theme_color %}#0a2a31{% endblock %}
+{# mail_start / mail_personal (emails that ask for an account) come from app/routes/site.py site_context() #}
+
+{% block body %}
+<div id="top">
+  <header class="lp-head">
+    <div class="lp-head-in">
+      <a href="{{ url_for('home') }}" class="lp-logo">
+        <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+        <span><b>CountWell One</b><span>Built around your success</span></span>
+      </a>
+      <nav class="site-nav" aria-label="CountWell One">
+        <div class="site-drop" data-drop>
+          <button type="button" class="site-nav-a" aria-expanded="false" data-drop-btn>{{ _('Products') }}
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="site-menu" data-drop-menu>
+            {% for gkey, glabel in product_groups %}
+            <div class="site-menu-group">
+              <span class="site-menu-head">{{ _(glabel) }}</span>
+              <div class="site-menu-grid">
+                {% for p in products if p.group == gkey %}
+                <a href="{{ url_for('site.product', key=p.key) }}" class="site-menu-item">
+                  <span class="site-menu-ico" style="--c:{{ p.color }}">{{ icon(p.icon) }}</span>
+                  <span><b>{{ _(p.label) }}</b><small>{{ _(p.menu) }}</small></span>
+                </a>
+                {% endfor %}
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+        <a class="site-nav-a" href="{{ url_for('site.blog') }}">{{ _('Stories') }}</a>
+        <a class="site-nav-a" href="{{ url_for('site.pricing') }}">{{ _('Pricing') }}</a>
+        <a class="site-nav-a" href="{{ url_for('site.contact') }}">{{ _('Contact') }}</a>
+      </nav>
+      <div class="lp-head-end">
+        {# small screens: only day/night and the menu up here; Sign in and the language are at the top of the menu #}
+        <div class="site-wide-only">{{ lang_menu("flex h-10 items-center gap-1 rounded-xl px-2 text-muted hover:bg-hover hover:text-ink [&_svg]:size-5") }}</div>
+        {{ theme_toggle("grid size-10 place-items-center rounded-xl text-muted hover:bg-hover hover:text-ink [&_svg]:size-5") }}
+        <a href="{{ url_for('choose') }}" class="lp-pill site-wide-only">{{ _('Sign in') }}</a>
+        <a href="{{ url_for('site.signup') }}" class="lp-pill solid site-wide-only">{{ _('Sign up') }}</a>
+        <button type="button" class="site-burger" aria-label="{{ _('Menu') }}" aria-expanded="false" data-burger>
+          <span class="site-burger-open">{{ icon('menu') }}</span><span class="site-burger-close">{{ icon('x') }}</span></button>
+      </div>
+    </div>
+    <div class="site-mobile" data-burger-menu hidden>
+      <div class="site-mobile-top">
+        <a href="{{ url_for('choose') }}" class="lp-pill">{{ _('Sign in') }}</a>
+        <a href="{{ url_for('site.signup') }}" class="lp-pill solid">{{ _('Sign up') }}</a>
+        {{ lang_menu("site-mobile-lang", menu="site-mobile-lang-menu", item="site-mobile-lang-item") }}
+      </div>
+      <hr class="site-mobile-line">
+      {% for p in products %}
+      <a href="{{ url_for('site.product', key=p.key) }}"><span class="site-menu-ico" style="--c:{{ p.color }}">{{ icon(p.icon) }}</span>{{ _(p.label) }}</a>
+      {% endfor %}
+      <a href="{{ url_for('site.blog') }}"><span class="site-menu-ico" style="--c:#475569">{{ icon('note') }}</span>{{ _('Stories') }}</a>
+      <a href="{{ url_for('site.pricing') }}"><span class="site-menu-ico" style="--c:#475569">{{ icon('cash') }}</span>{{ _('Pricing') }}</a>
+      <a href="{{ url_for('site.contact') }}"><span class="site-menu-ico" style="--c:#475569">{{ icon('chat') }}</span>{{ _('Contact') }}</a>
+    </div>
+  </header>
+
+  {% block page %}{% endblock %}
+
+  {% block trusted %}{% include "site/_trusted.html" %}{% endblock %}
+
+  <footer class="lp-foot">
+    <div class="lp-wrap site-foot">
+      <div class="site-foot-brand">
+        <span style="display:flex;align-items:center;gap:10px;font-weight:700;color:var(--lp-ink)"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">CountWell One</span>
+        <p>{{ _('Your business and personal accountant. For you, with you, for your success.') }}</p>
+        {# social media (config: SOCIAL_FACEBOOK …, and WhatsApp from CONTACT_PHONE) — only the pages that exist #}
+        {% if socials %}
+        {% set logos = {
+          'facebook': '<path d="M13.5 21v-7.5h2.6l.4-3h-3v-1.9c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.2-.1-2.3-.1-2.3 0-3.9 1.4-3.9 4v2.2H7.8v3h2.6V21z"/>',
+          'instagram': '<rect x="3.5" y="3.5" width="17" height="17" rx="5" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.9"/><circle cx="17.2" cy="6.8" r="1.2"/>',
+          'x': '<path d="M17.8 3.5h3l-6.6 7.5 7.8 9.5h-6.1l-4.8-5.9-5.5 5.9h-3l7-7.9L2.2 3.5h6.2l4.3 5.4zm-1 15.3h1.7L7.3 5.1H5.5z"/>',
+          'linkedin': '<path d="M4.5 9h3.2v11H4.5zM6.1 3.8a1.9 1.9 0 1 1 0 3.8 1.9 1.9 0 0 1 0-3.8zM10 9h3.1v1.5h.1c.4-.8 1.5-1.7 3.1-1.7 3.3 0 3.9 2.2 3.9 5V20h-3.2v-5.4c0-1.3 0-2.9-1.8-2.9s-2 1.4-2 2.8V20H10z"/>',
+          'youtube': '<path d="M21.6 7.2a2.5 2.5 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.5 2.5 0 0 0 2.4 7.2 26 26 0 0 0 2 12a26 26 0 0 0 .4 4.8 2.5 2.5 0 0 0 1.8 1.8c1.6.4 7.8.4 7.8.4s6.2 0 7.8-.4a2.5 2.5 0 0 0 1.8-1.8A26 26 0 0 0 22 12a26 26 0 0 0-.4-4.8zM10 15V9l5.2 3z"/>',
+          'tiktok': '<path d="M16.6 3h-3.1v12.3a2.7 2.7 0 1 1-2.7-2.7c.3 0 .5 0 .8.1V9.5a5.9 5.9 0 1 0 5 5.8V9.1a7.6 7.6 0 0 0 4.4 1.4V7.4a4.5 4.5 0 0 1-4.4-4.4z"/>',
+          'whatsapp': '<path d="M12 2.8a9.2 9.2 0 0 0-7.9 13.9L3 21l4.4-1.1A9.2 9.2 0 1 0 12 2.8zm0 16.6a7.4 7.4 0 0 1-3.8-1l-.3-.2-2.6.7.7-2.5-.2-.3A7.4 7.4 0 1 1 12 19.4zm4-5.5c-.2-.1-1.3-.7-1.5-.7-.2-.1-.4-.1-.5.1l-.7.9c-.1.2-.3.2-.5.1a6 6 0 0 1-3-2.6c-.2-.4.2-.4.6-1.2.1-.1 0-.3 0-.4l-.7-1.6c-.2-.4-.4-.4-.5-.4h-.4a.8.8 0 0 0-.6.3 2.5 2.5 0 0 0-.8 1.9c0 1.1.8 2.2.9 2.3.1.2 1.6 2.5 4 3.5 1.5.6 2.1.7 2.8.6.5-.1 1.3-.6 1.5-1.1.2-.5.2-1 .1-1.1l-.5-.3z"/>'} %}
+        <div class="site-socials">
+          {% for key, name, url in socials %}
+          <a href="{{ url }}" target="_blank" rel="noopener" aria-label="{{ name }}" title="{{ name }}"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{{ logos[key]|safe }}</svg></a>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <small>© {{ now_year }} CountWell One · Built around your success</small>
+      </div>
+      {% for gkey, glabel in product_groups %}
+      <nav><b>{{ _(glabel) }}</b>{% for p in products if p.group == gkey %}<a href="{{ url_for('site.product', key=p.key) }}">{{ _(p.label) }}</a>{% endfor %}</nav>
+      {% endfor %}
+      <nav><b>CountWell One</b>
+        <a href="{{ url_for('site.blog') }}">{{ _('Stories') }}</a>
+        <a href="{{ url_for('site.pricing') }}">{{ _('Pricing') }}</a>
+        <a href="{{ url_for('site.contact') }}">{{ _('Contact') }}</a>
+        <a href="{{ url_for('site.ai_terms') }}">{{ _('AI terms') }}</a>
+        <a href="{{ url_for('choose') }}">{{ _('Sign in') }}</a>
+        <a href="{{ url_for('site.signup') }}">{{ _('Sign up') }}</a>
+        <a href="{{ url_for('platform.login') }}" rel="nofollow">Admin</a>
+      </nav>
+    </div>
+  </footer>
+</div>
+
+{# Flora (app/chatbot.py, /chat): a round button opens Home, Messages and Help tabs; full screen on phones
+   (js/site-chat.js). #}
+<div class="cw-chat" data-chat>
+  <script type="application/json" data-flora>{{ flora|tojson }}</script>
+  <section class="cw-chat-panel" data-chat-panel data-view="home" hidden role="dialog" aria-label="{{ _('Flora, the CountWell One assistant') }}">
+    {# Home #}
+    <div class="cw-pane cw-home" data-pane="home">
+      <header class="cw-home-head">
+        <div class="cw-home-top">
+          <span class="cw-flora-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2v2.6"/><circle cx="12" cy="2.6" r="1" fill="currentColor" stroke="none"/><rect x="4.5" y="5.8" width="15" height="12" rx="4"/><path d="M2.6 10.6v3.2M21.4 10.6v3.2"/><circle cx="9.2" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><path d="M9.4 14.6c1.5 1.1 3.7 1.1 5.2 0"/><path d="M9 17.8 8 21l3.6-3.2"/></svg></span>
+          <button type="button" class="cw-chat-x" data-chat-close aria-label="{{ _('Close') }}">{{ icon('x') }}</button>
+        </div>
+        <h2>{{ _('Hi there') }} <span aria-hidden="true">👋</span><br><span>{{ _('How can we help?') }}</span></h2>
+      </header>
+      <div class="cw-home-body">
+        <button type="button" class="cw-card cw-card-go" data-go="messages">
+          <span><b>{{ _('Send us a message') }}</b><small>{{ _('Flora answers straight away') }}</small></span>
+          <span class="cw-card-ico">{{ icon('send') }}</span>
+        </button>
+        <div class="cw-card cw-card-help">
+          <label class="cw-search">
+            <input type="search" data-home-search placeholder="{{ _('Search for help') }}" aria-label="{{ _('Search for help') }}" autocomplete="off">
+            {{ icon('search') }}
+          </label>
+          <div class="cw-qs" data-home-questions></div>
+        </div>
+        <button type="button" class="cw-card cw-card-go" data-go="account">
+          <span><b>{{ _('Create an account') }}</b><small>{{ _('Flora asks for your details and sends them to our team') }}</small></span>
+          <span class="cw-card-ico">{{ icon('user_plus') }}</span>
+        </button>
+      </div>
+    </div>
+    {# Messages: the conversation #}
+    <div class="cw-pane cw-messages" data-pane="messages">
+      <header class="cw-chat-head">
+        <span class="cw-flora-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2v2.6"/><circle cx="12" cy="2.6" r="1" fill="currentColor" stroke="none"/><rect x="4.5" y="5.8" width="15" height="12" rx="4"/><path d="M2.6 10.6v3.2M21.4 10.6v3.2"/><circle cx="9.2" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><path d="M9.4 14.6c1.5 1.1 3.7 1.1 5.2 0"/><path d="M9 17.8 8 21l3.6-3.2"/></svg></span>{# Flora's own sign (a chatbot), not the CountWell logo #}
+        <div><b>Flora</b><small>{{ _('CountWell AI assistant') }}</small></div>
+        <button type="button" class="cw-chat-x" data-chat-close aria-label="{{ _('Close') }}">{{ icon('x') }}</button>
+      </header>
+      <div class="cw-chat-log" data-chat-log aria-live="polite"></div>
+      {# only while Flora asks for something to type (a name, an email …) #}
+      <form class="cw-chat-form" data-chat-form hidden novalidate>
+        <input name="q" maxlength="500" autocomplete="off" aria-label="{{ _('Your answer') }}">
+        <button type="submit" aria-label="{{ _('Send') }}">{{ icon('send') }}</button>
+      </form>
+    </div>
+    {# Help: the common questions, searchable #}
+    <div class="cw-pane cw-help" data-pane="help">
+      <header class="cw-plain-head">
+        <b>{{ _('Help') }}</b>
+        <button type="button" class="cw-chat-x" data-chat-close aria-label="{{ _('Close') }}">{{ icon('x') }}</button>
+      </header>
+      <div class="cw-help-search">
+        <label class="cw-search">
+          <input type="search" data-help-search placeholder="{{ _('Search for help') }}" aria-label="{{ _('Search for help') }}" autocomplete="off">
+          {{ icon('search') }}
+        </label>
+      </div>
+      <div class="cw-help-list">
+        <div class="cw-qs" data-help-questions></div>
+        <p class="cw-none" data-help-none hidden>{{ _('No question matches. Ask Flora in Messages.') }}</p>
+      </div>
+    </div>
+    <nav class="cw-tabs" aria-label="{{ _('Flora') }}">
+      <button type="button" data-tab="home" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 10.5 12 3.5l8.5 7"/><path d="M5.5 9v10.5h13V9"/><path d="M10 19.5v-5h4v5"/></svg><span>{{ _('Home') }}</span></button>
+      <button type="button" data-tab="messages">{{ icon('chat') }}<span>{{ _('Messages') }}</span></button>
+      <button type="button" data-tab="help"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6"/><path d="M12 17h.01"/></svg><span>{{ _('Help') }}</span></button>
+    </nav>
+  </section>
+  <button type="button" class="cw-chat-open" data-chat-open aria-expanded="false" aria-label="{{ _('Questions? Ask Flora') }}">
+    <span class="cw-chat-open-ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.2v2.6"/><circle cx="12" cy="2.6" r="1" fill="currentColor" stroke="none"/><rect x="4.5" y="5.8" width="15" height="12" rx="4"/><path d="M2.6 10.6v3.2M21.4 10.6v3.2"/><circle cx="9.2" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><circle cx="14.8" cy="11.2" r="1.4" fill="currentColor" stroke="none"/><path d="M9.4 14.6c1.5 1.1 3.7 1.1 5.2 0"/><path d="M9 17.8 8 21l3.6-3.2"/></svg></span><span class="cw-chat-open-x">{{ icon('x') }}</span>
+  </button>
+</div>
+<script src="{{ url_for('static', filename='js/site-chat.js') }}" defer></script>
+
+<script>
+  (function () {
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var items = document.querySelectorAll('[data-reveal]');
+    if (still || !('IntersectionObserver' in window)) items.forEach(function (el) { el.classList.add('is-in'); });
+    else {
+      var io = new IntersectionObserver(function (es) {
+        es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); } });
+      }, { rootMargin: '0px 0px -8% 0px' });
+      items.forEach(function (el) { el.style.transitionDelay = ((+el.dataset.reveal || 0) * 90) + 'ms'; io.observe(el); });
+    }
+    /* Products menu: opens on hover (computers) or tap, closes on a tap elsewhere or Escape */
+    document.querySelectorAll('[data-drop]').forEach(function (drop) {
+      var btn = drop.querySelector('[data-drop-btn]'), shut = 0;
+      function set(open) { drop.classList.toggle('open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+      btn.addEventListener('click', function (e) { e.stopPropagation(); set(!drop.classList.contains('open')); });
+      if (matchMedia('(hover: hover)').matches) {
+        drop.addEventListener('mouseenter', function () { clearTimeout(shut); set(true); });
+        drop.addEventListener('mouseleave', function () { shut = setTimeout(function () { set(false); }, 180); });
+      }
+      document.addEventListener('click', function (e) { if (!drop.contains(e.target)) set(false); });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+    });
+    var burger = document.querySelector('[data-burger]'), panel = document.querySelector('[data-burger-menu]');
+    // the menu (small screens): the bars open it and become an X; the X, a tap anywhere outside it, or Esc close it
+    function showMenu(open) {
+      panel.hidden = !open;
+      burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+      burger.setAttribute('aria-label', open ? {{ _('Close the menu')|tojson }} : {{ _('Menu')|tojson }});
+    }
+    if (burger && panel) {
+      burger.addEventListener('click', function () { showMenu(panel.hidden); });
+      document.addEventListener('click', function (e) {
+        if (!panel.hidden && !panel.contains(e.target) && !burger.contains(e.target)) showMenu(false);
+      });
+      document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !panel.hidden) showMenu(false); });
+    }
+  })();
+</script>
+{% block scripts_site %}{% endblock %}
+{% endblock %}

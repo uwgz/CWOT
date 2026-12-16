@@ -1,0 +1,18 @@
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% block card %}
+<form method="post" novalidate autocomplete="off">
+  {{ form.hidden_tag() }}
+  <h1 class="{{ h1_cls|replace('mb-1.5', 'mb-5') }}">Sign in to your business</h1>
+  <div class="{{ field_cls }}">
+    {{ form.business.label }}
+    <div class="{{ inp_cls }}">{{ icon('building') }}{{ form.business(placeholder="e.g. onetransport", spellcheck="false", autocapitalize="none", autocomplete="organization", autofocus=true) }}</div>
+  </div>
+  <div class="{{ err_cls }}">{% if form.business.errors %}{{ form.business.errors[0] }}{% endif %}</div>
+  <button class="{{ primary_cls }}" type="submit">Continue {{ icon('arrow', 18) }}</button>
+</form>
+{% endblock %}
+{% block foot %}
+  No account yet? <a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('site.signup', for='business') }}">Sign up</a>
+  <span class="mt-2 block">Your own money? <a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('personal.auth.login') }}">CountWell Personal</a></span>
+{% endblock %}

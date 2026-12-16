@@ -1,0 +1,35 @@
+{# Error pages outside CountWell Personal (app/__init__.py ERRORS): what happened and what to do next. #}
+{% extends "business/base.html" if current_user.is_authenticated and current_user.kind == "business" and not current_user.must_change_password else "auth/auth_base.html" %}
+{% set signed_in = current_user.is_authenticated %}
+{% macro body(h_cls, p_cls) -%}
+  <div class="mx-auto mb-4 grid size-14 place-items-center rounded-2xl {{ 'bg-bad-soft text-bad' if code >= 500 else 'bg-brand-soft text-brand' }} [&_svg]:size-7">
+    {{ icon(icon_name or 'warn') }}
+  </div>
+  <p class="text-xs font-bold tracking-[.18em] {{ 'text-bad' if code >= 500 else 'text-brand' }}">ERROR {{ code }}</p>
+  <h1 class="{{ h_cls }}">{{ title }}</h1>
+  <p class="{{ p_cls }}">{{ detail }}</p>
+  <div class="mt-5 flex flex-wrap items-center justify-center gap-2">
+    {% if code == 401 or not signed_in %}
+      <a class="btn btn-pri" href="{{ url_for('home') }}">{{ icon('key') }}Sign in</a>
+    {% elif code in (400, 409, 504) or title == 'This page expired' %}
+      <a class="btn btn-pri" href="{{ request.referrer or url_for('home') }}">{{ icon('refresh') }}Reload the page</a>
+    {% else %}
+      <a class="btn btn-pri" href="{{ url_for('home') }}">Go to your workspace</a>
+    {% endif %}
+    <button type="button" class="btn" onclick="history.length > 1 ? history.back() : location.assign('{{ url_for('home') }}')">{{ icon('back') }}Go back</button>
+  </div>
+  {% if code >= 500 %}
+    <p class="mt-5 text-[11px] text-faint">If you contact the CountWell One team, tell them what you were doing and when ({{ None|pretty_date }}).</p>
+  {% endif %}
+{%- endmacro %}
+
+{% block content %}
+<div class="card mx-auto max-w-[560px] px-6 py-12 text-center text-muted">
+  {{ body('mt-1.5 text-xl font-bold text-ink', 'mx-auto mt-2 max-w-[440px] text-[13px] leading-relaxed') }}
+</div>
+{% endblock %}
+
+{% block card %}
+{% from "auth/_auth.html" import h1_cls, sub_cls %}
+<div class="text-center">{{ body(h1_cls ~ ' mt-1.5', sub_cls) }}</div>
+{% endblock %}

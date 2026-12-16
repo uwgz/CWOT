@@ -1,0 +1,54 @@
+{# Send purchase items back (stock/returns.py): they leave at what was paid; the supplier's money is a Refund.
+   Filled from data-purchase-return; the person who recorded it or an administrator. #}
+{% from "_form.html" import modal, modal_head, label_cls, total_cls %}
+{% set cur = current_business.currency %}
+{% call modal('purchaseReturnModal', open_modal == 'purchaseReturnModal', action=(return_open.action if return_open else '#'),
+              size='narrow', attrs='data-loading="Saving…" id="pretForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Send back', 'Items go back to the supplier, the money comes back', 'return', '#ef4444') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="rounded-lg border border-bad/30 bg-bad-soft px-3 py-2.5 text-[13px] font-semibold text-bad" id="pretError" {% if not return_error %}hidden{% endif %}>{{ return_error or '' }}</div>
+    <p class="rounded-lg bg-subtle px-3 py-2 text-[13px]" id="pretWhat"></p>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('How many go back') }} (QoP)</span>
+      <input type="number" name="quantity" class="input" id="pretQty" min="1" step="1"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
+      <input type="date" name="occurred_on" class="input" id="pretDate"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Why they go back') }}</span>
+      <input name="reason" class="input" id="pretReason" maxlength="200" required placeholder="{{ _('e.g. damaged, wrong size') }}"></label>
+    <p class="text-xs text-faint">{{ _('The purchase stays as it was. The return gets its own number, and the money back is recorded in Finance.') }}</p>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="pretTotal">{{ _('Money back') }}<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-danger">{{ icon('return') }}{{ _('Send back') }}</button>
+  </div>
+{% endcall %}
+<script type="application/json" id="pretOpen">{{ {"data": return_open, "form": (request.form.to_dict() if return_error else none)}|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('pretForm'); if (!form) return;
+  const cur = {{ cur|tojson }}, money = n => cwMoney(n), esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const qty = document.getElementById('pretQty'), total = document.getElementById('pretTotal');
+  let each = 0;
+  const update = () => { total.innerHTML = {{ _('Money back')|tojson }} + '<b>' + money((+qty.value || 0) * each) + ' ' + cur + '</b>'; };
+  function fill(d, typed) {
+    form.action = d.action; each = +d.cost;
+    const left = Math.min(d.bought - d.returned, d.in_stock);
+    document.getElementById('pretWhat').innerHTML = `<b>${esc(d.name)}</b> · ${esc(d.no)} · ${d.bought} ` + {{ _('bought')|tojson }} +
+      (d.returned ? ` · ${d.returned} ` + {{ _('already sent back')|tojson }} : '') + ` · ${money(d.cost)} ${cur} ` + {{ _('each')|tojson }};
+    qty.max = left; qty.value = (typed && typed.quantity) || (left > 0 ? 1 : 0);
+    const date = document.getElementById('pretDate');
+    date.min = d.date; date.max = new Date().toLocaleDateString('en-CA'); date.value = (typed && typed.occurred_on) || date.max;
+    document.getElementById('pretReason').value = (typed && typed.reason) || '';
+    update();
+  }
+  qty.addEventListener('input', update);
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-purchase-return]'); if (!b) return;
+    document.getElementById('pretError').hidden = true;
+    fill(JSON.parse(b.dataset.purchaseReturn), null);
+  }, true);
+  const open = JSON.parse(document.getElementById('pretOpen').textContent);
+  if (open.data) fill(open.data, open.form);
+})();
+</script>

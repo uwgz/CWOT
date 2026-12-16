@@ -1,0 +1,61 @@
+{# ⋮ › Description: view, then Edit and Save. Anyone writes the first; administrators change it ("edit"). #}
+{% from "_form.html" import modal, modal_head %}
+{% call modal('descriptionModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="descForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="purchase" id="descPurchase" value="">
+  {{ modal_head('Description', '', 'note', '#8b5cf6') }}
+  <div class="m-body flex flex-col gap-3">
+    <div class="inline-flex self-start rounded-[10px] bg-subtle p-1 text-[13px] font-semibold" role="tablist" data-desc-tabs>
+      <button type="button" role="tab" class="rounded-lg px-3.5 py-1.5" data-desc-tab="view">{{ _('View') }}</button>
+      <button type="button" role="tab" class="rounded-lg px-3.5 py-1.5" data-desc-tab="edit">{{ _('Edit') }}</button>
+    </div>
+    <div data-desc-view>
+      <p class="whitespace-pre-wrap break-words text-[14px] leading-relaxed" data-desc-text></p>
+      <p class="text-sm text-faint" data-desc-empty>{{ _('No description yet.') }} <span data-desc-hint>{{ _('Press Edit to write one.') }}</span></p>
+      <p class="mt-2 text-xs text-faint" data-desc-locked hidden>{{ _('Only an administrator can change it.') }}</p>
+    </div>
+    <div class="flex flex-col gap-1.5" data-desc-edit hidden>
+      <textarea class="input h-36 resize-y py-2" name="description" maxlength="1000" id="descBox"
+                placeholder="{{ _('e.g. Also called ibishyimbo in the north. 25 kg bags.') }}"></textarea>
+      <p class="text-xs text-faint" data-desc-remove>{{ _('Empty it and save to remove the description.') }}</p>
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Close') }}</button>
+    <button type="submit" class="btn btn-pri" data-desc-save hidden>{{ _('Save') }}</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('descForm'); if (!form) return;
+  const $ = s => form.querySelector(s);
+  const text = $('[data-desc-text]'), empty = $('[data-desc-empty]'), view = $('[data-desc-view]'),
+        edit = $('[data-desc-edit]'), save = $('[data-desc-save]'), box = $('#descBox');
+  function show(tab) {
+    form.querySelectorAll('[data-desc-tab]').forEach(b => {
+      const on = b.dataset.descTab === tab;
+      b.classList.toggle('bg-surface', on); b.classList.toggle('shadow-sm', on); b.classList.toggle('text-muted', !on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    view.hidden = tab !== 'view';
+    if (edit) { edit.hidden = tab !== 'edit'; save.hidden = tab !== 'edit'; }
+    if (tab === 'edit' && box) setTimeout(() => { box.focus(); box.setSelectionRange(box.value.length, box.value.length); }, 30);
+  }
+  form.querySelectorAll('[data-desc-tab]').forEach(b => b.addEventListener('click', () => show(b.dataset.descTab)));
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-description]'); if (!b) return;
+    const d = JSON.parse(b.dataset.description);
+    form.action = d.action || '';
+    form.querySelector('h3').textContent = {{ _('Description')|tojson }} + ' · ' + d.name;
+    form.querySelector('h3 + p').textContent = 'SKU ' + d.sku;
+    text.textContent = d.text || ''; text.hidden = !d.text; empty.hidden = !!d.text;
+    $('[data-desc-tabs]').hidden = !d.edit;               // only those who may change it see Edit
+    $('[data-desc-locked]').hidden = !!d.edit || !d.text;
+    $('[data-desc-hint]').hidden = !d.edit;
+    $('[data-desc-remove]').hidden = !d.text;
+    if (box) box.value = d.text || '';
+    $('#descPurchase').value = d.purchase || '';
+    show('view');                                       // view first; Edit when they want to change it
+  }, true);
+})();
+</script>

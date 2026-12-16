@@ -1,0 +1,171 @@
+{# Page building blocks: page_head, kpi, kpis, card_head, bar_row, empty_state, searchbox, span, asks_first,
+   delete_with_confirmation #}
+
+{# Grid of 12 columns; span.s8 etc. give a card its width (full width on smaller screens) #}
+{% set grid = "grid grid-cols-12 gap-4" %}
+{% set span = {
+  's12': 'col-span-12', 's8': 'col-span-12 wide:col-span-8', 's4': 'col-span-12 wide:col-span-4',
+  's6': 'col-span-12 md:col-span-6'} %}
+{% set kpis = "mb-4 grid grid-cols-2 gap-3 sm:gap-4 sm:grid-cols-[repeat(auto-fit,minmax(170px,1fr))]" %}
+{% set hint = "text-xs text-faint" %}
+{% set link = "text-xs font-semibold text-brand no-underline hover:underline" %}
+{% set list_item = "flex items-center gap-3 border-b border-line px-1 py-2.5 last:border-b-0" %}
+{% set meta = "min-w-0 flex-1 [&>div]:truncate [&>div:first-child]:font-semibold [&>div+div]:text-xs [&>div+div]:text-muted" %}
+{% set side = "text-right text-xs text-faint" %}
+{% set legend = "flex flex-wrap gap-3.5 text-xs text-muted [&_i]:mr-1.5 [&_i]:inline-block [&_i]:size-2.5 [&_i]:rounded-[3px] [&_i]:align-[-1px]" %}
+{% set stat_row = "flex justify-between border-b border-dashed border-line py-[7px] text-[13px] last:border-b-0 [&>span]:flex [&>span]:items-center [&>span]:gap-2 [&>span]:text-muted [&_i]:size-[9px] [&_i]:rounded-[3px]" %}
+{% set sku = "font-mono text-[11px] tracking-wide text-faint" %}
+
+{% macro page_head(title, sub) -%}
+{# Title left, buttons right, on every screen (.page-actions in tailwind.css). #}
+<div class="mb-5 flex items-start justify-between gap-3 sm:items-end">
+  <div class="min-w-0 flex-1"><h2 class="text-[26px] leading-tight font-bold tracking-[-0.022em]">{{ _(title) }}</h2>{% if sub %}<p class="mt-1 text-[13.5px] text-muted">{{ _(sub) }}</p>{% endif %}</div>
+  {% if caller %}<div class="page-actions flex flex-none flex-wrap justify-end gap-2">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro kpi(label, icon_name, value, unit="", note="", note_class="flat", tip="") -%}
+<div class="card flex min-w-0 cursor-default flex-col gap-1.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-pop"{% if tip %} data-tip="{{ _(tip) }}"{% endif %}>
+  <div class="flex items-center gap-1.5 text-xs font-semibold text-muted [&_svg]:size-[15px] [&_svg]:text-brand3-text">{{ icon(icon_name) }}{{ _(label) }}</div>
+  <div class="text-[28px] leading-none font-semibold tracking-[-0.025em] tabular-nums">{{ value }}{% if unit %}<small class="ml-[3px] text-[13px] font-semibold text-muted">{{ _(unit) if unit is string and unit.strip()|length > 3 else unit }}</small>{% endif %}</div>
+  <div class="flex min-h-7 items-end">
+    {# long notes wrap inside the card instead of running past its edge #}
+    {% if note %}<span class="max-w-full rounded-full px-2 py-0.5 text-xs leading-snug font-semibold
+      {{ {'good': 'bg-good-soft text-good', 'bad': 'bg-bad-soft text-bad'}.get(note_class, 'bg-hover text-muted') }}">{{ _(note) }}</span>{% endif %}
+  </div>
+</div>
+{%- endmacro %}
+
+{# Card title row; anything passed with {% call %} goes on the right #}
+{% macro card_head(title, extra_class="") -%}
+{# side by side on every screen: the title on the left, the rest pushed to the right (it wraps in its own column) #}
+{# (on a narrow screen the buttons and links move under the title instead of running over it) #}
+<div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 {{ extra_class }}">
+  <h3 class="min-w-0 max-w-full text-[15px] font-semibold tracking-[-0.01em]">{{ _(title) }}</h3>
+  {% if caller %}<div class="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1.5 [&_a]:whitespace-nowrap">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# Horizontal bar: name · bar · value. marker = optional % position of a thin line (e.g. minimum level) #}
+{% macro bar_row(name, pct, color, value, tip="", marker=none) -%}
+<div class="group grid cursor-default grid-cols-[96px_1fr_54px] items-center gap-2.5 py-1.5 text-[13px] md:grid-cols-[128px_1fr_64px]"{% if tip %} data-tip="{{ tip }}"{% endif %}>
+  <span class="truncate">{{ name }}</span>
+  <div class="relative h-2.5 rounded-full bg-hover">
+    <div class="h-full rounded-full transition group-hover:brightness-110" style="width:{{ [pct, 0]|max|round|int }}%;background:{{ color }}"></div>
+    {% if marker is not none %}<div class="absolute -inset-y-[3px] w-0.5 rounded-sm bg-ink/55" style="left:{{ marker|round|int }}%"></div>{% endif %}
+  </div>
+  <b class="text-right font-semibold">{{ value }}</b>
+</div>
+{%- endmacro %}
+
+{% macro empty_state(icon_name, title, text, card=true, compact=false) -%}
+<div class="{{ 'card' if card }} flex flex-col items-center justify-center gap-1.5 text-center text-muted {{ 'px-2.5 py-9' if compact else 'px-5 py-14' }}">
+  <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-brand3-soft text-brand3-text [&_svg]:size-[26px]">{{ icon(icon_name) }}</div>
+  <h3 class="text-base font-semibold text-ink">{{ _(title) }}</h3>
+  <p class="max-w-[420px] text-[13px] leading-normal">{{ _(text) }}</p>
+  {% if caller %}<div class="mt-2.5">{{ caller() }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{# GET search box; hidden = {'period': 'this_month'} keeps other filters #}
+{% macro searchbox(value, placeholder, label, hidden={}) -%}
+<form method="get" role="search"
+      class="flex h-[34px] w-full max-w-[300px] min-w-0 items-center gap-1.5 sm:min-w-[220px] rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand [&_svg]:size-4">
+  {{ icon('search') }}
+  {% for k, v in hidden.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input name="q" value="{{ value }}" placeholder="{{ _(placeholder) }}" aria-label="{{ _(label) }}" class="min-w-0 flex-1 bg-transparent text-ink outline-none">
+</form>
+{%- endmacro %}
+
+{# A search that filters the rows already on the page as you type (nothing goes in the link): app.js, data-filter #}
+{% macro filterbox(target, placeholder, label) -%}
+<label class="flex h-[34px] w-full max-w-[300px] min-w-0 items-center gap-1.5 sm:min-w-[220px] rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand [&_svg]:size-4">
+  {{ icon('search') }}
+  <input type="search" data-filter="{{ target }}" placeholder="{{ _(placeholder) }}" aria-label="{{ _(label) }}" autocomplete="off" class="min-w-0 flex-1 bg-transparent text-ink outline-none">
+</label>
+{%- endmacro %}
+
+{% macro chip(href, label, count=none, on=false) -%}
+<a href="{{ href }}" class="rounded-full border px-3 py-[5px] text-xs font-semibold no-underline
+   {{ 'border-transparent bg-brand3-soft text-brand3-text' if on else 'border-line bg-surface text-muted hover:text-ink' }}">{{ label }}{% if count is not none %}<em class="ml-1.5 not-italic opacity-70">{{ count }}</em>{% endif %}</a>
+{%- endmacro %}
+
+{# Segmented control (links or buttons) #}
+{% set seg = "inline-flex gap-0.5 rounded-[9px] bg-hover p-[3px]" %}
+{% macro seg_item(label, on=false, href=none, attrs="") -%}
+{% set cls = "flex items-center gap-[7px] rounded-[7px] px-3.5 py-1.5 text-[13px] font-semibold no-underline [&_svg]:size-4 text-muted [&.on]:bg-surface [&.on]:text-ink [&.on]:shadow-card " ~ ('on' if on else '') %}
+{% if href %}<a href="{{ href }}" class="{{ cls }}" {{ attrs|safe }}>{{ caller() if caller else _(label) }}</a>
+{% else %}<button type="button" class="{{ cls }}" {{ attrs|safe }}>{{ caller() if caller else _(label) }}</button>{% endif %}
+{%- endmacro %}
+
+{# "Seen" eye: administrators toggle it. {{ seen_eye('sale', s.id, seen.get(('sale', s.id)), is_admin, 'sales') }} #}
+{# Ask before doing it (app.js): <form … {{ asks_first('Give this code?', 'Give code', explain='…') }}>.
+   danger=true: red, for what can't be undone. #}
+{% macro asks_first(question, ok="OK", explain=none, danger=false) -%}
+data-confirm="{{ in_page_language(question) }}" data-confirm-ok="{{ in_page_language(ok) }}"
+{%- if explain %} data-confirm-text="{{ in_page_language(explain) }}"{% endif %}
+{%- if danger %} data-confirm-tone="danger"{% endif %}
+{%- endmacro %}
+
+
+{# A delete form that asks first (red): {{ delete_with_confirmation(url, 'Delete ' ~ d.title ~ '?', explain='…',
+   name='Delete ' ~ d.title, tip='Delete') }}. label: text beside the bin; ok: the pop-up button's word. #}
+{% macro delete_with_confirmation(action, question, explain=none, ok="Delete", label=none, name=none, tip=none, hidden={},
+                                  form_class="contents", button_class="btn btn-sm text-bad", icon_name="trash") -%}
+<form method="post" action="{{ action }}"{% if form_class %} class="{{ form_class }}"{% endif %} {{ asks_first(question, ok, explain, danger=true) }}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {%- for field, value in hidden.items() %}<input type="hidden" name="{{ field }}" value="{{ value }}">{% endfor %}
+  <button type="submit" class="{{ button_class }}"{% if name %} aria-label="{{ in_page_language(name) }}"{% endif %}
+          {%- if tip %} data-tip="{{ in_page_language(tip) }}"{% endif %}>{{ icon(icon_name) }}{{ in_page_language(label) or '' }}</button>
+</form>
+{%- endmacro %}
+
+
+{% macro seen_eye(kind, id, mark, can_tick, nav_key='') -%}
+{% set tip = ('Seen by ' ~ (mark.seen_by.first_name if mark.seen_by else 'an administrator') ~ ' · ' ~ mark.seen_at|short_date) if mark else 'Not seen yet' %}
+{% if can_tick -%}
+<button type="button" class="seen-eye {{ 'on' if mark }}" data-seen-url="{{ url_for('seen.toggle', kind=kind, record_id=id) }}" data-seen-nav="{{ nav_key }}"
+        data-tip="{{ tip }}" aria-pressed="{{ 'true' if mark else 'false' }}" aria-label="Seen">{{ icon('eye') }}{{ icon('eye_off') }}</button>
+{%- else -%}
+<span class="seen-eye {{ 'on' if mark }}" data-tip="{{ tip }}" role="img" aria-label="{{ tip }}">{{ icon('eye') }}{{ icon('eye_off') }}</span>
+{%- endif %}
+{%- endmacro %}
+
+
+{# Under sign-in details shown once: did the email with them really leave? (mail = app.utils.mail result or none) #}
+{% macro mail_status(mail, first_name) -%}
+{% if mail and mail.sent %}
+  <div class="mt-3 flex items-start gap-2 rounded-xl bg-good-soft px-3.5 py-2.5 text-left text-[13px] text-good [&_svg]:size-4 [&_svg]:flex-none [&_svg]:mt-0.5">
+    {{ icon('send') }}<span>{{ _m("Emailed to {to}. Ask {name} to look in Spam if it isn't in the inbox.", to=bold(mail.to, ''), name=first_name) }}</span></div>
+{% elif mail and mail.to %}
+  <div class="mt-3 flex items-start gap-2 rounded-xl bg-bad-soft px-3.5 py-2.5 text-left text-[13px] text-bad [&_svg]:size-4 [&_svg]:flex-none [&_svg]:mt-0.5">
+    {{ icon('warn') }}<span><b>{{ _('Not emailed to {to}.', to=mail.to) }}</b> {{ _(mail.reason) }} {{ _('Copy the details and send them to {name} yourself.', name=first_name) }}</span></div>
+{% else %}
+  <div class="mt-3 rounded-xl bg-subtle px-3.5 py-2.5 text-left text-[13px] text-muted">{{ _("There's no email address to send these to — give them to {name} yourself.", name=first_name) }}</div>
+{% endif %}
+{%- endmacro %}
+
+
+{# Day / night switch, used on every page. Shows a moon in day mode and a sun at night. cls = button classes. #}
+{# Language switcher (EN / FR / RW / SW); btn and menu: their classes. #}
+{% macro lang_menu(btn="", menu="absolute right-0 z-80 mt-2 w-44 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop", item="block w-full rounded-lg px-3 py-2 text-left text-[13px] hover:bg-hover", here="font-bold text-brand") -%}
+{% set code_now = current_language() if current_language is defined else 'en' %}
+<details class="relative" data-lang-menu>
+  <summary class="{{ btn }} cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="Language" data-tip="Language">
+    {{ icon('globe') }}<span class="text-[11px] font-bold tracking-wide">{{ code_now|upper }}</span>
+  </summary>
+  <form method="post" action="{{ url_for('i18n.set_language') }}" class="{{ menu }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="next" value="{{ request.path }}{{ '?' ~ request.query_string.decode() if request.query_string }}">
+    {% for code, name in (LANGUAGES or {'en': 'English'}).items() %}
+    <button type="submit" name="lang" value="{{ code }}" lang="{{ code }}" class="{{ item }} {{ here if code == code_now }}">{{ name }}</button>
+    {% endfor %}
+  </form>
+</details>
+{%- endmacro %}
+
+{% macro theme_toggle(cls="") -%}
+<button type="button" data-theme-toggle class="{{ cls }}" aria-label="Switch between day and night mode" data-tip="Day / night mode">
+  <span class="flex dark:hidden">{{ icon('moon') }}</span><span class="hidden dark:flex">{{ icon('sun') }}</span>
+</button>
+{%- endmacro %}

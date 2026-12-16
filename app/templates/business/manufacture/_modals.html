@@ -1,0 +1,333 @@
+{% from "_ui.html" import asks_first %}
+{# Manufacture pop-ups: Recipe (one batch) and Make (a run: inputs really used, made, spoiled, other costs; "Make
+   again" copies a run). Rules: stock/making.py #}
+{% from "_form.html" import modal, modal_head, label_cls, error_cls %}
+{% set cur = current_business.currency %}
+{% set draft = making_draft or {} %}
+{% set err_box = "rounded-lg border border-bad/30 bg-bad-soft px-3 py-2.5 text-[13px] font-semibold text-bad" %}
+{% set sum_box = "rounded-xl border border-line px-3.5 py-2.5 text-[13px] [&>div]:flex [&>div]:justify-between [&>div]:py-0.5" %}
+{% set lines_head = "mb-1.5 flex items-baseline justify-between gap-2" %}
+
+{% if can_recipe %}
+{% call modal('recipeModal', open_modal == 'recipeModal', action=url_for('manufacture.save_recipe'), size='wide',
+              attrs='data-loading="Saving…" id="recipeForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="recipe" id="rcRef" value="">
+  <input type="hidden" name="mode" id="rcMode" value="pick">
+  {{ modal_head('Recipe', 'What one batch takes, and what it makes', 'factory', '#0f6cbd') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="{{ err_box }}" id="rcError" {% if not (making_error and open_modal == 'recipeModal') %}hidden{% endif %}>{{ making_error if open_modal == 'recipeModal' }}</div>
+
+    <div class="grid gap-3 sm:grid-cols-[1fr_170px]">
+      <div class="flex flex-col gap-[5px]">
+        <span class="{{ label_cls }}">{{ _('What it makes') }}</span>
+        <div id="rcPick">
+          <input id="rcProductText" class="input" list="makingProducts" autocomplete="off" placeholder="{{ _('Type a product name or SKU…') }}" aria-label="{{ _('What it makes') }}">
+          <input type="hidden" name="product_id" id="rcProduct">
+          <button type="button" class="mt-1 text-xs font-semibold text-brand hover:underline" data-rc-mode="new">{{ _('It’s a new product') }}</button>
+        </div>
+        <div id="rcNew" hidden>
+          <input name="name" id="rcName" class="input" maxlength="120" placeholder="{{ _('e.g. Bread 500 g') }}" aria-label="{{ _('Name of the new product') }}">
+          <button type="button" class="mt-1 text-xs font-semibold text-brand hover:underline" data-rc-mode="pick">{{ _('Pick a product already in stock') }}</button>
+        </div>
+        <div id="rcFixed" class="input flex items-center bg-subtle font-semibold" hidden></div>
+      </div>
+      <label class="flex flex-col gap-[5px]">
+        <span class="{{ label_cls }}">{{ _('One batch makes') }}</span>
+        <span class="relative"><input name="makes" id="rcMakes" type="number" min="1" step="1" class="input pr-12" required>
+          <span class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted" id="rcMakesUnit" data-tip="{{ _('Quantity of preference') }}">QoP</span></span>
+      </label>
+    </div>
+
+    <div>
+      <div class="{{ lines_head }}"><span class="{{ label_cls }}">{{ _('What one batch takes') }}</span>
+        <span class="text-[11px] text-faint">{{ _('Inputs come from your stock list: buy them first') }}</span></div>
+      <div class="rounded-[10px] border border-line" id="rcLines"></div>
+    </div>
+
+    <label class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}">{{ _('Notes') }}</span>
+      <input name="note" id="rcNote" class="input" maxlength="200" required placeholder="{{ _('e.g. bake 35 minutes at 200°') }}">
+    </label>
+
+    <div class="{{ sum_box }}" id="rcSum" hidden>
+      <div><span class="text-muted">{{ _('A batch costs') }}</span><b data-s="batch">—</b></div>
+      <div><span class="text-muted">{{ _('One costs') }}</span><b data-s="each">—</b></div>
+      <div><span class="text-muted">{{ _('Sells at') }}</span><span data-s="price">—</span></div>
+      <div class="mt-1 border-t border-line pt-1.5"><b>{{ _('You keep') }}</b><b data-s="kept">—</b></div>
+    </div>
+  </div>
+  <div class="m-foot">
+    {# Remove the recipe: in its ⋮ menu #}
+    <span class="mr-auto"></span>
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save recipe') }}</button>
+  </div>
+{% endcall %}
+{% endif %}
+
+{% if can_make %}
+{% call modal('makeModal', open_modal == 'makeModal', action=url_for('manufacture.make'), size='wide',
+              attrs='data-loading="Saving…" id="makeForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Make', 'The inputs leave stock, what you made arrives in Bulk H/W', 'factory', '#0f6cbd') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="{{ err_box }}" id="mkError" {% if not (making_error and open_modal == 'makeModal') %}hidden{% endif %}>{{ making_error if open_modal == 'makeModal' }}</div>
+    <div class="rounded-lg bg-brand-soft px-3 py-2 text-[13px] text-brand" id="mkAgain" hidden></div>
+
+    <div class="grid gap-3 sm:grid-cols-[1fr_110px_150px]">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('What you made') }}</span>
+        <select name="recipe" id="mkRecipe" class="input">
+          <option value="">{{ _('Pick a recipe…') }}</option>
+          {% for r in recipes %}<option value="{{ r.product.sku }}">{{ r.product.name }}</option>{% endfor %}
+        </select></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Batches') }}</span>
+        <input name="batches" id="mkBatches" type="number" min="1" step="1" value="1" class="input"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
+        <input name="occurred_on" id="mkDate" type="date" max="{{ today_iso }}" value="{{ today_iso }}" class="input"></label>
+    </div>
+
+    <div>
+      <div class="{{ lines_head }}"><span class="{{ label_cls }}">{{ _('What was really used') }}</span>
+        <span class="text-[11px] text-faint">{{ _('From the recipe: change it if you used more or less, or add something') }}</span></div>
+      <div class="rounded-[10px] border border-line" id="mkLines"></div>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('How many came out') }}</span>
+        <span class="relative"><input name="made" id="mkMade" type="number" min="1" step="1" class="input pr-12">
+          <span class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted" data-mk-unit data-tip="{{ _('Quantity of preference') }}">QoP</span></span></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Of which spoiled') }}</span>
+        <span class="relative"><input name="spoiled" id="mkSpoiled" type="number" min="0" step="1" value="0" class="input pr-12">
+          <span class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted" data-mk-unit data-tip="{{ _('Quantity of preference') }}">QoP</span></span></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Other costs') }} ({{ cur }})</span>
+        <input name="other_cost" id="mkOther" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input" required
+               placeholder="{{ _('0 if none') }}"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('What they were') }} <span class="font-normal text-faint" id="mkOtherWhen">({{ _('when there are some') }})</span></span>
+        <input name="other_note" id="mkOtherNote" maxlength="120" class="input" placeholder="{{ _('e.g. firewood, electricity, a day’s worker') }}"></label>
+    </div>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Notes') }}</span>
+      <input name="note" id="mkNote" maxlength="200" class="input" required placeholder="{{ _('e.g. morning batch, oven 2') }}"></label>
+
+    <div class="{{ sum_box }}" id="mkSum" hidden>
+      <div><span class="text-muted">{{ _('Inputs') }}</span><span data-s="inputs">—</span></div>
+      <div><span class="text-muted">+ {{ _('Other costs') }}</span><span data-s="other">—</span></div>
+      <div><span class="text-muted">= {{ _('Total') }}</span><b data-s="total">—</b></div>
+      <div><span class="text-muted">÷ {{ _('Good ones') }}</span><span data-s="good">—</span></div>
+      <div class="mt-1 border-t border-line pt-1.5"><b>{{ _('One costs') }}</b><b class="text-brand" data-s="each">—</b></div>
+      <div><span class="text-muted">{{ _('Sells at') }}</span><span data-s="price">—</span></div>
+      <div><span class="text-muted">{{ _('You keep') }}</span><b data-s="kept">—</b></div>
+    </div>
+    <p class="text-[11px] text-faint">{{ _('Other costs are recorded in Finance as Production costs, and are part of what each one costs.') }}</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('factory') }}{{ _('Save') }}</button>
+  </div>
+{% endcall %}
+{% endif %}
+
+<script type="application/json" id="makingData">{{ making_json|tojson }}</script>
+<script type="application/json" id="makingDraft">{{ {"modal": open_modal if making_draft else "", "draft": draft}|tojson }}</script>
+<script>
+(function () {
+  const data = JSON.parse(document.getElementById('makingData').textContent);
+  const restore = JSON.parse(document.getElementById('makingDraft').textContent);
+  const cur = {{ cur|tojson }}, money = n => cwMoney(n), num = n => Math.round(+n || 0).toLocaleString('en-US');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const byId = Object.fromEntries(data.products.map(p => [String(p.id), p]));
+  const recipeOf = ref => data.recipes.find(r => r.ref === ref);
+  const T = {pick: {{ _('Pick an input…')|tojson }}, add: {{ _('Add an input')|tojson }}, left: {{ _('in stock')|tojson }},
+             short: {{ _('Only {n} in stock')|tojson }}, planned: {{ _('recipe: {n}')|tojson }},
+             again: {{ _('Filled from {no}: change what is different. Saving makes a new run with its own number.')|tojson }},
+             pickProduct: {{ _('Pick a product…')|tojson }}};
+  const ROW = 'grid grid-cols-[1fr_84px_30px] items-center gap-2 border-b border-line px-2.5 py-2 sm:grid-cols-[1fr_96px_150px_30px]';
+
+  /* ---------- Product boxes you type in: name or SKU, with suggestions (one list for the whole page) ---------- */
+  const label = p => `${p.name} · ${p.sku}`;
+  const norm = t => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase();
+  const list = document.createElement('datalist');
+  list.id = 'makingProducts';
+  list.innerHTML = data.products.map(p => `<option value="${esc(label(p))}">`).join('');
+  document.body.appendChild(list);
+  function findProduct(text) {                     // the full "Name · SKU", the SKU, the name, or the only one that fits
+    const t = norm(text); if (!t) return null;
+    const by = f => data.products.filter(p => f(p));
+    return by(p => norm(label(p)) === t)[0] || by(p => norm(p.sku) === t)[0] || by(p => norm(p.name) === t)[0]
+      || (by(p => norm(label(p)).includes(t)).length === 1 ? by(p => norm(label(p)).includes(t))[0] : null);
+  }
+
+  /* ---------- Input rows (both pop-ups): product · quantity · cost or stock · remove ---------- */
+  function Lines(box, opts) {
+    function row(l) {
+      return `<div class="${ROW}" data-line>
+        <span><input class="input h-[34px]!" list="makingProducts" autocomplete="off" data-ptext placeholder="${esc(T.pick)}"
+                     value="${byId[String(l.product_id || '')] ? esc(label(byId[String(l.product_id)])) : ''}" aria-label="{{ _('Input') }}">
+          <input type="hidden" name="input_product" value="${esc(l.product_id || '')}"></span>
+        <span class="relative"><input name="input_qty" type="number" min="1" step="1" value="${esc(l.quantity || '')}" class="input h-[34px]! pr-9" aria-label="{{ _('Quantity') }}">
+          <span class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px] text-muted" data-u></span></span>
+        <span class="col-span-full -mt-1 text-[11px] text-muted empty:hidden sm:col-span-1 sm:mt-0" data-info></span>
+        <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink [&_svg]:size-4" data-remove aria-label="{{ _('Remove') }}">{{ icon('x') }}</button>
+      </div>`;
+    }
+    box.innerHTML = `<button type="button" class="flex w-full items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold text-brand hover:bg-hover [&_svg]:size-4" data-add>{{ icon('plus') }}${esc(T.add)}</button>`;
+    const api = {
+      set(lines) { box.querySelectorAll('[data-line]').forEach(r => r.remove()); (lines.length ? lines : [{}]).forEach(l => api.add(l)); api.update(); },
+      add(l) { box.querySelector('[data-add]').insertAdjacentHTML('beforebegin', row(l || {})); },
+      rows() {
+        return [...box.querySelectorAll('[data-line]')].map(r => ({el: r, p: byId[r.querySelector('[name=input_product]').value],
+                                                                   q: +r.querySelector('[name=input_qty]').value || 0}));
+      },
+      update() {
+        let cost = 0;
+        api.rows().forEach(({el, p, q}) => {
+          el.querySelector('[data-u]').textContent = p ? p.unit : '';
+          const info = el.querySelector('[data-info]');
+          info.classList.remove('text-bad');
+          if (!p) { info.textContent = ''; return; }
+          cost += q * p.cost;
+          const planned = opts.planned ? opts.planned(p.id) : null;
+          if (opts.checkStock && q > p.qty) { info.textContent = T.short.replace('{n}', num(p.qty)); info.classList.add('text-bad'); }
+          else info.textContent = (planned != null ? T.planned.replace('{n}', num(planned)) + ' · ' : '') + money(q * p.cost) + ' ' + cur;
+        });
+        opts.onChange(cost);
+      },
+      refreshOptions() {                            // what the recipe makes can't be one of its own inputs
+        const skip = String(opts.exclude() || '');
+        box.querySelectorAll('[name=input_product]').forEach(h => { if (skip && h.value === skip) { h.value = ''; h.previousElementSibling.value = ''; } });
+      },
+    };
+    box.addEventListener('input', e => {
+      if (e.target.matches('[data-ptext]')) {
+        const p = findProduct(e.target.value), skip = String(opts.exclude() || '');
+        e.target.nextElementSibling.value = p && String(p.id) !== skip ? p.id : '';
+        if (p && norm(e.target.value) !== norm(label(p)) && document.activeElement !== e.target) e.target.value = label(p);
+      }
+      api.update();
+    });
+    box.addEventListener('focusout', e => {         // leaving the box: show the product picked, in full
+      if (!e.target.matches('[data-ptext]')) return;
+      const p = byId[e.target.nextElementSibling.value]; if (p) e.target.value = label(p);
+    });
+    box.addEventListener('change', api.update);
+    box.addEventListener('click', e => {
+      if (e.target.closest('[data-add]')) { api.add({}); api.update(); box.querySelector('[data-line]:last-of-type [data-ptext]')?.focus(); }
+      const rm = e.target.closest('[data-remove]');
+      if (rm) { rm.closest('[data-line]').remove(); if (!box.querySelector('[data-line]')) api.add({}); api.update(); }
+    });
+    return api;
+  }
+  // a line of the summary with nothing to say (—) is hidden, e.g. "Sells at" before the product has a price
+  const show = (root, key, text) => {
+    const el = root.querySelector(`[data-s="${key}"]`); if (!el) return;
+    el.textContent = text;
+    if (el.parentElement && el.parentElement.parentElement === root) el.parentElement.hidden = text === '—';
+  };
+  const kept = (price, each) => price ? Math.round((price - each) * 100 / price) + '%' : '—';
+
+  /* ---------- Recipe ---------- */
+  const rf = document.getElementById('recipeForm');
+  if (rf) {
+    const $ = id => document.getElementById(id);
+    const sel = $('rcProduct'), selText = $('rcProductText'), makes = $('rcMakes'), sum = $('rcSum');
+    let fixed = null;                                       // editing: the product it makes
+    const output = () => fixed ? fixed.product_id : ($('rcMode').value === 'pick' ? sel.value : '');
+    const unit = () => 'QoP';
+    // the selling price of what it makes (Stock): a saved recipe's, or the product picked; a new product has none yet
+    const price = () => fixed ? fixed.price : ($('rcMode').value === 'pick' && byId[sel.value] ? byId[sel.value].price || 0 : 0);
+    const lines = Lines($('rcLines'), {exclude: output, onChange(cost) {
+      const n = +makes.value || 0, each = n ? cost / n : 0;
+      sum.hidden = !(cost > 0);                       // nothing to add up yet: no zeros and dashes
+      show(sum, 'batch', money(cost) + ' ' + cur); show(sum, 'each', n ? money(each) + ' ' + cur : '—');
+      show(sum, 'price', price() ? money(price()) + ' ' + cur : '—'); show(sum, 'kept', price() && n ? kept(price(), each) : '—');
+      $('rcMakesUnit').textContent = unit();
+    }});
+    function mode(m) {
+      $('rcMode').value = m;
+      $('rcPick').hidden = m !== 'pick' || !!fixed; $('rcNew').hidden = m !== 'new' || !!fixed; $('rcFixed').hidden = !fixed;
+      lines.refreshOptions(); lines.update();
+    }
+    function fill(d) {
+      fixed = d.recipe ? recipeOf(d.recipe) || null : null;
+      $('rcRef').value = fixed ? fixed.ref : '';
+      $('rcFixed').textContent = fixed ? fixed.name : '';
+      sel.value = d.product_id || ''; selText.value = byId[String(d.product_id || '')] ? label(byId[String(d.product_id)]) : '';
+      $('rcName').value = d.name || '';
+      makes.value = d.makes || (fixed ? fixed.makes : ''); $('rcNote').value = d.note != null ? d.note : (fixed ? fixed.note : '');
+      mode(d.mode || 'pick');
+      lines.set(d.lines || (fixed ? fixed.inputs : []));
+    }
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-recipe]');
+      if (b && b.dataset.openModal === 'recipeModal') { $('rcError').hidden = true; fill({recipe: b.dataset.recipe}); }
+      const m = e.target.closest('[data-rc-mode]'); if (m) { mode(m.dataset.rcMode); (m.dataset.rcMode === 'new' ? $('rcName') : selText).focus(); }
+    });
+    selText.addEventListener('input', () => { const p = findProduct(selText.value); sel.value = p ? p.id : ''; lines.refreshOptions(); lines.update(); });
+    selText.addEventListener('blur', () => { const p = byId[sel.value]; if (p) selText.value = label(p); });
+    makes.addEventListener('input', () => lines.update());
+    rf.addEventListener('submit', e => {            // typed a name that isn't in stock: say so before sending
+      if (!fixed && $('rcMode').value === 'pick' && selText.value.trim() && !sel.value) {
+        e.preventDefault(); e.stopImmediatePropagation();
+        $('rcError').textContent = {{ _('No product with that name in stock. Pick one from the list, or press “It’s a new product”.')|tojson }};
+        $('rcError').hidden = false; selText.focus();
+      }
+    }, true);
+    fill(restore.modal === 'recipeModal' ? restore.draft : {});
+  }
+
+  /* ---------- Make ---------- */
+  const mf = document.getElementById('makeForm');
+  if (mf) {
+    const $ = id => document.getElementById(id);
+    const pick = $('mkRecipe'), batches = $('mkBatches'), made = $('mkMade'), spoiled = $('mkSpoiled'), other = $('mkOther'), sum = $('mkSum');
+    let recipe = null, inputsCost = 0, madeTouched = false;
+    const lines = Lines($('mkLines'), {exclude: () => recipe ? recipe.product_id : '', checkStock: true,
+      planned: id => { const i = recipe && recipe.inputs.find(x => String(x.product_id) === String(id)); return i ? i.quantity * (+batches.value || 1) : null; },
+      onChange(cost) { inputsCost = cost; total(); }});
+    function total() {
+      const o = +other.value || 0, all = inputsCost + o, good = Math.max(0, (+made.value || 0) - (+spoiled.value || 0));
+      const each = good ? all / good : 0;
+      show(sum, 'inputs', money(inputsCost) + ' ' + cur); show(sum, 'other', money(o) + ' ' + cur);
+      show(sum, 'total', money(all) + ' ' + cur); show(sum, 'good', num(good));
+      show(sum, 'each', good ? money(each) + ' ' + cur : '—');
+      show(sum, 'price', recipe && recipe.price ? money(recipe.price) + ' ' + cur : '—');
+      show(sum, 'kept', recipe && recipe.price && good ? kept(recipe.price, each) : '—');
+      sum.hidden = !(all > 0);                        // nothing to add up yet: no zeros and dashes
+    }
+    function fromRecipe() {                                 // the recipe × batches
+      const n = +batches.value || 1;
+      lines.set(recipe ? recipe.inputs.map(i => ({product_id: i.product_id, quantity: i.quantity * n})) : []);
+      if (!madeTouched) made.value = recipe ? recipe.makes * n : '';
+      total();
+    }
+    function fill(ref, again) {
+      recipe = recipeOf(ref) || null; pick.value = recipe ? recipe.ref : '';
+      $('mkAgain').hidden = !again; if (again && again.no) $('mkAgain').textContent = T.again.replace('{no}', again.no);
+      if (again) {
+        batches.value = again.batches || 1; made.value = again.made || ''; spoiled.value = again.spoiled || 0;
+        other.value = again.other_cost || ''; $('mkOtherNote').value = again.other_note || ''; $('mkNote').value = again.note || '';
+        if (again.occurred_on) $('mkDate').value = again.occurred_on;
+        madeTouched = true; lines.set(again.lines || []); total();
+      } else {
+        batches.value = 1; spoiled.value = 0; other.value = ''; $('mkOtherNote').value = ''; $('mkNote').value = '';
+        $('mkDate').value = $('mkDate').max; madeTouched = false; fromRecipe();
+      }
+    }
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-make]'); if (!b) return;
+      $('mkError').hidden = true;
+      let again = null; try { again = b.dataset.makeAgain ? JSON.parse(b.dataset.makeAgain) : null; } catch (err) { again = null; }
+      fill(b.dataset.make, again);
+    });
+    pick.addEventListener('change', () => { $('mkAgain').hidden = true; madeTouched = false; fill(pick.value, null); });
+    batches.addEventListener('input', () => { madeTouched = false; fromRecipe(); });
+    made.addEventListener('input', () => { madeTouched = true; total(); });
+    [spoiled, other].forEach(el => el.addEventListener('input', total));
+    if (restore.modal === 'makeModal') {
+      const d = restore.draft;
+      fill(d.recipe, {batches: d.batches, made: d.made, spoiled: d.spoiled, other_cost: d.other_cost, other_note: d.other_note,
+                      note: d.note, occurred_on: d.occurred_on, lines: d.lines});
+    } else fill('', null);
+  }
+})();
+</script>

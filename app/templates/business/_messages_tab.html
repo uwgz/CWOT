@@ -1,0 +1,49 @@
+{# Phones: the messages button on the right edge, showing the unread count (checked every 3 minutes on screen). #}
+{% if request.blueprint != 'messages' %}
+<a href="{{ url_for('messages.index') }}" id="msgTab" data-noprint aria-label="{{ _('Messages') }}"
+   data-count-url="{{ url_for('messages.count') }}" data-unread="{{ unread_messages or 0 }}"
+   class="fixed top-1/2 right-0 z-[34] flex -translate-y-1/2 translate-x-[calc(100%+4px)] items-center rounded-l-[26px] border border-r-0 border-line bg-surface/95 py-2 pr-2 pl-2 no-underline shadow-pop backdrop-blur transition-transform duration-300 ease-out md:hidden [&.on]:translate-x-0">
+  <span class="relative grid size-12 place-items-center rounded-full bg-brand text-white shadow-md [&_svg]:size-6">
+    {{ icon('chat') }}
+    <span data-msg-badge {% if not unread_messages %}hidden{% endif %}
+          class="absolute -top-1 -right-1 grid h-5 min-w-5 place-items-center rounded-full border-2 border-surface bg-bad px-1 text-[11px] font-bold text-white">{{ unread_messages }}</span>
+  </span>
+</a>
+{% else %}<span id="msgTab" hidden data-count-url="{{ url_for('messages.count') }}" data-unread="{{ unread_messages or 0 }}"></span>{% endif %}
+<script>
+(function () {
+  const W = window;
+  const tab = () => document.getElementById('msgTab');
+  let hideAt = null;
+  function show(ms) {
+    const t = tab(); if (!t || t.hidden) return;
+    t.classList.add('on'); clearTimeout(hideAt);
+    hideAt = setTimeout(() => { const x = tab(); if (x) x.classList.remove('on'); }, ms);
+  }
+  function setCount(n) {
+    document.querySelectorAll('[data-msg-badge]').forEach(b => { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; });
+    const total = document.querySelector('[data-total-badge]');
+    if (total) {
+      const bell = document.querySelector('[data-bell-badge]'), notes = bell && !bell.hidden ? +bell.textContent || 0 : 0;
+      total.textContent = n + notes > 99 ? '99+' : n + notes; total.hidden = !(n + notes);
+    }
+    const t = tab(); if (t) t.dataset.unread = n;
+  }
+  // every page (also one opened in place): show it at once when something is waiting
+  if (+(tab() || {}).dataset?.unread) setTimeout(() => show(6000), 900);
+  if (W.cwMsgTab) return;                                  // the timers and the scroll watch: once for the whole visit
+  W.cwMsgTab = true;
+  W.addEventListener('scroll', () => show(3500), { passive: true });
+  async function ask() {
+    const t = tab(); if (!t || document.visibilityState !== 'visible') return;
+    try {
+      const res = await fetch(t.dataset.countUrl, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+      if (!res.ok) return;
+      const n = (await res.json()).unread || 0, before = +t.dataset.unread || 0;
+      setCount(n);
+      if (n) show(n > before ? 8000 : 5000);                 // every 3 minutes while something is waiting
+    } catch (e) { /* offline */ }
+  }
+  setInterval(ask, 180000);
+})();
+</script>

@@ -1,0 +1,52 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, empty_state, hint, list_item, meta, side %}
+
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{{ page_head('Work reports', 'How the work went: what sold, problems, ideas and what customers said') }}
+
+{% if mine %}
+<div class="mb-3 grid grid-cols-1 gap-3 md:grid-cols-2">
+  {% for m in mine %}
+  {% set f = m.form %}
+  <div class="card flex flex-col gap-3">
+    <div class="flex items-start gap-3">
+      <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand3-soft text-brand3-text [&_svg]:size-[19px]">{{ icon('file') }}</span>
+      <div class="min-w-0 flex-1">
+        <b class="block truncate">{{ _(f.title) }}</b>
+        <span class="block text-xs text-muted">{{ _(f.frequency_label) }} · {{ _(f.days_label) }} · {{ f.questions|length }} {{ _('question' if f.questions|length == 1 else 'questions') }}</span>
+      </div>
+      {% if m.report %}<span class="badge badge-good">Sent</span>
+      {% elif m.due %}<span class="badge badge-warn">To send</span>
+      {% else %}<span class="badge">Not due today</span>{% endif %}
+    </div>
+    <p class="text-xs text-muted">
+      {% if m.report %}{{ _('Sent {when}.', when=_(m.report.sent_at|time_ago)) }} {{ _('You can change it until the day is over.' if f.frequency == 'daily' else 'You can change it until the week is over.') }}
+      {% elif f.frequency == 'weekly' %}{{ _('Due on {day}. A reminder comes at 10 PM that day.', day=_(m.when)) }}
+      {% elif m.due %}Due today. A reminder comes at 10 PM if it isn't sent.
+      {% else %}You can still send one if you worked today.{% endif %}
+    </p>
+    <div class="flex gap-2">
+      <a class="btn {{ 'btn-pri' if m.due and not m.report }}" href="{{ url_for('workreports.fill', code=f.code) }}">{{ icon('edit' if m.report else 'send') }}{{ _('Change my report' if m.report else 'Fill in') }}</a>
+      {% if m.report %}<a class="btn" href="{{ url_for('workreports.view', code=m.report.code) }}">{{ icon('eye') }}See it</a>{% endif %}
+    </div>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+  {{ empty_state('file', 'No reports to fill', 'Your administrator chooses who sends daily and weekly reports. None are set for you now.') }}
+{% endif %}
+
+{% if history %}
+<div class="card">
+  {{ card_head('Reports I sent') }}
+  {% for r in history %}
+    <a class="{{ list_item }} text-ink no-underline hover:bg-hover" href="{{ url_for('workreports.view', code=r.code) }}">
+      <span class="grid size-8 flex-none place-items-center rounded-lg bg-hover text-muted [&_svg]:size-4">{{ icon('file') }}</span>
+      <div class="{{ meta }}"><div>{{ _(r.form.title) }}</div><div>{{ r.period_label }}{% if r.files %} · {{ r.files|length }} {{ _('file' if r.files|length == 1 else 'files') }}{% endif %}</div></div>
+      <div class="{{ side }}">{{ r.sent_at|time_ago }}</div>
+    </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

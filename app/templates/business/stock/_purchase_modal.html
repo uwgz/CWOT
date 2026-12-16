@@ -1,0 +1,46 @@
+{% from "_ui.html" import asks_first %}
+{# Edit a stock purchase (administrators). Filled from the row's data-purchase by the script below. #}
+{% from "_form.html" import field, modal, modal_head, fgrid, total_cls %}
+{% set ep = edit_purchase %}
+{% call modal('purchaseModal', open_modal == 'purchaseModal', action=url_for('stock.edit_purchase', movement_id=ep.id) if ep else '',
+              attrs='data-loading="Saving…" id="purchaseForm"') %}
+  {{ purchase_form.hidden_tag() }}
+  {{ modal_head('Edit purchase', 'Stock and the expense in Finance change with it', 'edit', '#f97316') }}
+  <div class="m-body">
+    <div class="mb-3 text-xs text-muted" id="purchaseLabel">{% if ep %}{{ ep.product.name }} · {{ ep.product.sku }} · {{ ep.product.quantity|money }} in stock now{% endif %}</div>
+    <div class="{{ fgrid }}">
+      {{ field(purchase_form.quantity, min="1", step="1") }}
+      {{ field(purchase_form.unit_cost, label='Cost per item (' ~ cur ~ ')', min="1", step="1") }}
+      {{ field(purchase_form.occurred_on, label='Date') }}
+      {{ field(purchase_form.note, placeholder="e.g. Supplier, paid by MoMo") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    {# Delete: in the purchase's ⋮ menu #}
+    <div class="{{ total_cls }}" id="purchaseTotal">Total<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save changes</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('purchaseForm'); if (!form) return;
+  const q = document.getElementById('purchase-quantity'), c = document.getElementById('purchase-unit_cost');
+  const total = document.getElementById('purchaseTotal'), del = null;
+  const cur = {{ cur|tojson }};
+  const update = () => { total.querySelector('b').textContent = Math.round((+q.value || 0) * (+c.value || 0)).toLocaleString('en-US') + ' ' + cur; };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-purchase]'); if (!b) return;
+    const d = JSON.parse(b.dataset.purchase);
+    form.action = d.action;
+    document.getElementById('purchaseLabel').textContent = d.label;
+    q.value = d.quantity; c.value = d.unit_cost;
+    document.getElementById('purchase-occurred_on').value = d.date; document.getElementById('purchase-note').value = d.note;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    form.querySelectorAll('[data-field]').forEach(el => el.classList.remove('[&_.input]:border-bad'));
+    update();
+  }, true);
+  [q, c].forEach(el => el.addEventListener('input', update));
+  update();
+})();
+</script>

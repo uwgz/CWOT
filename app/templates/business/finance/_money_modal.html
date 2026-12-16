@@ -1,0 +1,41 @@
+{# Included twice: with mform=income_form, kind_name='income' and with mform=expense_form, kind_name='expense' #}
+{% from "_form.html" import field, modal, modal_head, fgrid, total_cls %}
+{% set is_income = kind_name == 'income' %}
+{% set mid = kind_name ~ 'Modal' %}
+{% call modal(mid, open_modal == mid, attrs='data-loading="Saving…"',
+              action=url_for('finance.add_income' if is_income else 'finance.add_expense', period=period, kind=None if kind == 'all' else kind)) %}
+  {{ mform.hidden_tag() }}
+  {{ modal_head('Record income' if is_income else 'Record expense',
+                'Money received outside recorded orders' if is_income else 'Money the business has spent',
+                'arrow_down' if is_income else 'arrow_up', '#10b981' if is_income else '#ef4444') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(mform.amount, label='Amount (' ~ current_business.currency ~ ')', min="1", step="1", placeholder="0", **{'data-money-total': kind_name}) }}
+      {{ field(mform.occurred_on, label='Date') }}
+      {{ field(mform.category) }}
+      {{ field(mform.party, label='Received from' if is_income else 'Paid to', placeholder='Customer or source' if is_income else 'Supplier or vendor') }}
+      {{ field(mform.description, full=true, placeholder='e.g. Delivery fees for November' if is_income else 'e.g. Electricity bill – November') }}
+      {% if not is_income %}
+      <div class="sm:col-span-2 grid gap-3 sm:grid-cols-2" data-paid-ahead>
+        {{ field(mform.covers_months, min="1", max="120", step="1", placeholder="1",
+                 help="Paid for several months at once (rent for January–April: 4)? Profit then carries a share each month. Cash goes out today.") }}
+        {{ field(mform.covers_from, help="Empty: the month it is paid.") }}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="{{ kind_name }}Total">{{ _('Money in' if is_income else 'Money out') }}<b class="{{ 'text-good!' if is_income else 'text-bad!' }}">{{ '+' if is_income else '−' }}0 {{ current_business.currency }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ _('Save income' if is_income else 'Save expense') }}</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const input = document.querySelector('[data-money-total="{{ kind_name }}"]'), out = document.getElementById('{{ kind_name }}Total');
+  if (!input || !out) return;
+  const sign = {{ ('+' if is_income else '−')|tojson }}, cur = {{ current_business.currency|tojson }};
+  const update = () => { out.querySelector('b').textContent = sign + cwMoney(+input.value || 0) + ' ' + cur; };
+  input.addEventListener('input', update); update();
+})();
+</script>

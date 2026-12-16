@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="{{ current_language() if current_language is defined else 'en' }}" class="preload">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <meta name="theme-color" content="#ffffff">
+    {% include "_app_head.html" %}
+    <title data-short="{% block title_short %}{% endblock %}">{% block title %}Private - CountWell One{% endblock %}</title>
+    <script>
+        (function () {
+            const t = document.querySelector("title");
+            const short = t.dataset.short;
+            if (!short) return;                    // pages without a short title are left alone
+            const full = t.textContent;
+            const mq = window.matchMedia("(min-width: 640px)");   // same breakpoint as Tailwind's sm:
+            const apply = () => { document.title = mq.matches ? full : short; };
+            apply();
+            mq.addEventListener("change", apply);
+        })();
+    </script>
+    <link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}" sizes="any">
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/personal.css') }}">
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <script>
+        (function () {
+            var r = document.documentElement, s = null, t = null;
+            try {
+                s = localStorage.getItem('sidebar');
+                /* the moon button's choice: every tab and window of this browser, shared with CountWell Business */
+                t = localStorage.getItem('countwell-theme');
+            } catch (e) {}
+            if (s === 'collapsed' || (s === null && window.innerWidth < 768)) r.classList.add('collapsed');
+            /* the phone's or computer's own setting, followed live; the moon button changes it only for now */
+            var device = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+            if (t === 'dark' || (!t && device && device.matches)) r.classList.add('dark');
+            if (device && device.addEventListener) device.addEventListener('change', function (e) {
+                try { localStorage.removeItem('countwell-theme'); } catch (err) {}
+                r.classList.toggle('dark', e.matches);
+            });
+            window.addEventListener('storage', function (e) {   /* another tab pressed the moon: follow it at once */
+                if (e.key !== 'countwell-theme' && e.key !== null) return;
+                var now = null; try { now = localStorage.getItem('countwell-theme'); } catch (err) {}
+                r.classList.toggle('dark', now === 'dark' || (now !== 'light' && Boolean(device && device.matches)));
+                document.dispatchEvent(new Event('themechange'));
+            });
+        })();
+    </script>
+    <script>
+        (function () {   /* the phone's status bar: white, or near-black in dark mode */
+            var r = document.documentElement, was = null;
+            function paint() {
+                var dark = r.classList.contains('dark');
+                if (dark === was) return;                      /* opening the side menu also changes the class: nothing to do */
+                var first = was === null, colour = dark ? '#0b0d10' : '#ffffff';
+                was = dark;
+                /* Safari only reads a new theme-color tag, not a changed one: put a fresh one in */
+                var old = document.querySelector('meta[name="theme-color"]'), m = document.createElement('meta');
+                m.name = 'theme-color'; m.content = colour;
+                if (old) old.parentNode.replaceChild(m, old); else document.head.appendChild(m);
+                r.style.backgroundColor = colour;              /* newer iPhones colour the top from the page itself */
+                if (first) {                                   /* refreshing keeps Safari's old colour too: same strip once loaded */
+                    window.addEventListener('load', function () { strip(r.classList.contains('dark') ? '#0b0d10' : '#ffffff'); });
+                    return;
+                }
+                strip(colour);
+                /* ...and move the page one pixel and back, too small to see, which also makes it look again */
+                requestAnimationFrame(function () {
+                    var y = window.scrollY;
+                    window.scrollTo(0, y + 1);
+                    requestAnimationFrame(function () { window.scrollTo(0, y); });
+                });
+            }
+            function strip(colour) {
+                /* Safari re-reads the top colour when a bar touching the top comes or goes: a half-second strip */
+                var bar = document.createElement('div');
+                bar.setAttribute('aria-hidden', 'true');
+                bar.style.cssText = 'position:fixed;top:0;left:0;right:0;height:6px;z-index:2147483647;pointer-events:none;background:' + colour;
+                (document.body || r).appendChild(bar);
+                setTimeout(function () { bar.remove(); }, 500);
+            }
+            paint(); new MutationObserver(paint).observe(r, { attributes: true, attributeFilter: ['class'] });
+        })();
+    </script>
+
+    <style>
+        /* computers and tablets: the page area scrolls inside the frame; phones: the page scrolls */
+        @media (min-width: 768px) {
+            html, body { height: 100%; }
+            body { overflow: hidden; }
+        }
+        html.preload *, html.preload *::before, html.preload *::after { transition: none !important; }
+
+        /* ---- layout: [ sidebar ][ topbar + page ] ---- */
+        .shell { display: flex; height: 100vh; height: 100dvh; width: 100%; overflow: hidden; }
+        .workspace { flex: 1 1 0%; min-width: 0; display: flex; flex-direction: column; }
+        .topbar { flex-shrink: 0; height: 4rem; display: flex; align-items: center; padding: 0 1.5rem;
+                  background: rgba(255,255,255,.85); border-bottom: 1px solid #e2e8f0; }
+        .content { flex: 1 1 0%; overflow-y: auto; padding: 2rem 1.5rem 2rem; }
+
+        /* ---------- Sidebar: slides away to the LEFT ---------- */
+        .side { flex-shrink: 0; width: 16rem; overflow: hidden; transition: width .3s cubic-bezier(.4,0,.2,1); }
+        .side-in { width: 16rem; height: 100%; display: flex; flex-direction: column; transition: transform .3s cubic-bezier(.4,0,.2,1); }
+        html.collapsed .side { width: 0; }
+        html.collapsed .side-in { transform: translateX(-100%); }
+
+        /* ---------- Open-sidebar button + title in the top bar ---------- */
+        .open-slot { flex-shrink: 0; width: 5.75rem; margin-right: .75rem;
+                     transition: width .3s cubic-bezier(.4,0,.2,1), margin .3s cubic-bezier(.4,0,.2,1), opacity .3s ease; }
+        .phone-burger { display: none; }
+        @media (max-width: 767px) { .phone-burger { display: flex; } }
+        .page-title { font-size: 1.125rem; font-weight: 600; color: #0f172a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+        /* The page templates still contain their own big <h1>; the title now lives in the top bar */
+        .content h1 { display: none; }
+
+        @media (min-width: 768px) {
+            html:not(.collapsed) .open-slot { width: 0; margin-right: 0; opacity: 0; pointer-events: none; }
+        }
+
+        /* ---------- Phones ---------- */
+        .scrim { display: none; }
+        @media (max-width: 767px) {
+            .side { position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
+                    height: 100vh; height: 100dvh;
+                    border-radius: 0 1.75rem 1.75rem 0;
+                    transition: transform .3s cubic-bezier(.4,0,.2,1), box-shadow .3s ease; }
+            html:not(.collapsed) .side { box-shadow: 8px 0 32px rgba(15,23,42,.18); }
+            html.collapsed .side { width: 16rem; transform: translateX(-100%); box-shadow: none; }
+            html.collapsed .side-in { transform: none; }
+
+            .side-in { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+
+            .scrim { display: block; position: fixed; inset: 0; z-index: 30; background: rgba(15,23,42,.4);
+                     opacity: 1; transition: opacity .3s ease; }
+            html.collapsed .scrim { opacity: 0; pointer-events: none; }
+
+            .topbar { height: calc(4rem + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+            .content { padding-bottom: calc(2rem + env(safe-area-inset-bottom)); }
+            .content { padding-top: 1.25rem; }
+
+
+            html:not(.collapsed) .open-slot { visibility: hidden; }
+            .open-slot { width: 2.5rem; }
+            .open-slot .pill { display: none; }
+
+            .shell { height: auto; min-height: 100dvh; overflow: visible; }
+            .content { overflow: visible; overflow-x: clip; }
+            .topbar { position: sticky; top: 0; z-index: 20; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+        }
+
+        /* "Night mode" in day, "Day mode" at night (the picture's menu on phones) */
+        .when-dark { display: none; }
+        html.dark .when-dark { display: inline; }
+        html.dark .when-light { display: none; }
+
+
+        /* iPhone: a date box keeps its own width and pushes the pop-up wider than the screen. Make it fit its column. */
+        input[type="date"], input[type="datetime-local"], input[type="time"], input[type="month"] {
+            -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; display: block; min-height: 2.5rem; }
+        input::-webkit-date-and-time-value { text-align: left; }
+
+        /* ---------- Modals ---------- */
+        dialog { padding: 0; border: 0; margin: 0; max-width: none; max-height: none; outline: none; }
+        dialog:not([open]) { display: none !important; }
+        dialog[open] { display: flex !important; background: transparent !important; }
+        dialog::backdrop { background: rgba(15,23,42,.5); backdrop-filter: blur(4px); }
+        /* Every pop-up stays under the top bar: the bar (4rem, more on phones under the clock) is never covered */
+        dialog[open].fixed { top: 4rem; height: calc(100dvh - 4rem) !important; background: rgba(15,23,42,.5) !important; }
+        dialog.fixed::backdrop { background: transparent; backdrop-filter: none; }
+        @media (max-width: 767px) { dialog[open].fixed { top: calc(4rem + env(safe-area-inset-top)); height: calc(100dvh - 4rem - env(safe-area-inset-top)) !important; } }
+        dialog[open] > div { animation: pop .18s ease-out; }
+        @keyframes pop { from { opacity: 0; transform: scale(.96) translateY(6px); } to { opacity: 1; transform: none; } }
+
+        /* ---- look and feel ---- */
+        body { -webkit-font-smoothing: antialiased; }
+        ::selection { background: #bfdbfe; }
+        .content { font-variant-numeric: tabular-nums; }
+
+        /* Thin scrollbars */
+        .content, .side nav { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+        .content::-webkit-scrollbar, .side nav::-webkit-scrollbar { width: 8px; }
+        .content::-webkit-scrollbar-thumb, .side nav::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 8px; }
+
+        /* Keyboard focus is always visible */
+        a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+        button:not(:disabled):active { transform: scale(.97); }
+
+        /* Page content: centred on very wide screens, and rises in gently on load */
+        .content > :not(dialog) { max-width: 80rem; margin-left: auto; margin-right: auto; animation: rise .4s ease both; }
+        .content > :nth-child(2) { animation-delay: .04s; }
+        .content > :nth-child(3) { animation-delay: .08s; }
+        .content > :nth-child(4) { animation-delay: .12s; }
+        .content > :nth-child(n+5) { animation-delay: .16s; }
+        @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+        /* Summary cards lift a little on hover */
+        .sc { transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease; }
+        @media (hover: hover) {
+            .sc:hover { transform: translateY(-2px); border-color: #cbd5e1; box-shadow: 0 10px 24px -10px rgba(15,23,42,.18); }
+        }
+
+        /* Tables: small, quiet column headings */
+        .content thead th { font-size: .7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
+
+        /* Active menu item gets an accent bar */
+        .nav-active { position: relative; }
+        .nav-active::before { content: ""; position: absolute; left: 0; top: 22%; bottom: 22%; width: 3px;
+                              border-radius: 0 3px 3px 0; background: #f5b229; }
+
+        /* Messages after saving, deleting and so on */
+        .flash { animation: rise .3s ease both; transition: opacity .4s ease, transform .4s ease; }
+        .flash.leaving { opacity: 0; transform: translateY(-6px); }
+
+        @media (prefers-reduced-motion: reduce) {
+            .content > :not(dialog), .flash, .sc { animation: none !important; transition: none !important; }
+        }
+
+        /* ---------- Dark mode ---------- */
+        html.dark { background: #0f172a; }
+        html.dark body { filter: invert(1) hue-rotate(180deg); }
+        html.dark dialog[open] > div { filter: invert(1) hue-rotate(180deg); }
+        html.dark dialog::backdrop { background: rgba(0,0,0,.6); }
+        /* Photos are inverted twice in dark mode so they keep their real colours */
+        html.dark .keep-colors { filter: invert(1) hue-rotate(180deg); }
+        /* phones: colours are inverted part by part (a page filter would scroll the sliding menu away) */
+        @media (max-width: 767px) {
+            html.dark body { filter: none; background: #0b0d10; }
+            html.dark .shell > :not(.workspace), html.dark body > :not(.shell):not(dialog):not(script):not(style) { filter: invert(1) hue-rotate(180deg); }
+            /* the phone's own bars take the real colours, so these two are really dark inside */
+            html.dark .workspace { background: #0b0d10; min-height: 100dvh; }
+            html.dark .workspace > :not(.topbar) { filter: invert(1) hue-rotate(180deg); }
+            html.dark .topbar { background: rgba(11, 13, 16, .88); border-bottom-color: #1e2229; }
+            html.dark .topbar > * { filter: invert(1) hue-rotate(180deg); }
+        }
+
+        /* dropdown options are drawn by the browser: coloured by hand, and Safari asked for a dark picker */
+        /* 16px on phones, else iPhone Safari zooms in on tap */
+        @media (max-width: 767px) {
+            input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea { font-size: 16px !important; }
+        }
+        html.dark select { color-scheme: dark; }
+        html.dark select option, html.dark select optgroup { background-color: #1e293b; color: #f1f5f9; }
+    </style>
+</head>
+<body class="app bg-slate-50 font-sans text-slate-900" data-autoopen="{{ open_modal or '' }}"
+      {% if idle_watch %}data-idle="{{ idle_watch.seconds }}" data-logout="{{ idle_watch.login }}" data-keepalive="{{ idle_watch.keepalive }}"{% endif %}>
+
+{# Initials of the first and the last name: "Jean Habimana" -> "JH". A single name gives its first two letters. #}
+{% set _parts = (current_user.name or '').split() or ['?'] %}
+{% set initials = ((_parts[0][0] ~ _parts[-1][0]) if _parts|length > 1 else _parts[0][:2])|upper %}
+
+{% macro avatar(text, size) -%}
+    {% if current_user.photo -%}
+    <img src="{{ url_for('personal.settings.photo', v=(current_user.photo.updated_at.timestamp()|int)) }}" alt="{{ current_user.name }}"
+         class="{{ size }} keep-colors shrink-0 rounded-full object-cover shadow-sm ring-2 ring-white select-none"
+         title="{{ current_user.name }}">
+    {%- else -%}
+    <span class="{{ size }} shrink-0 rounded-full bg-gradient-to-br from-teal-600 to-cyan-800 text-white flex items-center justify-center font-semibold tracking-wide shadow-sm ring-2 ring-white select-none"
+          title="{{ current_user.name }}" aria-label="{{ current_user.name }}">{{ text }}</span>
+    {%- endif %}
+{%- endmacro %}
+
+{# Red badge of the notification bell: nothing when there is nothing unread, 9+ above nine #}
+{% macro bell_badge(pos) -%}
+    <span data-notif-badge class="absolute {{ pos }} min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-red-500 text-white text-[10px] font-semibold leading-none ring-2 ring-white{% if not notif_unread %} hidden{% endif %}">{{ '9+' if (notif_unread or 0) > 9 else (notif_unread or 0) }}</span>
+{%- endmacro %}
+
+{% set menu = [
+    ('personal.dashboard.index',       'Dashboard',    'fa-solid fa-chart-pie'),
+    ('personal.accounts.index',          'Accounts',     'fa-solid fa-wallet'),
+    ('personal.transactions.index', 'Transactions', 'fa-solid fa-retweet'),
+    ('personal.properties.index',       'Properties',   'fa-solid fa-house'),
+    ('personal.loans.index',                'Loans',        'fa-solid fa-hand-holding-dollar'),
+    ('personal.goals.index',                'Goal',         'fa-solid fa-flag-checkered'),
+    ('personal.insights.index',          'AI suggests',  'fa-solid fa-wand-magic-sparkles'),
+    ('personal.journal.index',           'Journal',      'fa-solid fa-book'),
+] %}
+
+<div class="shell">
+
+    <!-- ================= SIDEBAR (left) ================= -->
+    <aside class="side">
+        <div class="side-in bg-white border-r border-slate-200">
+            <div class="h-16 shrink-0 pl-4 pr-2 border-b border-slate-100 flex items-center justify-between gap-1">
+                <a class="flex min-w-0 items-center gap-2 whitespace-nowrap text-lg font-bold tracking-tight text-slate-900" href="{{ url_for('personal.dashboard.index') }}">
+                    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="CountWell One logo" class="w-8 h-8 shrink-0">
+                    CountWell One
+                </a>
+                <button class="group relative p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors" data-toggle aria-label="Collapse sidebar">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+                    <span class="pointer-events-none absolute top-full right-0 z-50 mt-2 origin-top-right scale-90 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 whitespace-nowrap">Collapse</span>
+                </button>
+            </div>
+
+            <nav class="flex-1 overflow-y-auto p-4 space-y-1">
+                <p class="px-3 pb-2 text-[11px] font-semibold tracking-widest text-slate-400 uppercase">Menu</p>
+                {% for endpoint, label, icon in menu %}
+                    {% set here = request.blueprint == endpoint.rsplit('.', 1)[0] %}
+                    <a class="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors {{ 'nav-active bg-teal-50 text-teal-800' if here else 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                    href="{{ url_for(endpoint) }}"{% if here %} aria-current="page"{% endif %}>
+                        <i class="{{ icon }} w-5 shrink-0 text-center text-[17px]" aria-hidden="true"></i>
+                        {{ _(label) }}
+                    </a>
+                {% endfor %}
+            </nav>
+
+            <div class="shrink-0 m-3 p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-center gap-3">
+                <a href="{{ url_for('personal.settings.index') }}" class="flex-1 min-w-0 flex items-center gap-3 rounded-lg hover:opacity-80 transition-opacity" aria-label="Open settings">
+                    {{ avatar(initials, 'w-10 h-10 text-sm') }}
+                    <span class="flex-1 min-w-0 flex flex-col leading-tight">
+                        <span class="text-sm font-semibold text-slate-800 truncate">{{ current_user.name }}</span>
+                        <small class="text-xs text-slate-400 font-normal truncate">settings</small>
+                    </span>
+                </a>
+                <button class="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors" data-theme title="Switch light or dark mode" aria-label="Switch light or dark mode"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg></button>
+            </div>
+        </div>
+    </aside>
+
+    <div class="scrim" data-toggle></div>
+
+    <!-- ================= WORKSPACE (right) ================= -->
+    <div class="workspace">
+
+        <header class="topbar" data-cw-top="light">
+            <div class="open-slot">
+                <!-- Phones: one plain menu button, like CountWell Business (Goal and the bell are in the picture's menu) -->
+                <button class="phone-burger w-10 h-10 items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100" data-toggle aria-label="Open menu">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                </button>
+                <div class="pill inline-flex items-center gap-1 p-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
+                    <!-- 1. Uncollapse sidebar -->
+                    <button class="group relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors" data-toggle aria-label="Uncollapse sidebar">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>
+                        <span class="pointer-events-none absolute top-full left-1/2 z-50 mt-2 -translate-x-1/2 scale-90 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 whitespace-nowrap">Uncollapse</span>
+                    </button>
+                    <!-- 2. Goal -->
+                    <a class="group relative w-9 h-9 shrink-0 flex items-center justify-center rounded-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors" href="{{ url_for('personal.goals.index') }}" aria-label="Goal">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg>
+                        <span class="pointer-events-none absolute top-full left-1/2 z-50 mt-2 -translate-x-1/2 scale-90 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 whitespace-nowrap">Goal</span>
+                    </a>
+                </div>
+            </div>
+            
+            <span class="page-title">
+                <span class="md:hidden">{{ self.title_short() or self.title() }}</span>
+                <span class="hidden md:inline">{{ self.title() }}</span>
+            </span>
+
+            <!-- right side: language, bell, picture, log out (phones: the picture, with the rest in its menu) -->
+            <div class="relative ml-auto flex items-center gap-2 shrink-0">
+                <div class="hidden md:flex items-center gap-2">
+                    {% from "_ui.html" import lang_menu %}
+                    {{ lang_menu("flex h-9 items-center gap-1 rounded-lg px-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 [&_svg]:size-[18px]",
+                                 menu="absolute right-0 z-50 mt-2 w-44 rounded-xl border border-slate-200 bg-white p-1 text-slate-800 shadow-lg",
+                                 item="block w-full rounded-lg px-3 py-2 text-left text-[13px] hover:bg-slate-100", here="font-bold text-teal-800") }}
+                    <a href="{{ url_for('personal.notifications.index') }}" class="group relative p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors" aria-label="Notifications{% if notif_unread %}, {{ notif_unread }} unread{% endif %}">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                        {{ bell_badge('top-0.5 right-0') }}
+                        <span class="pointer-events-none absolute top-full left-1/2 z-50 mt-2 -translate-x-1/2 scale-90 rounded bg-slate-900 px-2.5 py-1 text-xs font-medium text-white opacity-0 shadow-md transition-all duration-150 group-hover:scale-100 group-hover:opacity-100 group-focus-visible:scale-100 group-focus-visible:opacity-100 whitespace-nowrap">Notifications</span>
+                    </a>
+                    <a href="{{ url_for('personal.settings.index') }}" class="rounded-full hover:opacity-80 transition-opacity" aria-label="Open settings">
+                        {{ avatar(initials, 'w-9 h-9 text-xs') }}
+                    </a>
+                    <form method="post" action="{{ url_for('personal.auth.logout') }}" class="contents">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors" title="Log out" aria-label="Log out">
+                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/></svg>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Phones: the picture; a red number when notifications are waiting in its menu -->
+                <button type="button" class="md:hidden relative rounded-full" data-me-btn aria-label="Account menu" aria-haspopup="true" aria-expanded="false">
+                    {{ avatar(initials, 'w-9 h-9 text-xs') }}
+                    {{ bell_badge('-top-1 -right-1') }}
+                </button>
+                {% set me_item = "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-slate-700 hover:bg-slate-100" %}
+                <div data-me-menu hidden class="md:hidden absolute top-full right-0 z-50 mt-2 w-64 rounded-xl border border-slate-200 bg-white p-2 text-slate-800 shadow-lg">
+                    <div class="mb-1.5 flex items-center gap-2.5 border-b border-slate-100 px-2 pt-1 pb-3">
+                        {{ avatar(initials, 'w-10 h-10 text-sm') }}
+                        <div class="min-w-0"><b class="block truncate text-sm">{{ current_user.name }}</b><small class="block truncate text-xs text-slate-400">@{{ current_user.username }}</small></div>
+                    </div>
+                    <a class="{{ me_item }}" href="{{ url_for('personal.goals.index') }}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4M5 4h12l-2 4 2 4H5"/></svg>
+                        <span class="flex-1">{{ _('Goals') }}</span>
+                    </a>
+                    <a class="{{ me_item }}" href="{{ url_for('personal.notifications.index') }}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                        <span class="flex-1">{{ _('Notifications') }}</span>
+                        <span data-notif-badge class="min-w-5 h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[11px] font-semibold{% if not notif_unread %} hidden{% endif %}">{{ '9+' if (notif_unread or 0) > 9 else (notif_unread or 0) }}</span>
+                    </a>
+                    <button type="button" class="{{ me_item }}" data-theme>
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg>
+                        <span class="flex-1"><span class="when-light">{{ _('Night mode') }}</span><span class="when-dark">{{ _('Day mode') }}</span></span>
+                    </button>
+                    {# language: each tap moves to the next one, like CountWell Business #}
+                    {% set langs = (LANGUAGES or {'en': 'English'}).keys()|list %}
+                    {% set code_now = current_language() if current_language is defined else 'en' %}
+                    {% set code_next = langs[(langs.index(code_now) + 1) % langs|length] if code_now in langs else langs[0] %}
+                    <form method="post" action="{{ url_for('i18n.set_language') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="next" value="{{ request.path }}{{ '?' ~ request.query_string.decode() if request.query_string }}">
+                        <button type="submit" name="lang" value="{{ code_next }}" class="{{ me_item }}">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+                            <span class="flex-1">{{ LANGUAGES[code_now] if LANGUAGES and code_now in LANGUAGES else 'English' }}</span>
+                            <span class="rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500">{{ code_now|upper }} → {{ code_next|upper }}</span>
+                        </button>
+                    </form>
+                    <a class="{{ me_item }}" href="{{ url_for('personal.settings.index') }}">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+                        <span class="flex-1">{{ _('Settings') }}</span>
+                    </a>
+                    <form method="post" action="{{ url_for('personal.auth.logout') }}" class="mt-1.5 border-t border-slate-100 pt-1.5">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <button type="submit" class="{{ me_item }} text-red-600 hover:bg-red-50">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/></svg>
+                            <span class="flex-1">{{ _('Sign out') }}</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </header>
+
+        <main class="content">
+            {% for category, m in get_flashed_messages(with_categories=true) %}
+                {% set tone = {'error': 'bg-red-50 text-red-700 border-red-100', 'success': 'bg-emerald-50 text-emerald-700 border-emerald-100'}.get(category, 'bg-teal-50 text-teal-800 border-teal-100') %}
+                {% set icon = {'error': 'fa-circle-exclamation', 'success': 'fa-circle-check'}.get(category, 'fa-circle-info') %}
+                <div class="flash flex items-start gap-3 {{ tone }} px-4 py-3.5 rounded-xl mb-6 border text-sm" role="status">
+                    <i class="fa-solid {{ icon }} mt-0.5"></i>
+                    <p class="flex-1">{{ _(m) }}</p>
+                    <button type="button" class="opacity-50 hover:opacity-100 transition-opacity" data-dismiss aria-label="Dismiss message"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+            {% endfor %}
+            {% block body %}{% endblock %}
+        </main>
+    </div>
+</div>
+
+{# Our own "Are you sure?" pop-up (never the browser's): forms with data-confirm="…", or Countwell.ask({…}) in code #}
+<dialog id="ask-modal" class="fixed inset-0 z-[70] flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm" aria-labelledby="ask-title">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+        <div class="flex items-start gap-4">
+            <div class="shrink-0 w-10 h-10 rounded-full flex items-center justify-center" data-ask-icon>
+                <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div class="min-w-0">
+                <h2 class="text-lg font-bold text-slate-900" id="ask-title"></h2>
+                <p class="text-sm text-slate-500 mt-1 empty:hidden" id="ask-text"></p>
+            </div>
+        </div>
+        <div class="flex items-center justify-end gap-3 pt-6 mt-2">
+            <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-ask="no">Cancel</button>
+            <button type="button" class="text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors" data-ask="yes" data-ok-default="OK"></button>
+        </div>
+    </div>
+</dialog>
+<div id="cw-toast" class="fixed left-1/2 bottom-6 z-[80] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg" role="status" hidden></div>
+
+{% block scripts %}{% endblock %}
+
+<script>
+    (function () {
+        var root = document.documentElement, body = document.body;
+        var store = {
+            set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+        };
+
+        requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('preload'); }); });
+
+        /* ----- Sidebar toggle ----- */
+        document.querySelectorAll('[data-toggle]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                root.classList.toggle('collapsed');
+                store.set('sidebar', root.classList.contains('collapsed') ? 'collapsed' : 'open');
+                setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 320);
+            });
+        });
+        document.querySelectorAll('.side a').forEach(function (a) {
+            a.addEventListener('click', function () {
+                if (window.innerWidth < 768) store.set('sidebar', 'collapsed');
+            });
+        });
+
+        /* ----- Phones: the picture opens its menu; a tap anywhere else or Escape closes it ----- */
+        (function () {
+            var btn = document.querySelector('[data-me-btn]'), pop = document.querySelector('[data-me-menu]');
+            if (!btn || !pop) return;
+            function show(open) { pop.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); }
+            btn.addEventListener('click', function (e) { e.stopPropagation(); show(pop.hidden); });
+            pop.addEventListener('click', function (e) { e.stopPropagation(); });
+            document.addEventListener('click', function () { show(false); });
+            document.addEventListener('keydown', function (e) { if (e.key === 'Escape') show(false); });
+        })();
+
+        /* ----- Theme toggle ----- */
+        document.querySelectorAll('[data-theme]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                root.classList.toggle('dark');
+                try { localStorage.setItem('countwell-theme', root.classList.contains('dark') ? 'dark' : 'light'); } catch (e) {}   // every tab, the same in Business
+                document.dispatchEvent(new Event('themechange'));
+            });
+        });
+
+        /* ----- "Are you sure?" and short messages: our own pop-ups ----- */
+        var askModal = document.getElementById('ask-modal'), askDone = null;
+        function ask(o) {
+            if (askDone) askDone(false);
+            var danger = o.tone !== 'info';
+            document.getElementById('ask-title').textContent = o.title || '';
+            document.getElementById('ask-text').textContent = o.text || '';
+            askModal.querySelector('[data-ask-icon]').className = 'shrink-0 w-10 h-10 rounded-full flex items-center justify-center ' +
+                (danger ? 'bg-red-50 text-red-500' : 'bg-teal-50 text-teal-700');
+            var yes = askModal.querySelector('[data-ask="yes"]');
+            yes.textContent = o.ok || yes.getAttribute('data-ok-default');
+            yes.className = 'text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors ' +
+                (danger ? 'bg-red-600 hover:bg-red-700' : 'bg-teal-700 hover:bg-teal-800');
+            askModal.showModal();                         // on top of any pop-up already open
+            yes.focus();
+            return new Promise(function (resolve) { askDone = resolve; });
+        }
+        function closeAsk(answer) {
+            if (askModal.open) askModal.close();
+            var done = askDone; askDone = null;
+            if (done) done(answer);
+        }
+        askModal.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-ask]');
+            if (b) closeAsk(b.getAttribute('data-ask') === 'yes');
+            else if (e.target === askModal) closeAsk(false);
+        });
+        askModal.addEventListener('cancel', function (e) { e.preventDefault(); closeAsk(false); });
+        var toastBox = document.getElementById('cw-toast');
+        function toast(message) {
+            toastBox.textContent = message;
+            toastBox.hidden = false;
+            clearTimeout(toastBox._t);
+            toastBox._t = setTimeout(function () { toastBox.hidden = true; }, 3500);
+        }
+        window.Countwell = Object.assign(window.Countwell || {}, { ask: ask, toast: toast });
+        document.addEventListener('submit', function (e) {
+            var form = e.target, btn = e.submitter;
+            var src = btn && btn.dataset.confirm ? btn : (form.dataset && form.dataset.confirm ? form : null);
+            if (!src) return;
+            if (form._askedOk) { form._askedOk = false; return; }
+            e.preventDefault(); e.stopImmediatePropagation();
+            ask({ title: src.dataset.confirm, text: src.dataset.confirmText, ok: src.dataset.confirmOk, tone: src.dataset.confirmTone })
+                .then(function (ok) {
+                    if (!ok) return;
+                    form._askedOk = true;
+                    if (form.requestSubmit) form.requestSubmit(btn && btn.form === form ? btn : undefined);
+                    else form.submit();
+                });
+        }, true);
+
+        /* ----- Modals ----- */
+        function openModal(id) {
+            var d = document.getElementById(id);
+            if (d && !d.open) d.showModal();
+        }
+        document.querySelectorAll('[data-open]').forEach(function (b) {
+            b.addEventListener('click', function () { openModal(b.getAttribute('data-open')); });
+        });
+        document.querySelectorAll('dialog').forEach(function (d) {
+            d.querySelectorAll('[data-close]').forEach(function (b) {
+                b.addEventListener('click', function () { d.close(); });
+            });
+            d.addEventListener('mousedown', function (e) { d._downOnBackdrop = (e.target === d); });
+            d.addEventListener('click', function (e) {
+                if (e.target === d && d._downOnBackdrop) d.close();
+            });
+        });
+        var auto = body.getAttribute('data-autoopen');
+        if (auto) openModal(document.getElementById(auto) ? auto : auto + '-modal');
+
+        /* ----- Collapsed-bar quick action: add transaction ----- */
+        document.querySelectorAll('[data-quick="add"]').forEach(function (b) {
+            b.addEventListener('click', function () {
+                if (document.getElementById('tx-modal')) openModal('tx-modal');
+                else location.href = b.getAttribute('data-url') + '?open=tx-modal';
+            });
+        });
+        (function () {
+            var params = new URLSearchParams(location.search);
+            if (!params.has('open') && !params.has('focus')) return;
+            if (params.get('open')) openModal(params.get('open'));
+            if (params.get('focus') === 'search') { var qi = document.getElementById('q'); if (qi) qi.focus(); }
+            history.replaceState(null, '', location.pathname);
+        })();
+
+        /* ----- Transactions: transfer fields ----- */
+        var kind = document.querySelector('select[name="kind"]');
+        var tr = document.querySelector('[data-tr]');
+        if (kind && tr) {
+            var toAccount = tr.querySelector('select[name="to_account_id"]');
+            var sync = function () {
+                var on = kind.value === 'transfer';
+                tr.hidden = !on;
+                if (toAccount) toAccount.required = on;
+            };
+            kind.addEventListener('change', sync); sync();
+        }
+
+        /* ----- Transactions: live search ----- */
+        var q = document.getElementById('q');
+        if (q) q.addEventListener('input', function () {
+            var term = q.value.trim().toLowerCase();
+            document.querySelectorAll('#txt .li').forEach(function (r) {
+                r.style.display = r.textContent.toLowerCase().indexOf(term) > -1 ? '' : 'none';
+            });
+        });
+
+        /* ----- Eye: show the full amount for 15 seconds ----- */
+        document.addEventListener('click', function (e) {
+            var b = e.target.closest('[data-eye]');
+            if (!b) return;
+            var amt = b.parentNode.querySelector('.amt'), icon = b.querySelector('i');
+            function hide() {
+                clearTimeout(b._timer);
+                b._timer = null;
+                amt.textContent = amt.getAttribute('data-short');
+                icon.className = 'fa-regular fa-eye';
+                b.setAttribute('aria-label', 'Show full amount');
+            }
+            if (b._timer) { hide(); return; }
+            amt.textContent = amt.getAttribute('data-full');
+            icon.className = 'fa-regular fa-eye-slash';
+            b.setAttribute('aria-label', 'Hide full amount');
+            b._timer = setTimeout(hide, 15000);
+        });
+
+        /* ----- Sign out after inactivity ----- */
+        (function () {
+            if (!body.getAttribute('data-idle')) return;                 // nobody signed in on this page
+            var limit = parseInt(body.getAttribute('data-idle'), 10) * 1000;
+            var logoutUrl = body.getAttribute('data-logout'), pingUrl = body.getAttribute('data-keepalive');
+            var token = document.querySelector('meta[name="csrf-token"]');
+            var last = Date.now(), pinged = last;
+
+            function active() {
+                var now = Date.now();
+                last = now;
+                if (now - pinged > 30000) {
+                    pinged = now;
+                    fetch(pingUrl, { method: 'POST', credentials: 'same-origin', keepalive: true,
+                                    headers: { 'X-CSRF-Token': token ? token.content : '' } }).catch(function () {});
+                }
+            }
+            ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart'].forEach(function (name) {
+                window.addEventListener(name, active, { passive: true, capture: true });
+            });
+            setInterval(function () { if (Date.now() - last > limit) location.href = logoutUrl; }, 5000);
+        })();
+
+        /* ----- Messages: close button, and they fade away on their own ----- */
+        function dismiss(el) {
+            el.classList.add('leaving');
+            setTimeout(function () { el.remove(); }, 400);
+        }
+        document.querySelectorAll('.flash').forEach(function (el) {
+            var close = el.querySelector('[data-dismiss]');
+            if (close) close.addEventListener('click', function () { dismiss(el); });
+            setTimeout(function () { if (el.isConnected) dismiss(el); }, 6000);
+        });
+
+        /* ----- CSRF ----- */
+        var csrf = document.querySelector('meta[name="csrf-token"]');
+        document.addEventListener('submit', function (e) {
+            var f = e.target;
+            if (!csrf || f.method.toLowerCase() !== 'post' || f.querySelector('[name="csrf_token"]')) return;
+            var i = document.createElement('input');
+            i.type = 'hidden'; i.name = 'csrf_token'; i.value = csrf.content;
+            f.appendChild(i);
+        }, true);
+
+        /* ----- Live notifications: badge + pop-up every 15 seconds ----- */
+        (function () {
+            var POLL_URL = "{{ url_for('personal.notifications.poll') }}";
+            var onNotifPage = location.pathname.split('/').indexOf('notifications') !== -1;
+            var after = {{ notif_latest|default(0) }};
+            var timer = null;
+
+            // pop-ups stack in one container instead of overlapping
+            var box = document.createElement('div');
+            box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:9999;display:flex;' +
+                                'flex-direction:column;gap:8px;max-width:320px';
+            document.body.appendChild(box);
+
+            function toast(n) {
+                var el = document.createElement('a');
+                el.href = n.href || '#';
+                el.textContent = n.title;
+                el.style.cssText = 'padding:12px 16px;background:#111;color:#fff;border-radius:8px;' +
+                                'text-decoration:none;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.25)';
+                box.appendChild(el);
+                setTimeout(function () { el.remove(); }, 6000);
+            }
+
+            function setBadge(count) {
+                document.querySelectorAll('[data-notif-badge]').forEach(function (b) {
+                    b.textContent = count > 9 ? '9+' : count;
+                    b.classList.toggle('hidden', count === 0);
+                });
+            }
+
+            function tick() {
+                if (document.hidden) return;
+                fetch(POLL_URL + '?after=' + after, {
+                    credentials: 'same-origin', headers: { 'Accept': 'application/json' }
+                }).then(function (r) {
+                    if (r.redirected || !r.ok) { clearInterval(timer); return null; }  // logged out: stop polling
+                    return r.json();
+                }).then(function (d) {
+                    if (!d) return;
+                    setBadge(d.unread);
+                    d.new.forEach(toast);
+                    after = d.latest;
+                    if (d.new.length && onNotifPage) location.reload();
+                }).catch(function () { /* offline: try again next tick */ });
+            }
+
+            timer = setInterval(tick, 15000);
+            document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
+        })();
+    })();
+</script>
+</body>
+</html>

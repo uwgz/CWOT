@@ -1,0 +1,157 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head %}
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{{ page_head('Punch', 'Clock in when you start work and clock out when you stop. Only the time is kept.') }}
+
+{# today: clock in / clock out (app/routes/business/reports/punch.py) #}
+<form method="post" action="{{ url_for('reports.punch_clock') }}" data-loading="Saving…" id="clockCard"
+      class="card mb-4 grid justify-items-center gap-3 py-8 text-center {{ 'border-good!' if c['in'] else '' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="{{ 'out' if c['in'] else 'in' }}">
+  <span class="grid size-20 place-items-center rounded-full [&_svg]:size-11 {{ 'bg-good-soft text-good' if c['in'] else 'bg-hover text-muted' }}">{{ icon('clock') }}</span>
+  {% if c['in'] %}
+    <b class="flex items-center gap-2 text-lg"><span class="size-2.5 rounded-full bg-good"></span>{{ _m('Clocked in since {time}', time=c['since']|local_time) }}</b>
+    <span class="text-[13px] text-muted">{{ _m('{time} worked today', time=c['worked_label']) }}</span>
+    <button type="submit" class="btn btn-danger mt-1 h-12! px-8! text-base!">{{ icon('clock') }}{{ _('Clock out') }}</button>
+  {% elif c['times'] %}
+    <b class="text-lg">{{ _('You are clocked out') }}</b>
+    <span class="text-[13px] text-muted">{{ _m('{time} worked today', time=c['worked_label']) }} · {{ _m('first clock-in at {time}', time=c['first']|local_time) }}</span>
+    <button type="submit" class="btn btn-pri mt-1 h-12! px-8! text-base!">{{ icon('clock') }}{{ _('Clock in') }}</button>
+  {% else %}
+    <b class="text-lg">{{ _('Not clocked in yet today') }}</b>
+    <span class="text-[13px] text-muted">{{ _('Tap Clock in when you start work, and Clock out when you stop.') }}</span>
+    <button type="submit" class="btn btn-pri mt-1 h-12! px-8! text-base!">{{ icon('clock') }}{{ _('Clock in') }}</button>
+  {% endif %}
+</form>
+
+<div class="grid gap-4 wide:grid-cols-2">
+  <section class="card">
+    {{ card_head('Today') }}
+    {% if c['rows'] %}
+    <table class="w-full text-[13px]">
+      <thead><tr class="text-left text-xs text-muted"><th class="pb-2 font-semibold">{{ _('Clock in') }}</th><th class="pb-2 font-semibold">{{ _('Clock out') }}</th><th class="pb-2 text-right font-semibold">{{ _('Time') }}</th></tr></thead>
+      <tbody>
+      {% for r in c['rows'] %}
+        <tr class="border-t border-line"><td class="py-2 tabular-nums">{{ r['in']|local_time }}</td>
+          <td class="py-2 tabular-nums">{% if r.open %}<span class="font-semibold text-good">{{ _('Working now') }}</span>{% else %}{{ r.out|local_time }}{% endif %}</td>
+          <td class="py-2 text-right tabular-nums">{{ r.time }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-[13px] text-muted">{{ _('Nothing yet today.') }}</p>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    {% call card_head('Last 14 days') %}{% if can_report %}<a class="text-[13px] font-semibold" href="{{ url_for('reports.index', report='attendance') }}">{{ _('Everyone: Attendance report') }} →</a>{% endif %}{% endcall %}
+    {% if days %}
+    <table class="w-full text-[13px]">
+      <thead><tr class="text-left text-xs text-muted"><th class="pb-2 font-semibold">{{ _('Date') }}</th><th class="pb-2 font-semibold">{{ _('Clock in') }}</th><th class="pb-2 font-semibold">{{ _('Clock out') }}</th><th class="pb-2 text-right font-semibold">{{ _('Hours') }}</th></tr></thead>
+      <tbody>
+      {% for d in days %}
+        <tr class="border-t border-line"><td class="py-2">{{ d.day.strftime('%a %d %b') }}</td>
+          <td class="py-2 tabular-nums">{{ d['in']|local_time }}</td>
+          <td class="py-2 tabular-nums">{% if d.missing %}<span class="font-semibold text-bad">{{ _('No clock-out') }}</span>{% else %}{{ d.out|local_time }}{% endif %}</td>
+          <td class="py-2 text-right tabular-nums">{{ d.hours }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="text-[13px] text-muted">{{ _('No days yet. They appear here once you clock in.') }}</p>
+    {% endif %}
+  </section>
+</div>
+{% if team %}
+{# Everyone (administrators): every clock-in and clock-out of the period, who, role, how long, open or not #}
+{% set st = {'working': ('Working now', 'bg-good-soft text-good'), 'missing': ('No clock-out', 'bg-bad-soft text-bad'), 'done': ('Done', 'bg-subtle text-muted')} %}
+<section class="card mt-4" id="everyone">
+  {% call card_head('Everyone') %}
+    <details class="relative" data-punch-range>
+      <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden">{{ icon('calendar') }}<span class="max-sm:hidden">{{ _m('Last {n} days', n=team.range) }}</span><span class="sm:hidden">{{ team.range }}D</span>
+        <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary>
+      <form method="post" action="{{ url_for('reports.punch_range') }}" class="absolute right-0 z-80 mt-2 w-40 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% for key, label in team_ranges %}
+        <button type="submit" name="range" value="{{ key }}" class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] hover:bg-hover {{ 'font-bold text-brand' if team.range == key }}">{{ _(label) }}{% if team.range == key %}{{ icon('check') }}{% endif %}</button>
+        {% endfor %}
+      </form>
+    </details>
+  {% endcall %}
+  <p class="-mt-1 mb-3 text-[13px] text-muted">{{ _('Every clock-in and clock-out, by everyone. Only administrators see this.') }}</p>
+
+  <div class="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+    {% for label, value, cls in [('Working now', team.working, 'text-good'), ('Clocked in today', team.today, ''), ('No clock-out', team.missing, 'text-bad' if team.missing else ''), ('Hours in the period', team.total, '')] %}
+    <div class="rounded-xl border border-line px-3 py-2.5"><span class="block text-xs text-muted">{{ _(label) }}</span><b class="text-lg tabular-nums {{ cls }}">{{ value }}</b></div>
+    {% endfor %}
+  </div>
+
+  {% if team.days %}
+  {% if team.people|length > 1 %}
+  <label class="mb-3 flex max-w-[300px] flex-col gap-1 text-xs font-semibold text-muted">{{ _('Person') }}
+    <select class="input" id="punchWho"><option value="">{{ _('Everyone') }}</option>{% for p in team.people %}<option>{{ p }}</option>{% endfor %}</select></label>
+  {% endif %}
+  <div class="overflow-x-auto">
+  <table class="w-full text-[13px]" id="punchTeam">
+    <thead><tr class="text-left text-xs text-muted">
+      <th class="pb-2 font-semibold">{{ _('Person') }}</th><th class="pb-2 font-semibold max-sm:hidden">{{ _('Role') }}</th>
+      <th class="whitespace-nowrap pb-2 font-semibold"><span class="max-sm:hidden">{{ _('Clock in') }}</span><span class="sm:hidden">{{ _('In') }}</span></th>
+      <th class="whitespace-nowrap pb-2 font-semibold"><span class="max-sm:hidden">{{ _('Clock out') }}</span><span class="sm:hidden">{{ _('Out') }}</span></th>
+      <th class="pb-2 text-right font-semibold">{{ _('Time') }}</th><th class="pb-2 pl-4 font-semibold max-sm:hidden">{{ _('Status') }}</th><th class="pb-2"><span class="sr-only">{{ _('Delete') }}</span></th></tr></thead>
+    {% for g in team.days %}
+    <tbody data-day>
+      <tr class="border-t-2 border-line bg-subtle/60"><td colspan="7" class="px-2 py-2 max-sm:px-1">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+          <b>{{ g.day.strftime('%a %d %b %Y') }}</b>
+          <span class="text-xs text-muted">{{ _m('{n} people', n=g.count) if g.count != 1 else _('1 person') }} · {{ g.total }}</span></div></td></tr>
+      {% for r in g.rows %}
+      <tr class="border-t border-line" data-person="{{ r.name }}">
+        <td class="py-2 pr-3"><b class="font-semibold">{{ r.name }}</b>{% if r.username %} <span class="text-xs text-muted max-sm:hidden">@{{ r.username }}</span>{% endif %}
+          <span class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted sm:hidden">{{ _(r.role) }}{% if r.status != 'done' %}<span class="inline-block whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-semibold {{ st[r.status][1] }}">{{ _(st[r.status][0]) }}</span>{% endif %}</span></td>
+        <td class="py-2 pr-3 text-muted max-sm:hidden">{{ _(r.role) }}</td>
+        <td class="py-2 pr-3 tabular-nums">{{ r['in']|local_time }}</td>
+        <td class="py-2 pr-3 tabular-nums">{{ r.out|local_time if r.out else '—' }}</td>
+        <td class="whitespace-nowrap py-2 text-right tabular-nums">{{ r.time or '—' }}</td>
+        <td class="py-2 pl-4 max-sm:hidden"><span class="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold {{ st[r.status][1] }}">{{ _(st[r.status][0]) }}</span></td>
+        <td class="row-actions py-1 pl-2 text-right">
+          <form method="post" action="{{ url_for('reports.punch_delete', attendance_id=r.id) }}" class="inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="grid size-8 place-items-center rounded-lg text-muted hover:bg-bad-soft hover:text-bad [&_svg]:size-4"
+                    aria-label="{{ _('Delete') }}" data-tip="{{ _('Delete') }}"
+                    data-confirm="{{ _('Delete this clock-in?') }}"
+                    data-confirm-text="{{ _m('{name}, {day}: in {time_in}, out {time_out}. It goes from Punch and the Attendance report.', name=r.name, day=g.day.strftime('%d %b'), time_in=r['in']|local_time, time_out=(r.out|local_time if r.out else '—')) }}"
+                    data-confirm-ok="{{ _('Delete') }}" data-confirm-tone="danger">{{ icon('trash') }}</button>
+          </form></td></tr>
+      {% endfor %}
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <p class="mt-3 text-xs text-muted">{% if team.more %}{{ _('Showing the latest 1000. ') }}{% endif %}{{ _('Times are in your time zone. A stretch never clocked out has no hours.') }}
+    <a href="{{ url_for('reports.index', report='attendance') }}">{{ _('Attendance report (PDF or Excel)') }} →</a></p>
+  {% else %}
+  <p class="text-[13px] text-muted">{{ _('Nobody clocked in during this period.') }}</p>
+  {% endif %}
+</section>
+<script>
+(function () {
+  const menu = document.querySelector('[data-punch-range]');
+  if (menu && !menu.dataset.ready) {
+    menu.dataset.ready = '1';
+    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.open = false; });
+  }
+  const who = document.getElementById('punchWho'), table = document.getElementById('punchTeam');
+  if (!who || !table) return;
+  who.addEventListener('change', () => {       // one person: hide the others, and days they weren't in
+    table.querySelectorAll('tbody[data-day]').forEach(day => {
+      let any = false;
+      day.querySelectorAll('tr[data-person]').forEach(r => { const on = !who.value || r.dataset.person === who.value; r.hidden = !on; any = any || on; });
+      day.hidden = !any;
+    });
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,104 @@
+"""The Stock page, worked out once for the website and the desktop app. Amounts in the smallest unit."""
+from sqlalchemy import func
+from sqlalchemy.orm import contains_eager, joinedload, selectinload
+
+from app.extensions import db
+from app.models import Product, ProductLocation, Role, StockMovement
+from app.utils.search import clean_search_text
+from app.routes.business.stock import locations
+from app.routes.business.stock.services import products_with_history
+from app.utils.tenant import scoped
+
+PURCHASES_LISTED = 100
+LOCATIONS_SHOWN = 10            # on the Locations card; the search box finds the others
+LOCATION_SEARCH_LIMIT = 60
+RECENT_MOVEMENTS = 100      # 10 shown, Show 10 more for the rest
+DELETE_PRODUCT_ROLE = Role.ADMIN
+
+
+class StockPage:
+    """The Stock page for one person: every product with where it is kept, the value of the stock, what is low,
+    what is waiting in Bulk H/W, every location, the recent movements and the purchases (searched)."""
+
+    def __init__(self, user, search_text=""):
+        self.user = user
+        self.business_id = user.business_id
+        self.search_text = clean_search_text(search_text)
+        # every product with where it is kept, in 2 queries
+        everything = (scoped(Product).options(selectinload(Product.places).joinedload(ProductLocation.location))
+                      .order_by(Product.name).all())
+        changed = locations.sync_business(self.business_id, everything)
+        self.locations = locations.location_summary(self.business_id)    # [(location, products, items)]
+        if changed or db.session.new or db.session.dirty:
+            db.session.commit()                          # (most of the time there is nothing to save)
+        self.products = [p for p in everything if p.is_active]
+
+    # ------------------------------------------------------------ figures
+
+    @property
+    def stock_value(self):
+        """What the stock on hand cost (each product at its average cost)."""
+        return sum(p.stock_value for p in self.products)
+
+    @property
+    def low_products(self):
+        """Products at or under their minimum level."""
+        return [p for p in self.products if p.is_low]
+
+    @property
+    def last_purchase_date(self):
+        """The day of the most recent purchase (its own question: the list may be searched)."""
+        return (scoped(StockMovement).filter(StockMovement.kind == "purchase")
+                .with_entities(func.max(StockMovement.occurred_on)).scalar())
+
+    # ------------------------------------------------------------ lists
+
+    @property
+    def bulk_location(self):
+        """Bulk H/W: where bought stock waits to be put in its place."""
+        return next(loc for loc, _, _ in self.locations if loc.is_bulk)
+
+    @property
+    def waiting_in_bulk(self):
+        """[(product, location, quantity)] still waiting in Bulk H/W."""
+        return [(p, loc, n) for p in self.products for loc, n in p.where if loc.is_bulk]
+
+    def locations_matching(self, search_text):
+        """(search text cleaned, [(location, products, items)] whose name holds it): Bulk H/W first, then the places
+        holding stock, then the empty ones."""
+        wanted = " ".join((search_text or "").split())[:LOCATION_SEARCH_LIMIT]
+        found = sorted((row for row in self.locations if wanted.lower() in row[0].name.lower()),
+                       key=lambda row: (not row[0].is_bulk, row[2] <= 0, row[0].name.lower()))
+        return wanted, found
+
+    @property
+    def recent_movements(self):
+        return (scoped(StockMovement).join(Product)
+                .options(contains_eager(StockMovement.product), joinedload(StockMovement.user))
+                .order_by(StockMovement.created_at.desc()).limit(RECENT_MOVEMENTS).all())
+
+    @property
+    def recent_transfers(self):
+        return locations.recent_transfers(self.business_id)
+
+    @property
+    def listed_purchases(self):
+        """The newest purchases and opening stock, searched by product, code, notes or number."""
+        if not hasattr(self, "_listed_purchases"):
+            listing = scoped(StockMovement).join(Product).filter(StockMovement.kind.in_(("purchase", "opening")))
+            if self.search_text:
+                like = f"%{self.search_text}%"
+                listing = listing.filter(Product.name.ilike(like) | Product.sku.ilike(like)
+                                         | StockMovement.note.ilike(like) | StockMovement.txn_no.ilike(like))
+            self._listed_purchases = (listing.options(contains_eager(StockMovement.product),
+                                                      joinedload(StockMovement.user), joinedload(StockMovement.location))
+                                      .order_by(StockMovement.occurred_on.desc(), StockMovement.id.desc())
+                                      .limit(PURCHASES_LISTED).all())
+        return self._listed_purchases
+
+    @property
+    def deletable_product_ids(self):
+        """Products with no purchases or sales left can be deleted (administrators; nobody else)."""
+        if not self.user.has_role(DELETE_PRODUCT_ROLE):
+            return set()
+        return {p.id for p in self.products} - products_with_history(self.business_id)

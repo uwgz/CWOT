@@ -1,0 +1,83 @@
+{# "How much loss can we afford?" — loss-absorbing capacity, burn rate and runway (see app/routes/business/finance/capacity.py) #}
+{% from "_ui.html" import hint, card_head, link %}
+{% from "_form.html" import field, modal, modal_head, fgrid %}
+{% macro months_text(m) -%}
+  {%- if m is none -%}—{%- elif m >= 120 -%}10+ years{%- elif m < 1 -%}less than a month{%- else -%}{{ '%.0f'|format(m) if m >= 10 else '%.1f'|format(m) }} months{%- endif -%}
+{%- endmacro %}
+{% set c = cap %}
+{% set notes_link = url_for('notes.index') ~ '#loss-numbers' %}
+<div class="card mb-3">
+  {% call card_head('How much loss can we afford?') %}
+    <div class="flex items-center gap-3">
+      <a class="{{ link }}" href="{{ notes_link }}">See how it's calculated</a>
+      <button type="button" class="btn btn-sm" data-open-modal="cashModal">{{ icon('wallet') }}{{ _('Update cash') if c.configured else _('Enter cash') }}</button>
+    </div>
+  {% endcall %}
+
+  {% if not c.configured %}
+    <div class="flex flex-wrap items-center gap-4 rounded-xl bg-brand-soft px-4 py-3.5">
+      <p class="min-w-0 flex-1 text-[13px] text-ink">Enter the cash the business has today to see how much loss it can afford.</p>
+      <button type="button" class="btn btn-pri" data-open-modal="cashModal">{{ icon('wallet') }}Enter cash position</button>
+    </div>
+  {% else %}
+    {% set over = c.status in ('over', 'critical') %}
+    {% set box = "rounded-xl border border-line bg-subtle p-3.5" %}
+    {% set big = "mt-1 text-2xl font-bold tracking-tight" %}
+    {% set unit = "ml-1 text-[13px] font-semibold opacity-70" %}
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div class="{{ box }}" data-tip="{{ c.capacity|amount }} ÷ {{ c.settings.target_months }} months">
+        <div class="text-xs font-semibold text-muted">Can afford to lose</div>
+        <div class="{{ big }}">{{ c.affordable|short_amount }}<small class="{{ unit }}">{{ cur }} {{ _('/ month') }}</small></div>
+        <div class="mt-1 text-xs text-muted">for {{ c.settings.target_months }} months</div>
+      </div>
+      <div class="{{ box }}" data-tip="Cash out − cash in, {{ c.window_label }}">
+        <div class="text-xs font-semibold text-muted">{{ _('Losing now') if c.burn > 0 else _('Gaining now') }}</div>
+        <div class="{{ big }} {{ 'text-bad' if c.burn > 0 else 'text-good' }}">{{ (c.burn|abs)|short_amount }}<small class="{{ unit }}">{{ cur }} {{ _('/ month') }}</small></div>
+        <div class="mt-1 text-xs text-muted">{{ _('average of last month') if c.months_measured == 1 else _('average of the last {n} months', n=c.months_measured) if c.months_measured > 1 else _('average of this month') }}</div>
+      </div>
+      <div class="rounded-xl p-3.5 {{ 'bg-bad-soft text-bad' if over else 'bg-good-soft text-good' }}">
+        <div class="text-xs font-semibold">
+          {%- if c.status == 'positive' -%}No loss
+          {%- elif c.status == 'critical' -%}Below the safety reserve
+          {%- elif c.status == 'over' -%}Over the limit
+          {%- else -%}Within the limit{%- endif -%}
+        </div>
+        <div class="{{ big }}">
+          {%- if c.status == 'positive' -%}Safe
+          {%- elif c.status == 'critical' -%}{{ (c.capacity|abs)|short_amount }}<small class="{{ unit }}">{{ cur }} short</small>
+          {%- else -%}{{ (c.headroom|abs)|short_amount }}<small class="{{ unit }}">{{ cur }} {{ _('/ month over') if c.headroom < 0 else _('/ month to spare') }}</small>{%- endif -%}
+        </div>
+        <div class="mt-1 text-xs opacity-85">
+          {%- if c.runway_months is none -%}More cash comes in than goes out
+          {%- elif c.runway_months >= 120 -%}Cash lasts 10+ years at this rate
+          {%- elif c.runway_months < 1 -%}Cash lasts less than a month{% if c.runway_until %} ({{ c.runway_until|month_short }}){% endif %}
+          {%- else -%}Cash lasts about {{ months_text(c.runway_months) }}{% if c.runway_until %} ({{ c.runway_until|month_short }}){% endif %}{%- endif -%}
+        </div>
+      </div>
+    </div>
+
+    <p class="mt-2 text-[11px] text-faint">Cash counted on {{ c.settings.cash_set_at|short_date }} · update it every month</p>
+  {% endif %}
+</div>
+
+{# ---- Cash position pop-up #}
+{% call modal('cashModal', open_modal == 'cashModal', action=url_for('finance.set_cash', period=period), attrs='data-loading="Saving…"') %}
+  {{ cash_form.hidden_tag() }}
+  {{ modal_head('Cash position', 'What the business has and owes today', 'wallet', '#10b981') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(cash_form.cash_on_hand, label='Cash on hand today (' ~ cur ~ ')', min="0", step="1", placeholder="Bank + mobile money + cash",
+               help="Add up all bank accounts, mobile money and cash in the till") }}
+      {{ field(cash_form.debts, label='Money the business owes (' ~ cur ~ ')', min="0", step="1", placeholder="0",
+               help="Loans and bills not yet paid") }}
+      {{ field(cash_form.reserve_months, label='Safety reserve (months)', min="0", max="24", step="1",
+               help="Running costs + salaries to keep untouched. 3–6 is usual") }}
+      {{ field(cash_form.target_months, label='Months to become profitable', min="1", max="60", step="1",
+               help="How long you can keep losing money") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}

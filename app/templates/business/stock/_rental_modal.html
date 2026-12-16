@@ -1,0 +1,81 @@
+{# Stock › Property: add or change (managers), from the Property button (data-rental="") or a row (data-rental JSON).
+     rental property     how many, rent and its unit, cost, bought on, years of use
+     business equipment  how many, cost, bought on, years of use
+   Recorded in Finance as property, spread over those years. #}
+{% from "_form.html" import field, modal, modal_head, fgrid %}
+{% set f = rental_form %}
+{% call modal('rentalModal', open_modal == 'rentalModal', action=url_for('stock.save_rental'), attrs='data-loading="Saving…" id="rentalForm"') %}
+    {{ f.hidden_tag() }}
+    {{ modal_head('Edit property' if f.item_id.data else 'Add property', 'Something the business owns and uses for years', 'key', '#6366f1') }}
+    <div class="m-body">
+        <div class="mb-4 grid grid-cols-2 gap-2" role="radiogroup" aria-label="{{ _('What is it?') }}">
+            {% for value, label, sub in [('rental', 'Rental property', 'You rent it out: chairs, tents, a car, a room …'),
+                                         ('equipment', 'Business equipment', 'You use it to work: a computer, a fridge, a motorbike …')] %}
+            <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50">
+                <input type="radio" name="item-kind" value="{{ value }}" class="mt-0.5 accent-brand" {% if (f.kind.data or 'rental') == value %}checked{% endif %}>
+                <span><b class="block text-[13px]">{{ _(label) }}</b><span class="text-xs text-muted">{{ _(sub) }}</span></span>
+            </label>
+            {% endfor %}
+        </div>
+        <div class="{{ fgrid }}">
+            {{ field(f.name, full=true, placeholder="e.g. Laptop, Plastic chairs, Toyota Hiace") }}
+            {{ field(f.quantity, min="1", step="1") }}
+            {{ field(f.acquired_on) }}
+            <div data-for-kind="rental" class="contents">
+                {{ field(f.rate, label='Rent for one item (' ~ cur ~ ')', placeholder="0") }}
+                {{ field(f.rate_unit) }}
+            </div>
+            {{ field(f.cost, label='What it cost, all together (' ~ cur ~ ')', placeholder="0",
+                     help="Recorded in Finance as property, not as an expense.") }}
+            {{ field(f.useful_years, label='Years it will be used', step="0.5", min="0.5", max="50",
+                     help="Profit counts its cost a little each month over these years.") }}
+            {{ field(f.note, full=true, placeholder="e.g. HP ProBook for the shop counter") }}
+        </div>
+    </div>
+    <div class="m-foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn btn-pri" id="rentalSubmit">{{ _('Save' if f.item_id.data else 'Add') }}</button>
+    </div>
+{% endcall %}
+<script>
+(function () {
+    const form = document.getElementById('rentalForm'); if (!form) return;
+    const q = n => form.querySelector(`[name="item-${n}"]`);
+    const kind = () => (form.querySelector('[name="item-kind"]:checked') || {}).value || 'rental';
+    const showKind = () => {
+        const k = kind();
+        form.querySelectorAll('[data-for-kind]').forEach(el => {
+            const on = el.dataset.forKind === k;
+            el.hidden = !on;
+            el.style.display = on ? '' : 'none';
+            el.querySelectorAll('input, select').forEach(i => { i.disabled = !on; });
+        });
+        q('note').placeholder = k === 'equipment' ? 'e.g. HP ProBook for the shop counter' : 'e.g. White plastic, from Kigali Market';
+    };
+    const setMode = editing => {
+        form.querySelector('h3').textContent = editing ? {{ _('Edit property')|tojson }} : {{ _('Add property')|tojson }};
+        document.getElementById('rentalSubmit').textContent = editing ? {{ _('Save')|tojson }} : {{ _('Add')|tojson }};
+    };
+    form.addEventListener('change', e => { if (e.target.name === 'item-kind') showKind(); });
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-open-modal="rentalModal"]'); if (!b) return;
+        form.querySelectorAll('[data-error]').forEach(el => el.remove());
+        const d = b.dataset.rental ? JSON.parse(b.dataset.rental) : null;
+        const k = d ? (d.kind || 'rental') : (b.dataset.kind || 'rental');
+        form.querySelectorAll('[name="item-kind"]').forEach(r => { r.checked = r.value === k; });
+        q('item_id').value = d ? d.id : '';
+        q('name').value = d ? d.name : '';
+        q('quantity').value = d ? d.quantity : 1;
+        q('rate').value = d ? d.rate : '';
+        q('rate_unit').value = d ? d.unit : 'day';
+        q('cost').value = d ? d.cost : '';
+        q('acquired_on').value = d ? d.acquired_on : new Date().toISOString().slice(0, 10);
+        q('useful_years').value = d ? d.years : 3;
+        q('note').value = d ? d.note : '';
+        setMode(!!d);
+        showKind();
+    }, true);
+    setMode(!!q('item_id').value);
+    showKind();
+})();
+</script>

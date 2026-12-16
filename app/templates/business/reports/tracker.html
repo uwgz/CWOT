@@ -1,0 +1,90 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import hint, delete_with_confirmation %}
+{# A business tracker (js/tracker.js), saved as you type. #}
+{% block content %}
+<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+  <a class="btn btn-sm" href="{{ url_for('reports.trackers') }}">{{ icon('back') }}Trackers</a>
+  <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
+         class="min-w-0 flex-1 basis-60 rounded-md border-b-2 border-transparent bg-transparent px-1 py-0.5 text-xl font-bold text-ink hover:border-line focus:border-brand focus:outline-none sm:text-2xl">
+  <span class="badge">{{ currency }}</span>
+  <span id="trk-status" class="whitespace-nowrap text-xs text-faint" aria-live="polite">✓ Saved</span>
+</div>
+
+<div class="mb-3 flex flex-wrap items-center gap-2">
+  <button type="button" id="trk-add-row" class="btn btn-pri">{{ icon('plus') }}Item</button>
+  <button type="button" id="trk-add-col" class="btn">{{ icon('plus') }}Column</button>
+  <button type="button" id="trk-sign" class="btn font-bold" data-tip="Turn the selected amount into a minus (or back)">+ / −</button>
+  <label class="flex items-center gap-2 text-[13px] text-muted">Arrange
+    <select id="trk-first" class="input w-auto py-1.5">
+      <option value="">as entered</option>
+      <option value="plus">pluses first</option>
+      <option value="minus">minuses first</option>
+    </select>
+  </label>
+  <label class="flex items-center gap-2 text-[13px] text-muted" id="trk-by-wrap">by
+    <select id="trk-by" class="input w-auto max-w-[170px] py-1.5"></select>
+  </label>
+  {{ delete_with_confirmation(url_for('reports.delete_tracker', code=tracker.code),
+                              'Delete ' ~ tracker.title ~ '?',
+                              explain="The whole table and its amounts are deleted. This can't be undone.",
+                              label='Delete',
+                              form_class='ml-auto') }}
+</div>
+
+<div class="card overflow-hidden p-0">
+  <div class="overflow-x-auto">
+    <table id="trk" class="border-separate border-spacing-0 text-[13px]" style="min-width:100%"></table>
+  </div>
+</div>
+<p class="mt-3 {{ hint }}">Use a minus for a loss: <b>-2000</b>. Saved as you type; it doesn't change orders, finance or stock. <span>Press Enter in an item's name for a new item below it.</span></p>
+<section id="trk-notes" class="card mt-3"></section>
+
+<script type="application/json" id="trk-data">{{ {
+  "data": data, "title": tracker.title, "currency": currency, "code": tracker.code,
+  "saveUrl": url_for('reports.save_tracker', code=tracker.code), "limits": limits,
+  "words": {"item": _("Item"), "total": _("Total"), "itemName": _("e.g. Kigali branch"), "column": _("Column"),
+            "removeRow": _("Remove this item"), "removeCol": _("Remove this column"),
+            "remove": _("Remove"), "confirmRow": _("Remove this item and its amounts?"), "confirmCol": _("Remove this column and its amounts?"),
+            "saved": _("Saved"), "saving": _("Saving…"), "offline": _("Not saved yet: kept on this device, trying again…"),
+            "restored": _("Changes that were not saved last time were brought back."), "notNumber": _("Not a number"),
+            "tooMany": _("That is the most for one tracker."),
+                  "seeNote": _("See the explanation"), "addNote": _("Add an explanation"), "resize": _("Drag to resize, double-click for the normal width"),
+                  "notePlaceholder": _("Add an explanation… (what it is, what it contains, where it comes from)"),
+                  "notesTitle": _("Explanations"), "notesHint": _("What each column and each item means. Letters and numbers never change, so you can refer to them (e.g. \"see C\")."),
+                  "columns": _("Columns"), "items": _("Items"),
+                  "rename": _("Click to rename"), "noNote": _("No explanation yet."), "save": _("Save"), "cancel": _("Cancel"),
+                  "edit": _("Edit"), "noteTip": _("Press Enter for a new line: each line is shown as its own numbered line."), "noteFor": _("Explanation for"), "choose": _("Choose a column or an item…"),
+                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it.")}
+}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
+<script>
+CountWellTracker(JSON.parse(document.getElementById('trk-data').textContent), {
+  head: 'px-3 py-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted bg-subtle border-b border-line',
+  line: 'var(--c-line)', pinBg: 'var(--c-surface)', footBg: 'var(--c-subtle)', rowLine: 'border-b border-line',
+  foot: 'bg-subtle border-t-2 border-line', grand: 'bg-hover border-t-2 border-line',
+  minus: 'text-bad', plus: 'text-good', zero: 'text-faint', warn: 'text-warn',
+  cell: 'w-full text-right tabular-nums px-2.5 py-1.5 rounded-md border text-[13px] focus:outline-none focus:ring-2 focus:ring-brand',
+  cellBad: 'border-bad bg-bad-soft text-bad', cellMinus: 'border-bad/30 bg-bad-soft text-bad font-semibold',
+  cellPlain: 'border-transparent bg-transparent text-ink hover:border-line',
+  colTitleView: 'cursor-text rounded px-1 font-semibold text-[13px] normal-case tracking-normal leading-snug hover:bg-surface hover:text-ink',
+  noteEmpty: 'text-[13px] italic text-faint', noteText: 'text-[13px] leading-relaxed text-ink',
+  noteList: 'flex flex-col gap-1 text-[13px] leading-relaxed text-ink',
+  noteNumber: 'mt-px flex size-6 shrink-0 items-center justify-center rounded-full bg-brand-soft text-[11px] font-bold text-brand',
+  btnSave: 'btn btn-pri btn-sm', btnPlain: 'btn btn-sm',
+  noteSelect: 'input', composer: 'flex flex-col gap-3 rounded-xl border border-line bg-subtle p-3',
+  btnAdd: 'btn btn-sm', btnDanger: 'btn btn-sm text-bad', noteMissing: 'ring-2 ring-bad',
+  headBg: 'var(--c-subtle)',
+  colTitle: 'block w-full flex-1 rounded bg-transparent px-1 py-0.5 text-right font-semibold text-[13px] normal-case tracking-normal leading-snug focus:bg-surface focus:outline-none focus:ring-2 focus:ring-brand',
+  label: 'block w-full min-w-0 flex-1 rounded-md border border-transparent bg-transparent px-2 py-1.5 text-[13px] font-semibold leading-snug text-ink hover:border-line focus:outline-none focus:ring-2 focus:ring-brand',
+  chip: 'shrink-0 mt-1 rounded-md bg-hover px-1.5 py-0.5 text-[11px] font-bold normal-case tracking-normal text-muted hover:bg-brand-soft hover:text-brand',
+  chipNote: 'shrink-0 mt-1 rounded-md bg-brand-soft px-1.5 py-0.5 text-[11px] font-bold normal-case tracking-normal text-brand hover:bg-brand hover:text-white',
+  resizeLine: 'var(--c-line)',
+  notesTitle: 'text-[15px] font-bold text-ink', notesHint: 'mt-0.5 text-xs text-faint',
+  notesHead: 'text-[11px] font-semibold uppercase tracking-wide text-muted', notesName: 'text-[13px] font-semibold text-ink',
+  noteArea: 'input min-h-[38px] py-2 leading-relaxed',
+  x: 'shrink-0 px-1.5 text-faint hover:text-bad',
+  xIcon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  savingIcon: '… ', savedIcon: '✓ ',
+});
+</script>
+{% endblock %}

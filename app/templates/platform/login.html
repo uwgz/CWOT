@@ -1,0 +1,24 @@
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, eye_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% block title %}Platform sign in{% endblock %}
+{% block card %}
+<form method="post" novalidate autocomplete="off" data-loading="Signing in…">
+  {{ form.hidden_tag() }}
+  <h1 class="{{ h1_cls }}">Platform administrator</h1>
+  <p class="{{ sub_cls }}">Sign in to create businesses and their first administrator.</p>
+  <div class="{{ field_cls }}">
+    {{ form.email.label }}
+    <div class="{{ inp_cls }}">{{ icon('user') }}{{ form.email(placeholder="you@example.com", autocapitalize="none", autofocus=true) }}</div>
+  </div>
+  <div class="{{ field_cls }}">
+    {{ form.password.label }}
+    <div class="{{ inp_cls }}">{{ icon('lock') }}{{ form.password(placeholder="••••••••", autocomplete="current-password") }}
+      <button type="button" class="{{ eye_cls }}" data-eye="{{ form.password.id }}" aria-label="Show or hide password">{{ icon('eye') }}</button>
+    </div>
+  </div>
+  <div class="-mt-1 mb-3 text-right text-xs"><a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('platform.forgot_password') }}">Forgot password?</a></div>
+  <div class="{{ err_cls }}">{% set errs = form.email.errors|list + form.password.errors|list %}{% if errs %}{{ errs[0] }}{% endif %}</div>
+  <button class="{{ primary_cls }}" type="submit">Sign in</button>
+</form>
+{% endblock %}
+{% block foot %}<a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('auth.login') }}">← Business sign in</a>{% endblock %}

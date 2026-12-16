@@ -1,0 +1,23 @@
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import primary_cls, h1_cls, sub_cls %}
+{# Announcements during sign-in. #}
+{% block card_width %}max-w-[560px]{% endblock %}
+{% block card %}
+<h1 class="{{ h1_cls }}">{{ _('Hello, {name}', name=business.name if business else greet) if (business or greet) else _('Hello') }}</h1>
+<p class="{{ sub_cls }}">{{ _('News from CountWell One before you enter your code.') if after_password else _('News from CountWell One before you sign in.') }}</p>
+<div class="mb-5 flex max-h-[52vh] flex-col gap-2.5 overflow-y-auto">
+  {% for a, title, body in items %}
+  <article class="flex gap-3 rounded-xl border border-line bg-subtle/50 px-3.5 py-3">
+    <span class="mt-1.5 size-2.5 flex-none rounded-full" style="background:{{ a.color }}"></span>
+    <div class="min-w-0 flex-1">
+      <div class="flex flex-wrap items-baseline gap-x-2"><b class="text-[15px]">{{ title }}</b>
+        <span class="text-[11px] font-semibold tracking-wide uppercase" style="color:{{ a.color }}">{{ _(a.kind_label) }}</span></div>
+      {% if body %}<p class="mt-1 text-[13.5px] leading-relaxed text-muted">{{ body }}</p>{% endif %}
+      <span class="mt-1.5 block text-[11px] text-faint">{{ a.starts_on|short_date }}</span>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+<a class="{{ primary_cls }} flex items-center justify-center gap-2 no-underline" href="{{ continue_url }}">{{ _('Continue') }}{{ icon('arrow') }}</a>
+{% endblock %}
+{% block foot %}{{ _('From the CountWell One team.') }}{% endblock %}

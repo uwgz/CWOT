@@ -1,0 +1,236 @@
+{% extends "layout.html" %}
+{# The auditor's job (Audit jobs → a job they picked): saved as typed (js/audit.js, with a copy on the device);
+   photos per line; ends with their signature and Send, which locks it. #}
+{% block title %}{{ audit.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% set exp = audit.expected or {} %}
+{% set ans = audit.answers or {} %}
+{% set field = "input py-2 text-[14px]" %}
+{% set small = "text-[11px] font-semibold uppercase tracking-wide text-muted" %}
+
+{% macro photo_button(target) -%}
+  <button type="button" class="btn btn-sm" data-photo="{{ target }}" aria-label="{{ _('Add a photo') }}">{{ icon('camera') }}<span class="max-sm:sr-only">{{ _('Photo') }}</span></button>
+{%- endmacro %}
+{% macro thumbs(target) -%}<div class="flex flex-wrap gap-1.5 empty:hidden" data-thumbs="{{ target }}"></div>{%- endmacro %}
+{% macro choice(name, value, label, current, tone) -%}
+  <label class="cursor-pointer">
+    <input type="radio" class="peer sr-only" name="{{ name }}" value="{{ value }}" {{ 'checked' if current == value }}>
+    <span class="inline-flex items-center rounded-lg border border-line px-3 py-1.5 text-[13px] font-semibold text-muted transition-colors {% for c in tone.split() %}peer-checked:{{ c }} {% endfor %}peer-focus-visible:ring-2 peer-focus-visible:ring-brand">{{ _(label) }}</span>
+  </label>
+{%- endmacro %}
+
+{# for the CSS build (classes made in choice()): peer-checked:border-good peer-checked:bg-good-soft peer-checked:text-good peer-checked:border-bad peer-checked:bg-bad-soft peer-checked:text-bad peer-checked:border-warn peer-checked:bg-warn-soft peer-checked:text-warn peer-checked:border-line peer-checked:bg-hover peer-checked:text-ink #}
+{% block body %}
+<main class="min-h-full bg-page pb-24">
+  {# ---- top: business, progress, saved ---- #}
+  <div class="sticky top-0 z-20 border-b border-line bg-surface/95 backdrop-blur">
+    <div class="mx-auto flex max-w-[760px] items-center gap-3 px-4 py-2.5">
+      <a class="grid size-8 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink [&_svg]:size-[18px]" href="{{ url_for('audit_jobs.index') }}" aria-label="{{ _('Audit jobs') }}" data-tip="{{ _('Audit jobs') }}">{{ icon('back') }}</a>
+      {% if logo %}<img src="{{ logo }}" alt="" class="size-8 rounded-lg bg-white object-contain p-0.5">{% endif %}
+      <div class="min-w-0 flex-1">
+        <b class="block truncate text-[14px]">{{ audit.title }}</b>
+        <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-brand transition-all" id="auditBar" style="width:{{ (100 * done / total)|round|int if total else 0 }}%"></div></div>
+      </div>
+      <div class="text-right text-[11px] leading-tight">
+        <b class="block" id="auditCount">{{ done }} / {{ total }}</b>
+        <span class="text-faint" id="auditSaved" aria-live="polite">{{ _('Saved') }}</span>
+      </div>
+    </div>
+    <nav class="mx-auto flex max-w-[760px] gap-1.5 overflow-x-auto px-4 pb-2" aria-label="{{ _('Parts of the audit') }}">
+      {% for key in audit.sections %}
+        <a href="#part-{{ key }}" class="flex-none rounded-full border border-line px-3 py-1 text-[12px] font-semibold text-muted no-underline hover:text-ink">{{ _({'stock': 'Stock', 'cash': 'Cash', 'documents': 'Receipts', 'assets': 'Items for rent', 'checklist': 'Questions'}[key]) }}</a>
+      {% endfor %}
+      <a href="#part-send" class="flex-none rounded-full bg-brand px-3 py-1 text-[12px] font-semibold text-white no-underline">{{ _('Sign and send') }}</a>
+    </nav>
+  </div>
+
+  <form class="mx-auto flex max-w-[760px] flex-col gap-3 px-4 pt-4" id="auditForm" autocomplete="off" novalidate
+        data-token="{{ audit.token }}" data-save="{{ url_for('audit_jobs.save', code=audit.token) }}"
+        data-photos="{{ url_for('audit_jobs.add_photo', code=audit.token) }}"
+        data-submit="{{ url_for('audit_jobs.submit', code=audit.token) }}"
+        data-photo-base="{{ url_for('audit_jobs.view', code=audit.token) }}/photos/"
+        data-words='{{ {"saving": _("Saving…"), "saved": _("Saved"), "offline": _("Not saved: no internet. Kept on this device, trying again…"),
+                        "photoFail": _("The photo could not be added."), "remove": _("Remove photo"), "close": _("Close"), "photo": _("Photo"), "prev": _("Previous photo"), "next": _("Next photo"), "removeAsk": _("Remove this photo?"),
+                        "missing": _("{n} stock lines have no count. Send anyway?"), "sending": _("Sending…"), "restored": _("What you typed last time on this device was brought back.")}|tojson }}'
+        data-photos-now='{{ photos|tojson }}'>
+
+    <div class="card flex flex-col gap-2">
+      <div class="flex items-center gap-3">
+        <span class="grid size-11 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[22px]">{{ icon('audit') }}</span>
+        <div class="min-w-0"><h1 class="text-lg font-bold leading-tight tracking-tight">{{ audit.title }}</h1>
+          <p class="text-xs text-muted"><span class="font-mono">{{ audit.code }}</span> · {{ business.name }}{% if audit.created_by_name %} · {{ _m('asked by {name}', name=audit.created_by_name) }}{% endif %}</p></div>
+      </div>
+      {% if audit.note %}<p class="whitespace-pre-line rounded-lg bg-subtle px-3 py-2 text-[13px]">{{ audit.note }}</p>{% endif %}
+      <p class="text-xs text-muted">{{ _('Everything is saved as you type, so you can stop and come back to it from Audit jobs. Prefer paper?') }}
+        <a class="font-semibold text-brand" href="{{ url_for('audit_jobs.sheet', code=audit.token) }}">{{ _('Print the count sheet') }}</a>.</p>
+      <p class="hidden rounded-lg bg-brand-soft px-3 py-2 text-xs font-semibold text-brand" id="auditRestored"></p>
+    </div>
+
+    {# ================================================================ stock #}
+    {% if audit.has('stock') %}
+    <section class="card flex flex-col gap-3 scroll-mt-28" id="part-stock">
+      <div><h2 class="text-[16px] font-bold">{{ _('Stock count') }}</h2>
+        <p class="text-xs text-muted">{{ _('Count what you see, product by product. Write damaged or expired items too, and take a photo when something is wrong.') }}{% if audit.blind %} {{ _("The quantities the app expects are not shown: count everything.") }}{% endif %}</p></div>
+      <div class="flex flex-wrap gap-2">
+        <input type="search" class="{{ field }} min-w-0 flex-1 basis-48" placeholder="{{ _('Search a product or SKU') }}" data-stock-search aria-label="{{ _('Search a product or SKU') }}">
+        {% if (exp.locations or [])|length > 1 %}
+        <select class="{{ field }} w-auto" data-stock-place aria-label="{{ _('Location') }}">
+          <option value="">{{ _('All locations') }}</option>
+          {% for l in exp.locations %}<option>{{ l }}</option>{% endfor %}
+        </select>
+        {% endif %}
+        <label class="flex items-center gap-1.5 text-xs text-muted"><input type="checkbox" class="accent-[var(--c-brand)]" data-stock-todo> {{ _('Not counted yet') }}</label>
+      </div>
+      <div class="flex flex-col divide-y divide-line" data-stock-list>
+        {% for x in exp.stock or [] %}
+        {% set a = (ans.stock or {}).get(x.id, {}) %}
+        <div class="flex flex-col gap-2 py-3" data-line="{{ x.id }}" data-kind="stock" data-search="{{ (x.name ~ ' ' ~ x.sku)|lower }}" data-place="{{ x.location }}">
+          <div class="flex items-center gap-3">
+            <div class="min-w-0 flex-1">
+              <b class="block text-[14px] leading-snug">{{ x.name }}</b>
+              <span class="text-xs text-muted"><span class="font-mono">{{ x.sku }}</span> · {{ x.location }} · {{ x.unit }}{% if not audit.blind %} · <b class="text-ink">{{ _('Books') }}: {{ '{:,}'.format(x.quantity) }}</b>{% endif %}</span>
+            </div>
+            <input class="{{ field }} w-24 text-right font-semibold tabular-nums" type="text" inputmode="numeric" data-f="count"
+                   value="{{ a.count if a.count is not none else '' }}" placeholder="{{ _('Count') }}" aria-label="{{ _('Counted') }}: {{ x.name }}, {{ x.location }}">
+          </div>
+          <details class="group" {{ 'open' if a.damaged or a.note }}>
+            <summary class="cursor-pointer list-none text-xs font-semibold text-brand marker:hidden">{{ _('Damaged, note or photo') }} <span class="group-open:hidden">▸</span><span class="hidden group-open:inline">▾</span></summary>
+            <div class="mt-2 grid grid-cols-[7rem_1fr] items-end gap-2">
+              <label class="flex flex-col gap-1 text-[11px] font-semibold text-muted">{{ _('Damaged / expired') }}
+                <input class="{{ field }} text-right" type="text" inputmode="numeric" data-f="damaged" value="{{ a.damaged or '' }}" placeholder="0"></label>
+              <label class="flex flex-col gap-1 text-[11px] font-semibold text-muted">{{ _('Note') }}
+                <span class="flex gap-2"><input class="{{ field }} min-w-0 flex-1 font-normal text-ink" data-f="note" maxlength="300" value="{{ a.note or '' }}" placeholder="{{ _('Where, why …') }}">{{ photo_button('stock:' ~ x.id) }}</span></label>
+            </div>
+          </details>
+          {{ thumbs('stock:' ~ x.id) }}
+        </div>
+        {% else %}
+        <p class="py-3 text-[13px] text-muted">{{ _('No stock in the chosen locations.') }}</p>
+        {% endfor %}
+      </div>
+      <div class="rounded-xl border border-dashed border-line p-3">
+        <b class="block text-[13px]">{{ _('Found, not on the list') }}</b>
+        <p class="mb-2 text-xs text-muted">{{ _('Products you saw that are not above.') }}</p>
+        <div class="flex flex-col gap-2" data-found>
+          {% for f in ans.found or [] %}
+          <div class="flex gap-2" data-found-row><input class="{{ field }} min-w-0 flex-1" data-f="name" maxlength="120" value="{{ f.name }}" placeholder="{{ _('Product') }}"><input class="{{ field }} w-20 text-right" inputmode="numeric" data-f="quantity" value="{{ f.quantity if f.quantity is not none else '' }}" placeholder="{{ _('Qty') }}"><input class="{{ field }} min-w-0 flex-1 max-sm:hidden" data-f="note" maxlength="300" value="{{ f.note }}" placeholder="{{ _('Note') }}"></div>
+          {% endfor %}
+        </div>
+        <button type="button" class="btn btn-sm mt-2" data-add="found">{{ icon('plus') }}{{ _('Add a product') }}</button>
+        <template data-template="found"><div class="flex gap-2" data-found-row><input class="{{ field }} min-w-0 flex-1" data-f="name" maxlength="120" placeholder="{{ _('Product') }}"><input class="{{ field }} w-20 text-right" inputmode="numeric" data-f="quantity" placeholder="{{ _('Qty') }}"><input class="{{ field }} min-w-0 flex-1 max-sm:hidden" data-f="note" maxlength="300" placeholder="{{ _('Note') }}"></div></template>
+      </div>
+    </section>
+    {% endif %}
+
+    {# ================================================================ cash #}
+    {% if audit.has('cash') %}
+    <section class="card flex flex-col gap-3 scroll-mt-28" id="part-cash">
+      <div><h2 class="text-[16px] font-bold">{{ _('Cash count') }}</h2>
+        <p class="text-xs text-muted">{{ _m('Count the cash in the till and the safe, and write the mobile money and bank balances, in {currency}. A photo of each is good evidence.', currency=currency) }}</p></div>
+      <div class="flex flex-col gap-2" data-cash>
+        {% set lines = ans.cash or [] %}
+        {% for c in (lines if lines else [{'place': _('Till'), 'amount': none}, {'place': _('Safe'), 'amount': none}, {'place': _('Mobile money'), 'amount': none}, {'place': _('Bank'), 'amount': none}]) %}
+        <div class="flex gap-2" data-cash-row><input class="{{ field }} min-w-0 flex-1" data-f="place" maxlength="60" value="{{ c.place }}" aria-label="{{ _('Where') }}"><input class="{{ field }} w-36 text-right tabular-nums" inputmode="decimal" data-f="amount" value="{{ (c.amount|major(currency)) if c.amount is not none else '' }}" placeholder="0" aria-label="{{ _('Amount') }}"></div>
+        {% endfor %}
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="btn btn-sm" data-add="cash">{{ icon('plus') }}{{ _('Add a line') }}</button>{{ photo_button('cash') }}
+        <span class="ml-auto text-[13px]">{{ _('Total') }}: <b class="tabular-nums" data-cash-total>0</b> {{ currency }}</span>
+      </div>
+      {{ thumbs('cash') }}
+      <template data-template="cash"><div class="flex gap-2" data-cash-row><input class="{{ field }} min-w-0 flex-1" data-f="place" maxlength="60" placeholder="{{ _('Where') }}"><input class="{{ field }} w-36 text-right tabular-nums" inputmode="decimal" data-f="amount" placeholder="0"></div></template>
+    </section>
+    {% endif %}
+
+    {# ================================================================ receipts #}
+    {% if audit.has('documents') %}
+    <section class="card flex flex-col gap-1 scroll-mt-28" id="part-documents">
+      <h2 class="text-[16px] font-bold">{{ _('Receipts and invoices') }}</h2>
+      <p class="mb-1 text-xs text-muted">{{ _('Find the paper or photo for each one. Wrong: it exists but the amount, date or name is different.') }}</p>
+      {% for d in exp.documents or [] %}
+      {% set a = (ans.documents or {}).get(d.id, {}) %}
+      <div class="flex flex-col gap-2 border-t border-line py-3" data-line="{{ d.id }}" data-kind="documents">
+        <div class="flex flex-wrap items-baseline gap-x-2 text-[13px]"><b>{{ d.no }}</b><span class="text-muted">{{ d.date }} · {{ _(d.kind|title) }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ d.party }}</span><b class="tabular-nums">{{ d.amount|amount(currency) }}</b></div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          {{ choice('doc-' ~ d.id, 'seen', 'Seen', a.status, 'border-good bg-good-soft text-good') }}
+          {{ choice('doc-' ~ d.id, 'missing', 'Missing', a.status, 'border-bad bg-bad-soft text-bad') }}
+          {{ choice('doc-' ~ d.id, 'wrong', 'Wrong', a.status, 'border-warn bg-warn-soft text-warn') }}
+          {{ photo_button('documents:' ~ d.id) }}
+        </div>
+        <input class="{{ field }}" data-f="note" maxlength="300" value="{{ a.note or '' }}" placeholder="{{ _('Note (optional)') }}" aria-label="{{ _('Note') }}">
+        {{ thumbs('documents:' ~ d.id) }}
+      </div>
+      {% else %}<p class="text-[13px] text-muted">{{ _('No orders or purchases in the last 30 days.') }}</p>{% endfor %}
+    </section>
+    {% endif %}
+
+    {# ================================================================ items for rent #}
+    {% if audit.has('assets') %}
+    <section class="card flex flex-col gap-1 scroll-mt-28" id="part-assets">
+      <h2 class="text-[16px] font-bold">{{ _('Items for rent') }}</h2>
+      {% for x in exp.assets or [] %}
+      {% set a = (ans.assets or {}).get(x.id, {}) %}
+      <div class="flex flex-col gap-2 border-t border-line py-3" data-line="{{ x.id }}" data-kind="assets">
+        <div class="flex items-center gap-2"><b class="min-w-0 flex-1 text-[14px]">{{ x.name }}{% if not audit.blind %} <span class="text-xs font-normal text-muted">· {{ _('Books') }}: {{ x.quantity }}</span>{% endif %}</b>
+          <input class="{{ field }} w-24 text-right font-semibold" inputmode="numeric" data-f="count" value="{{ a.count if a.count is not none else '' }}" placeholder="{{ _('Count') }}" aria-label="{{ _('Counted') }}: {{ x.name }}"></div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          {{ choice('asset-' ~ x.id, 'good', 'Good', a.condition, 'border-good bg-good-soft text-good') }}
+          {{ choice('asset-' ~ x.id, 'worn', 'Worn', a.condition, 'border-warn bg-warn-soft text-warn') }}
+          {{ choice('asset-' ~ x.id, 'broken', 'Broken', a.condition, 'border-bad bg-bad-soft text-bad') }}
+          {{ photo_button('assets:' ~ x.id) }}
+        </div>
+        <input class="{{ field }}" data-f="note" maxlength="300" value="{{ a.note or '' }}" placeholder="{{ _('Note (optional)') }}" aria-label="{{ _('Note') }}">
+        {{ thumbs('assets:' ~ x.id) }}
+      </div>
+      {% else %}<p class="text-[13px] text-muted">{{ _('No items for rent.') }}</p>{% endfor %}
+    </section>
+    {% endif %}
+
+    {# ================================================================ checklist #}
+    {% if audit.has('checklist') %}
+    <section class="card flex flex-col gap-1 scroll-mt-28" id="part-checklist">
+      <h2 class="text-[16px] font-bold">{{ _('How things are run') }}</h2>
+      {% for q in exp.checklist or [] %}
+      {% set a = (ans.checklist or {}).get(q.id, {}) %}
+      <div class="flex flex-col gap-2 border-t border-line py-3" data-line="{{ q.id }}" data-kind="checklist">
+        <p class="text-[14px] font-semibold leading-snug">{{ loop.index }}. {{ q.text }}</p>
+        <div class="flex flex-wrap items-center gap-1.5">
+          {{ choice('q-' ~ q.id, 'yes', 'Yes', a.answer, 'border-good bg-good-soft text-good') }}
+          {{ choice('q-' ~ q.id, 'no', 'No', a.answer, 'border-bad bg-bad-soft text-bad') }}
+          {{ choice('q-' ~ q.id, 'na', 'Not applicable', a.answer, 'border-line bg-hover text-ink') }}
+          {{ photo_button('checklist:' ~ q.id) }}
+        </div>
+        <input class="{{ field }}" data-f="note" maxlength="300" value="{{ a.note or '' }}" placeholder="{{ _('Note (optional)') }}" aria-label="{{ _('Note') }}">
+        {{ thumbs('checklist:' ~ q.id) }}
+      </div>
+      {% endfor %}
+    </section>
+    {% endif %}
+
+    {# ================================================================ notes and send #}
+    <section class="card flex flex-col gap-2">
+      <h2 class="text-[16px] font-bold">{{ _('Your notes') }}</h2>
+      <textarea class="input min-h-[110px] text-[14px] leading-relaxed" data-notes maxlength="3000" placeholder="{{ _('Anything else the owner should know: what you saw, what you were told, what worried you.') }}">{{ ans.notes or '' }}</textarea>
+      <div class="flex items-center gap-2">{{ photo_button('general') }}<span class="text-xs text-muted">{{ _('Other photos (the shop, the store room, papers you counted on).') }}</span></div>
+      {{ thumbs('general') }}
+    </section>
+
+    <section class="card flex flex-col gap-3 scroll-mt-28" id="part-send">
+      <h2 class="text-[16px] font-bold">{{ _('Sign and send') }}</h2>
+      <p class="text-xs text-muted">{{ _m('When you send, {business} gets the audit with your name and signature. You can no longer change it.', business=business.name) }}</p>
+      <p class="text-[13px]">{{ _('Signed by') }} <b>{{ current_user.full_name }}</b> <span class="text-muted">· {{ current_user.email or current_user.username }}</span></p>
+      <div>
+        <div class="mb-1 flex items-center justify-between"><span class="{{ small }}">{{ _('Signature') }}</span>
+          <button type="button" class="text-xs font-semibold text-brand" id="sigClear">{{ _('Clear') }}</button></div>
+        <canvas id="sigPad" class="h-40 w-full touch-none rounded-xl border-2 border-dashed border-line bg-white" aria-label="{{ _('Sign here with your finger or the mouse') }}"></canvas>
+        <p class="mt-1 text-[11px] text-faint">{{ _('Sign here with your finger or the mouse.') }}</p>
+      </div>
+      <p class="hidden rounded-lg bg-bad-soft px-3 py-2 text-[13px] font-semibold text-bad" id="sendError" role="alert"></p>
+      <button type="button" class="btn btn-pri justify-center py-3 text-[15px]" id="sendAudit">{{ icon('send') }}{{ _('Sign and send the audit') }}</button>
+    </section>
+  </form>
+  <input type="file" accept="image/*" class="hidden" id="photoInput">
+</main>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/audit.js') }}"></script>{% endblock %}

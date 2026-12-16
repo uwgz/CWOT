@@ -1,0 +1,122 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, card_head, hint, link, empty_state, delete_with_confirmation %}
+{% block title %}Subscriptions · Platform{% endblock %}
+{% block page %}
+{% call page_head('Subscriptions', '') %}
+  <button type="button" class="btn btn-pri" data-open-modal="paymentModal" data-pay-business="" {% if not rows %}disabled{% endif %}>{{ icon('cash') }}Record payment</button>
+{% endcall %}
+
+<div class="mb-3 flex items-center gap-2">
+  <a class="btn btn-sm" href="{{ url_for('platform.subscriptions', month=prev_month, business=business_filter) }}" aria-label="Previous month">{{ icon('back') }}</a>
+  <b class="min-w-[150px] text-center text-[15px]">{{ month_text }}</b>
+  <a class="btn btn-sm [&_svg]:rotate-180" href="{{ url_for('platform.subscriptions', month=next_month, business=business_filter) }}" aria-label="Next month">{{ icon('back') }}</a>
+</div>
+
+<div class="{{ kpis }}">
+  {{ kpi('Paid', 'check', summary.paid, ' of ' ~ rows|length, month_text, 'good' if not summary.unpaid else 'flat',
+         tip='Businesses and people who can use CountWell One in ' ~ month_text ~ ' (paid, or their free first month)') }}
+  {{ kpi('Not paid', 'warn', summary.unpaid, '', 'Can\'t use CountWell One then' if summary.unpaid else 'Nobody', 'bad' if summary.unpaid else 'good') }}
+  {{ kpi('For ' ~ month_text.split()[0], 'cash', summary.amount|short_amount(fee_cur), ' ' ~ fee_cur, 'Share of payments',
+         tip='What was paid for ' ~ month_text ~ '. A yearly payment counts one twelfth here.' ~ (' (' ~ summary.amount_also ~ ')' if summary.amount_also else '')) }}
+  {{ kpi('Received this year', 'chart', summary.collected_year|short_amount(fee_cur), ' ' ~ fee_cur, 'All payments', tip=summary.collected_year|amount(fee_cur) ~ ' ' ~ fee_cur ~ (' (' ~ summary.collected_year_also ~ ')' if summary.collected_year_also else '')) }}
+</div>
+
+<div class="grid grid-cols-12 gap-3">
+  <div class="card col-span-12">
+    {% call card_head('Who paid for ' ~ month_text) %}<span class="{{ hint }}">The month a business or personal account is created is free</span>{% endcall %}
+    {% if rows %}
+    <div class="tbl"><table>
+      <thead><tr><th>Who</th><th>Status</th><th>Plan</th><th class="num">Amount{{ ' (' ~ fee_cur ~ ')' if fee_cur }}</th><th>Paid on</th><th>How</th><th></th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        {% set p = r.covered %}
+        <tr>
+          <td><span class="flex items-center gap-2.5">{{ avatar(r.name) }}<span><b>{{ r.name }}</b>{% if r.kind == 'personal' %} <span class="badge badge-purple ml-1 before:hidden">Personal</span>{% endif %}<br><span class="{{ 'font-mono' if r.kind == 'business' }} text-xs text-muted">{{ r.sub }}</span></span></span></td>
+          <td>{% if p == 'free' %}{{ badge('Free first month', 'free') }}{% elif p %}{{ badge('Paid', 'paid') }}{% else %}{{ badge('Not paid', 'unpaid') }}{% endif %}</td>
+          <td>{% if p and p != 'free' %}{{ p.plan }} <span class="{{ hint }}">· {{ p.period_label }}</span>{% else %}—{% endif %}</td>
+          <td class="num">{% if p and p != 'free' %}{% if p.cur %}<b>{{ p.amount|amount(p.cur) }}</b>{% if p.cur != fee_cur %} <small class="text-faint">{{ p.cur }}</small>{% endif %}{% else %}<span class="text-warn" data-tip="Set the currency of the prices in Settings to see this amount">—</span>{% endif %}{% else %}<span class="text-muted">{{ 'Free' if p == 'free' else (r.status.fee|amount(fee_cur) if fee_cur and r.status.fee else 'Price not set') }}</span>{% endif %}</td>
+          <td>{{ p.paid_on|short_date if p and p != 'free' else '—' }}</td>
+          <td>{{ p.method if p and p != 'free' else '—' }}</td>
+          <td class="row-actions">{% if not p %}<button type="button" class="btn btn-sm btn-pri" data-open-modal="paymentModal" data-pay-business="{{ r.pay_key }}">Record payment</button>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="{{ hint }}">No businesses or personal accounts yet.</p>{% endif %}
+  </div>
+
+  <div class="card col-span-12">
+    {% call card_head('Payments') %}
+      {% if business_filter %}
+        <a class="flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand no-underline [&_svg]:size-3.5"
+           href="{{ url_for('platform.subscriptions', month=month) }}" data-tip="Show everyone">{{ payer_name or 'Payer' }} {{ icon('x') }}</a>
+      {% else %}<span class="{{ hint }}">Newest first</span>{% endif %}
+    {% endcall %}
+    {% if history %}
+    <div class="tbl"><table>
+      <thead><tr><th>Paid on</th><th>Who</th><th>For</th><th>Plan</th><th class="num">Amount{{ ' (' ~ fee_cur ~ ')' if fee_cur }}</th><th>How</th><th>Note</th><th>Recorded by</th><th></th></tr></thead>
+      <tbody>
+      {% for p in history %}
+        <tr>
+          <td>{{ p.paid_on|short_date }}</td>
+          <td><b>{{ p.payer_name }}</b>{% if p.kind == 'personal' %} <span class="badge badge-purple ml-1 before:hidden">Personal</span>{% if p.deleted %} <span class="badge ml-1 before:hidden" data-tip="The account was deleted{{ ' (' ~ p.person_email ~ ')' if p.person_email }}; the payment is kept">Deleted</span>{% endif %}{% endif %}</td>
+          <td>{{ p.period_label }}</td>
+          <td>{{ p.plan }}</td>
+          <td class="num">{% if p.cur %}<b>{{ p.amount|amount(p.cur) }}</b>{% if p.cur != fee_cur %} <small class="text-faint">{{ p.cur }}</small>{% endif %}{% else %}<span class="text-warn" data-tip="Set the currency of the prices in Settings to see this amount">—</span>{% endif %}</td>
+          <td>{{ p.method }}</td>
+          <td><span class="inline-block max-w-[200px] truncate align-middle text-muted">{{ p.note or '—' }}</span></td>
+          <td class="text-muted">{{ p.recorded_by_label }}</td>
+          <td class="row-actions">
+            {{ delete_with_confirmation(url_for('platform.delete_subscription_payment', payment_id=p.id) if p.kind == 'business' else url_for('platform.delete_personal_subscription_payment', payment_id=p.id),
+                                        'Remove this payment?',
+                                        explain=p.payer_name ~ ', ' ~ p.period_label ~ ', ' ~ (p.amount|amount(p.cur) ~ ' ' ~ p.cur if p.cur else 'an amount') ~ '. Only for a payment entered by mistake: if this month is then unpaid, the ' ~ ('business' if p.kind == 'business' else 'account') ~ ' is switched off at the next check.',
+                                        ok='Remove',
+                                        name='Remove payment',
+                                        tip='Remove (entered by mistake)',
+                                        form_class=none,
+                                        button_class='icon-btn') }}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="{{ hint }}">No payments recorded yet. When a business or a person pays you, click Record payment.</p>{% endif %}
+  </div>
+
+  {% if feature_history %}
+  <div class="card col-span-12">
+    {% call card_head('Feature payments') %}<span class="{{ hint }}">Desktop app, Offline work and AI suggests: each on its own dates (Businesses → Pay, Personal → Pay)</span>{% endcall %}
+    <div class="tbl"><table>
+      <thead><tr><th>Paid on</th><th>Who</th><th>Feature</th><th>Works</th><th class="num">Amount{{ ' (' ~ fee_cur ~ ')' if fee_cur }}</th><th>How</th><th>Note</th><th>Recorded by</th><th></th></tr></thead>
+      <tbody>
+      {% for p in feature_history %}
+        <tr>
+          <td>{{ p.paid_on|short_date if p.paid_on else '—' }}</td>
+          {% set personal = p.personal_user_id is defined %}
+          <td><b>{{ p.payer_name }}</b>{% if personal %} <small class="text-faint">Personal</small>{% endif %}</td>
+          <td>{{ feature_names[p.feature].name if p.feature in feature_names else p.feature }}{% if p.free %} {{ badge('Free month', 'free') }}{% endif %}</td>
+          <td>{{ p.starts_on|short_date }} – {{ p.ends_on|short_date }}</td>
+          <td class="num">{% if p.cur %}<b>{{ p.amount|amount(p.cur) }}</b>{% if p.cur != fee_cur %} <small class="text-faint">{{ p.cur }}</small>{% endif %}{% else %}<span class="text-warn" data-tip="Set the currency of the prices in Settings to see this amount">—</span>{% endif %}</td>
+          <td>{{ p.method or '—' }}</td>
+          <td><span class="inline-block max-w-[200px] truncate align-middle text-muted">{{ p.note or '—' }}</span></td>
+          <td class="text-muted">{{ p.recorded_by_name or '—' }}</td>
+          <td class="row-actions">
+            {% if (('p' if personal else 'b'), p.id) in latest_feature %}
+            {{ delete_with_confirmation(url_for('platform.delete_personal_feature_payment' if personal else 'platform.delete_feature_payment', payment_id=p.id),
+                                        'Remove this payment?',
+                                        explain=p.payer_name ~ ', ' ~ (feature_names[p.feature].name) ~ ', ' ~ (p.amount|amount(p.cur) ~ ' ' ~ p.cur if p.cur else 'an amount') ~ '. Only for a payment entered by mistake: the feature then works only until the end of the payment before it.',
+                                        ok='Remove',
+                                        name='Remove payment',
+                                        tip='Remove (entered by mistake)',
+                                        form_class=none,
+                                        button_class='icon-btn') }}
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

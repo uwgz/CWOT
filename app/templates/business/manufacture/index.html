@@ -1,0 +1,270 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, kpi, kpis, grid, span, meta, hint, empty_state, asks_first, delete_with_confirmation %}
+{# Manufacture (manufacture/routes.py): the period's output, recipes, real cost per product, inputs against recipes,
+   and every run. #}
+{% block content %}
+{% set cur = current_business.currency %}
+{% set t = report.totals %}
+{% call page_head('Manufacture', period_label) %}
+  <form method="get" class="contents">
+    <select name="days" class="input w-auto" aria-label="{{ _('Period') }}" onchange="this.form.submit()">
+      {% for value, label in periods %}<option value="{{ value }}" {{ 'selected' if value == days }}>{{ _(label) }}</option>{% endfor %}
+    </select>
+    <noscript><button class="btn">{{ _('Show') }}</button></noscript>
+  </form>
+  {% if can_recipe %}<button type="button" class="btn" data-open-modal="recipeModal" data-recipe="">{{ icon('plus') }}{{ _('New recipe') }}</button>{% endif %}
+  {% if can_make and recipes %}<button type="button" class="btn btn-pri" data-open-modal="makeModal" data-make="">{{ icon('factory') }}{{ _('Make') }}</button>{% endif %}
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Runs', 'factory', t.runs|money, '', 'Cancelled runs left out') }}
+  {{ kpi('Made', 'box', (t.made - t.spoiled)|money, ' QoP', _m('{n} spoiled', n=t.spoiled|money), 'bad' if t.spoiled else 'flat') }}
+  {{ kpi('Spoiled', 'warn', ((t.spoiled * 100 / t.made)|round(1) if t.made else 0), '%', 'Of everything made', 'bad' if t.spoiled else 'good') }}
+  {{ kpi('Cost of production', 'cash', t.cost|short_amount, ' ' ~ cur, _m('of which other costs {n}', n=t.other|amount ~ ' ' ~ cur), tip=t.cost|amount ~ ' ' ~ cur) }}
+</div>
+
+<div class="{{ grid }}">
+  {# ---- Recipes ---- #}
+  <div class="card scroll-mt-24 {{ span.s12 }}" id="recipes">
+    {% call card_head('Recipes') %}<span class="{{ hint }}">{{ _('What one batch takes') }}</span>{% endcall %}
+    {% if recipes %}
+    <div class="tbl"><table>
+      <thead><tr><th>{{ _('Product') }}</th><th class="num">{{ _('One batch makes') }}</th><th>{{ _('What one batch takes') }}</th>
+                 <th class="num">{{ _('A batch costs') }}</th><th class="num">{{ _('One costs') }}</th><th class="num">{{ _('Sells at') }}</th>
+                 <th class="num">{{ _('Kept') }}</th><th class="num">{{ _('In stock') }}</th><th><span class="sr-only">{{ _('Actions') }}</span></th></tr></thead>
+      <tbody>
+      {% for r in recipes %}
+      {% set cost = recipe_costs[r.id] %}
+      {% set batch, each, price = cost.batch_cost, cost.item_cost, cost.selling_price %}
+        <tr {% if r.note %}data-tip="{{ r.note }}"{% endif %}>
+          <td><b>{{ r.product.name }}</b><span class="block text-[11px] text-faint">{{ r.product.sku }}</span></td>
+          <td class="num">{{ r.makes|money }} {{ r.product.unit }}</td>
+          <td>{% for i in r.inputs %}<span class="block whitespace-nowrap text-[13px]">{{ i.product.name }} <b>{{ i.quantity|money }} {{ i.product.unit }}</b></span>{% endfor %}</td>
+          <td class="num">{{ batch|amount }}</td>
+          <td class="num"><b>{{ each|amount }}</b></td>
+          <td class="num">{% if price %}{{ price|amount }}{% else %}<span class="text-faint" data-tip="{{ _('No selling price yet: set it in Stock') }}">—</span>{% endif %}</td>
+          <td class="num">{% if price and cost.kept_percent is not none %}{% set margin = cost.kept_percent|int %}<b class="{{ 'text-good' if margin > 0 else 'text-bad' }}">{{ margin }}%</b>{% else %}<span class="text-faint">—</span>{% endif %}</td>
+          <td class="num">{{ r.product.quantity|money }}</td>
+          <td class="row-actions" data-chat-find="{{ r.product.sku }}" data-chat-about="{{ _('Recipe') }} {{ r.product.name }} ({{ r.product.sku }})">
+            {% if can_make %}<button type="button" class="btn btn-sm btn-pri" data-open-modal="makeModal" data-make="{{ r.product.sku }}" data-menu-main data-menu-label="{{ _('Make') }}">{{ icon('factory') }}{{ _('Make') }}</button>{% endif %}
+            {% if can_recipe %}<button type="button" class="icon-btn" data-open-modal="recipeModal" data-recipe="{{ r.product.sku }}" aria-label="{{ _m('Change the recipe for {name}', name=r.product.name) }}" data-menu-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
+            {{ delete_with_confirmation(url_for('manufacture.delete_recipe'), _('Remove this recipe?'),
+                                        explain=_('The product and what was already made stay. You can write the recipe again later.'),
+                                        ok=_('Remove'), name=_('Remove the recipe'), form_class=none, button_class='icon-btn',
+                                        hidden={'recipe': r.product.sku}) }}{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="{{ hint }} mt-2.5">{{ _('Costs are at today’s average cost of each input. Make takes the inputs out of stock and adds what was made, at what it really cost.') }}</p>
+    {% else %}
+    <p class="{{ hint }}">{{ _('No recipes yet. A recipe says what one batch takes, e.g. 25 kg flour, 2 kg sugar and 1 kg yeast make 200 bread.') }}
+      {% if can_recipe %}{{ _('Add the first one with New recipe.') }}{% else %}{{ _('A manager adds them.') }}{% endif %}</p>
+    {% endif %}
+  </div>
+
+  {# ---- Real cost per product and inputs used, joined by threads (drag ⠿ to reorder) ---- #}
+  <section class="card {{ span.s6 }}" data-threads="inputs">
+    {% call card_head('Inputs') %}<span class="{{ hint }}">{{ _('What went in, against the recipes') }}</span>{% endcall %}
+    {% if report.inputs %}
+    <div class="tbl"><table>
+      <thead><tr><th class="w-6"></th><th>{{ _('Input') }}</th><th class="num">{{ _('Used') }}</th><th class="num">{{ _('Difference') }}</th><th class="num">{{ _('Cost') }} ({{ cur }})</th></tr></thead>
+      <tbody>
+      {% for i in report.inputs %}
+        {% set over = i.extra_pct is not none and i.extra_pct > 2 %}
+        <tr data-thread-id="{{ i.product.id }}" {% if over %}data-tip="{{ _('More was used than the recipes say: check the recipe, or where it goes.') }}"{% endif %}>
+          <td class="thread-grip" aria-label="{{ _('Drag to move') }}">⠿</td>
+          <td><b>{{ i.product.name }}</b></td>
+          <td class="num">{{ i.used|money }} {{ i.product.unit }}</td>
+          <td class="num font-semibold {{ 'text-bad' if over else ('text-good' if i.extra < 0 else 'text-muted') }}">
+            {{ ('+' if i.extra > 0 else '') ~ i.extra|money }}{% if i.extra_pct is not none and i.extra %} <span class="text-xs">({{ ('+' if i.extra_pct > 0 else '') ~ i.extra_pct|round(1) }}%)</span>{% endif %}</td>
+          <td class="num">{{ i.cost|amount }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="{{ hint }}">{{ _('Nothing used in this period.') }}</p>{% endif %}
+  </section>
+
+  <section class="card {{ span.s6 }}" data-threads="outputs">
+    {% call card_head('Outputs') %}<span class="{{ hint }}">{{ _('What came out, and what one really cost') }}</span>{% endcall %}
+    {% if report.products %}
+    <div class="tbl"><table>
+      <thead><tr><th class="w-6"></th><th>{{ _('Product') }}</th><th class="num">{{ _('Good') }}</th><th class="num">{{ _('Spoiled') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Sells at') }}</th><th class="num">{{ _('Kept') }}</th></tr></thead>
+      <tbody>
+      {% for r in report.products %}
+        <tr data-thread-id="{{ r.product.id }}">
+          <td class="thread-grip" aria-label="{{ _('Drag to move') }}">⠿</td>
+          <td><b>{{ r.product.name }}</b><br><span class="text-xs text-muted">{{ _m('{n} run', n=r.runs) if r.runs == 1 else _m('{n} runs', n=r.runs) }}</span></td>
+          <td class="num">{{ r.good|money }}</td>
+          <td class="num {{ 'text-bad' if r.spoiled }}">{{ r.spoiled|money }}{% if r.spoiled %} <span class="text-xs">({{ r.spoiled_pct|round(1) }}%)</span>{% endif %}</td>
+          <td class="num">{{ r.unit_cost|amount }}</td>
+          <td class="num">{% if r.product.selling_price %}{{ r.product.selling_price|amount }}{% else %}<span class="text-faint" data-tip="{{ _('No selling price yet: set it in Stock') }}">—</span>{% endif %}</td>
+          <td class="num font-semibold {{ 'text-good' if r.margin and r.margin > 0 else 'text-bad' }}">{% if r.margin is not none and r.product.selling_price %}{{ r.margin|round|int ~ '%' }}{% else %}<span class="font-normal text-faint">—</span>{% endif %}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="{{ hint }}">{{ _('Nothing made in this period.') }}</p>{% endif %}
+  </section>
+
+  {# ---- Every run of the period: Make again (a new run, its own number) and Cancel (administrators) ---- #}
+  <section class="card scroll-mt-24 {{ span.s12 }}" id="runs">
+    {{ card_head('Runs') }}
+    {% if runs %}
+    <div class="tbl"><table>
+      <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Run #') }}</th><th>{{ _('Made') }}</th><th class="num">{{ _('Batches') }}</th><th class="num">{{ _('Good') }}</th>
+        <th class="num">{{ _('Spoiled') }}</th><th>{{ _('Used') }}</th><th class="num">{{ _('Other costs') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Total') }} ({{ cur }})</th><th>{{ _('Recorded by') }}</th><th></th></tr></thead>
+      <tbody>
+      {% for run in runs %}
+        <tr class="{{ 'opacity-60' if run.cancelled_at }}">
+          <td>{{ run.occurred_on|short_date }}</td>
+          <td class="font-mono text-xs whitespace-nowrap text-muted">{{ run.txn_no }}</td>
+          <td><b>{{ run.product.name }}</b>{% if run.note %}<br><span class="text-xs text-muted">{{ run.note }}</span>{% endif %}</td>
+          <td class="num">{{ run.batches|money }}</td>
+          <td class="num">{{ run.good|money }}</td>
+          <td class="num {{ 'text-bad' if run.spoiled }}">{{ run.spoiled|money }}</td>
+          <td class="!whitespace-normal"><span class="block min-w-[200px] max-w-[300px] text-xs leading-relaxed text-muted">{% for u in run.used if u.quantity %}<span class="block">{{ u.product.name }} {{ u.quantity|money }}{% if u.planned and u.quantity != u.planned %} <b class="{{ 'text-bad' if u.quantity > u.planned else 'text-good' }}">({{ _m('recipe: {n}', n=u.planned|money) }})</b>{% endif %}</span>{% endfor %}</span></td>
+          <td class="num" {% if run.other_note %}data-tip="{{ run.other_note }}"{% endif %}>{{ run.other_cost|amount if run.other_cost else '—' }}</td>
+          <td class="num">{{ run.unit_cost|amount }}</td>
+          <td class="num"><b>{{ run.total_cost|amount }}</b></td>
+          <td>{{ run.user.full_name if run.user else '—' }}</td>
+          <td class="row-actions" data-chat-find="{{ run.txn_no }}" data-chat-about="{{ _('Production run') }} {{ run.txn_no }} — {{ run.product.name }} — {{ run.good|money }}"><div class="flex items-center justify-end gap-1">
+            {% if can_make and run.product_id in recipe_products %}
+            <button type="button" class="icon-btn" data-open-modal="makeModal" data-make="{{ run.product.sku }}"
+                    data-make-again='{{ make_again[run.id]|tojson }}'
+                    data-tip="{{ _m('Make again, like {no}', no=run.txn_no) }}" aria-label="{{ _m('Make again, like {no}', no=run.txn_no) }}" data-menu-label="{{ _('Make again') }}">{{ icon('refresh') }}</button>
+            {% endif %}
+            {% if run.cancelled_at %}<button type="button" disabled aria-current="true" data-menu-state data-menu-label="{{ _('Cancelled') }} · {{ run.cancelled_at|short_date }}"></button>
+            {% if is_admin %}
+            {{ delete_with_confirmation(url_for('manufacture.delete_run'),
+                                        _m('Delete {no}?', no=run.txn_no),
+                                        explain=_('It was cancelled, so nothing else changes: it only leaves this list. Its number is not used again.'),
+                                        ok=_('Delete'),
+                                        name=_('Delete'),
+                                        tip=_('Delete this cancelled run'),
+                                        hidden={'run': run.txn_no, 'next': request.full_path},
+                                        button_class='icon-btn hover:text-bad') }}
+            {% endif %}
+            {% elif can_cancel %}
+            <form method="post" action="{{ url_for('manufacture.cancel_run') }}" class="contents" {{ asks_first(_m('Cancel {no}?', no=run.txn_no), _('Cancel the run'), explain=_('Its inputs go back into stock, what it made leaves stock, and its other costs leave Finance. It stays in this list, marked cancelled.'), danger=true) }}>
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="run" value="{{ run.txn_no }}">
+              <input type="hidden" name="next" value="{{ request.full_path }}">
+              <button type="submit" class="icon-btn hover:text-bad" data-tip="{{ _('Cancel this run (made by mistake)') }}" aria-label="{{ _m('Cancel {no}', no=run.txn_no) }}" data-menu-label="{{ _('Cancel…') }}">{{ icon('undo') }}</button>
+            </form>
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if runs|length == 200 %}<p class="{{ hint }} mt-2.5">{{ _('Showing the latest 200. Pick a shorter period to see the others.') }}</p>{% endif %}
+    {% else %}<p class="{{ hint }}">{{ _('Nothing made in this period. When you produce something, press Make on its recipe.') }}</p>{% endif %}
+  </section>
+</div>
+
+{% if products %}{% include "business/manufacture/_modals.html" %}{% endif %}
+<script type="application/json" id="threadLinks">{{ thread_links|tojson }}</script>
+<script>
+/* threads from each input to the products its runs made; drag ⠿ to reorder (kept on this computer) */
+(function () {
+  const left = document.querySelector('[data-threads="inputs"]'), right = document.querySelector('[data-threads="outputs"]');
+  if (!left || !right) return;
+  const links = JSON.parse(document.getElementById('threadLinks').textContent);
+  const box = left.parentElement;                                     // the page grid: the threads are drawn over it
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.classList.add('threads');
+  box.style.position = 'relative';
+  box.appendChild(svg);
+  const rows = side => [...side.querySelectorAll('tbody tr[data-thread-id]')];
+
+  // your own order, kept on this computer
+  const KEY = side => 'cw-threads-' + side;
+  function restore(side, el) {
+    let order = [];
+    try { order = JSON.parse(localStorage.getItem(KEY(side)) || '[]'); } catch (e) { /* this time only */ }
+    const body = el.querySelector('tbody'); if (!body) return;
+    order.forEach(id => { const r = body.querySelector(`tr[data-thread-id="${id}"]`); if (r) body.appendChild(r); });
+    rows(el).forEach(r => { if (!order.includes(r.dataset.threadId)) body.appendChild(r); });
+  }
+  function save(side, el) {
+    try { localStorage.setItem(KEY(side), JSON.stringify(rows(el).map(r => r.dataset.threadId))); } catch (e) { /* fine */ }
+  }
+  restore('inputs', left); restore('outputs', right);
+
+  let lit = null;                                                     // the row pointed at
+  function draw() {
+    svg.innerHTML = '';
+    const b = box.getBoundingClientRect(), L = left.getBoundingClientRect(), R = right.getBoundingClientRect();
+    const sideBySide = R.left > L.right - 4;
+    svg.style.display = sideBySide ? '' : 'none';
+    if (!sideBySide) return;
+    svg.setAttribute('width', b.width); svg.setAttribute('height', b.height);
+    const x1 = L.right - b.left + 5, x2 = R.left - b.left - 5;      // just outside each card: only in the gap
+    const leftRows = Object.fromEntries(rows(left).map(r => [r.dataset.threadId, r]));
+    rows(right).forEach(rr => {                       // each output, from each input it took
+      (links[rr.dataset.threadId] || []).forEach(id => {
+        const lr = leftRows[id]; if (!lr) return;
+        const a = lr.getBoundingClientRect(), z = rr.getBoundingClientRect();
+        const y1 = a.top + a.height / 2 - b.top, y2 = z.top + z.height / 2 - b.top, mid = (x1 + x2) / 2;
+        const on = lit && (lit === lr || lit === rr);
+        const path = document.createElementNS(NS, 'path');
+        path.setAttribute('d', `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
+        path.setAttribute('class', 'thread' + (on ? ' on' : lit ? ' off' : ''));
+        svg.appendChild(path);
+        [[x1, y1], [x2, y2]].forEach(([cx, cy]) => {
+          const dot = document.createElementNS(NS, 'circle');
+          dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', 4);
+          dot.setAttribute('class', 'thread-dot' + (on ? ' on' : lit ? ' off' : ''));
+          svg.appendChild(dot);
+        });
+      });
+    });
+    // the rows joined to the one pointed at
+    const joined = new Set();
+    if (lit) {
+      const id = lit.dataset.threadId, isOutput = right.contains(lit);
+      if (isOutput) (links[id] || []).forEach(x => joined.add('l' + x));
+      else Object.entries(links).forEach(([p, ins]) => { if (ins.includes(id)) joined.add('r' + p); });
+    }
+    rows(left).forEach(r => r.classList.toggle('thread-lit', lit === r || joined.has('l' + r.dataset.threadId)));
+    rows(right).forEach(r => r.classList.toggle('thread-lit', lit === r || joined.has('r' + r.dataset.threadId)));
+  }
+
+  // drag ⠿ up or down (mouse, finger or pen)
+  let drag = null;
+  document.addEventListener('pointerdown', e => {
+    const grip = e.target.closest('.thread-grip'); if (!grip) return;
+    const row = grip.closest('tr'), side = left.contains(row) ? left : right;
+    drag = { row, side, body: row.parentElement };
+    row.classList.add('thread-drag');
+    grip.setPointerCapture && grip.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) {
+      const r = e.target.closest && e.target.closest('tr[data-thread-id]');
+      const now = r && (left.contains(r) || right.contains(r)) ? r : null;
+      if (now !== lit) { lit = now; draw(); }
+      return;
+    }
+    const others = rows(drag.side).filter(r => r !== drag.row);
+    const before = others.find(r => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; });
+    if (before) { if (drag.row.nextElementSibling !== before) drag.body.insertBefore(drag.row, before); }
+    else if (drag.body.lastElementChild !== drag.row) drag.body.appendChild(drag.row);
+    draw();
+  });
+  document.addEventListener('pointerup', () => {
+    if (!drag) return;
+    drag.row.classList.remove('thread-drag');
+    save(drag.side === left ? 'inputs' : 'outputs', drag.side);
+    drag = null; draw();
+  });
+  window.addEventListener('resize', draw);
+  new ResizeObserver(draw).observe(box);
+  draw();
+})();
+</script>
+{% endblock %}

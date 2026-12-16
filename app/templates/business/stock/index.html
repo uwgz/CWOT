@@ -1,0 +1,255 @@
+{% extends "business/base.html" %}
+{% from "_form.html" import one_field_modal %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation %}
+{# ⋮ › Description: anyone writes the first one, only administrators change it (one per product: every line of the SKU) #}
+{% macro description_button(p, purchase=none) -%}
+<button type="button" class="icon-btn" data-open-modal="descriptionModal" data-menu-label="{{ _('Description') }}"
+        data-description='{{ {"name": p.name, "sku": p.sku, "text": p.description or "", "purchase": purchase or "",
+                              "action": url_for("stock.set_description", ref=p.ref), "edit": is_admin or not p.description}|tojson }}'>{{ icon('note') }}</button>
+{%- endmacro %}
+{% macro loc_card(loc, n_products, total) %}
+        <div class="flex min-w-0 items-center gap-3 rounded-xl border border-line px-3.5 py-3 {{ 'bg-warn-soft/40' if loc.is_bulk }}">
+          <span class="grid size-9 flex-none place-items-center rounded-[10px] {{ 'bg-warn-soft text-warn' if loc.is_bulk else 'bg-brand-soft text-brand' }} [&_svg]:size-[18px]">{{ icon('box') }}</span>
+          <div class="{{ meta }}"><div class="truncate">{{ loc.name }}</div>
+            <div class="truncate">{% if n_products %}{{ n_products }} product{{ '' if n_products == 1 else 's' }} · {{ total|money }} items{% else %}Empty{% endif %}{% if loc.is_bulk %} · where purchases arrive{% endif %}</div></div>
+          {% if can_place and not loc.is_bulk %}
+          <div class="row-actions flex flex-none gap-1">
+            <button type="button" class="icon-btn" data-open-modal="locationModal" data-location='{{ {"id": loc.id, "name": loc.name}|tojson }}' data-tip="Rename {{ loc.name }}" aria-label="Rename {{ loc.name }}" data-menu-label="{{ _('Rename') }}">{{ icon('edit') }}</button>
+            {% if not n_products %}
+            {{ delete_with_confirmation(url_for('stock.delete_location'),
+                                        'Remove ' ~ loc.name ~ '?',
+                                        explain='It holds no stock. You can add it again later.',
+                                        ok='Remove',
+                                        name='Remove',
+                                        tip='Remove ' ~ loc.name,
+                                        hidden={'location_id': loc.id},
+                                        button_class='icon-btn hover:text-bad') }}
+            {% endif %}
+          </div>
+          {% endif %}
+        </div>
+{% endmacro %}
+{% block content %}
+{% set cur = current_business.currency %}
+{% set kinds = {'sale_return': 'Returned by a customer', 'purchase_return': 'Sent back to the supplier', 'used': 'Used to make', 'made': 'Made'} %}
+{% call page_head('Stock', products|length ~ ' item' ~ ('' if products|length == 1 else 's') ~ ' · total value ' ~ stock_value|amount ~ ' ' ~ cur) %}
+  {% if can_rent %}<button type="button" class="btn" data-open-modal="rentalModal" data-rental="" data-tip="Rental property, or equipment the business uses to work: owned for years, not an expense">{{ icon('key') }}Property</button>{% endif %}
+  {% if can_manage %}<button type="button" class="btn btn-pri" data-open-modal="buyModal" data-buy-product="">{{ icon('cart') }}Buy stock</button>{% endif %}
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Items', 'box', products|length, '', 'In stock list') }}
+  {{ kpi('Below minimum', 'warn', low|length, ' items', 'Needs buying' if low else 'All good', 'bad' if low else 'good',
+         tip=(low|map(attribute='name')|join(', ')) if low else 'Every item is at or above its minimum') }}
+  {{ kpi('Stock value', 'cash', stock_value|short_amount, ' ' ~ cur, 'At average cost', tip=stock_value|amount ~ ' ' ~ cur) }}
+  {{ kpi('Last purchase', 'history', (last_purchase|short_date if last_purchase else '—'), '', 'Most recent restock') }}
+</div>
+
+{% if products %}
+<div class="{{ grid }}">
+  {% if waiting %}
+  <div class="card {{ span.s12 }} border-warn/40! bg-warn-soft/40">
+    {% call card_head('Waiting in ' ~ hallway.name) %}<span class="{{ hint }}">Just bought — move them where they belong</span>{% endcall %}
+    <div class="flex flex-wrap gap-2">
+      {% for p, n in waiting %}
+      <span class="inline-flex items-center gap-2 rounded-xl border border-line bg-surface py-1.5 pr-1.5 pl-3 text-[13px]">
+        <b>{{ p.name }}</b><span class="text-muted">{{ n|money }} {{ p.unit }}</span>
+        {% if can_move %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-move-from="{{ hallway.id }}">{{ icon('arrow') }}Move</button>{% endif %}
+      </span>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+  <div class="card {{ span.s8 }}">
+    {% call card_head('Your current stock') %}{{ filterbox('stockItems', 'Search item, SKU, place…', 'Search your current stock') }}{% endcall %}
+    <div class="tbl"><table>
+      <thead><tr><th>Item</th><th class="num" data-tip="{{ _('Quantity of preference') }}">In stock (QoP)</th><th>Where</th><th class="num">Cost</th><th class="num">Sells at</th><th></th></tr></thead>
+      <tbody data-more="stock" id="stockItems" data-filter-none="{{ _('No item matches.') }}">
+      {% for p in products %}
+        <tr data-more-item data-tip="{{ p.name }} · {{ p.sku }} · stock value {{ p.stock_value|amount }} {{ cur }}">
+          <td><b>{{ p.name }}</b>{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
+          <td class="num">{{ p.quantity|money }}{% if p.is_low %} <span class="ml-1">{{ badge('Low', 'low') }}</span>{% endif %}</td>
+          <td>{% set where = p.where %}
+            <div class="flex max-w-[260px] flex-wrap gap-1" data-tip="{% for loc, n in where %}{{ loc.name }}: {{ n|money }}{% if not loop.last %} · {% endif %}{% else %}Nowhere: none in stock{% endfor %}">
+              {% for loc, n in where[:3] %}
+              <span class="inline-flex max-w-[150px] items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold {{ 'bg-warn-soft text-warn' if loc.is_bulk else 'bg-subtle text-muted' }}"><span class="truncate">{{ loc.name }}</span><b class="text-ink">{{ n|money }}</b></span>
+              {% else %}<span class="text-xs text-faint">—</span>{% endfor %}
+              {% if where|length > 3 %}<span class="text-[11px] text-muted">+{{ where|length - 3 }} more</span>{% endif %}
+            </div></td>
+          <td class="num">{{ p.unit_cost|amount }}</td>
+          <td class="num">{{ p.selling_price|amount }}</td>
+          <td class="row-actions" data-chat-find="{{ p.sku }}" data-chat-about="{{ _('Product') }} {{ p.name }} ({{ p.sku }}) — {{ p.quantity|money }} {{ _('in stock') }}"><div class="flex gap-2">
+            {# what the line is, at the top of ⋮: its status and (for those who can't change it) its minimum #}
+            <button type="button" disabled data-menu-state data-menu-label="{{ _('Status') }}: {{ _('Low') if p.is_low else _('OK') }}">{{ icon('warn' if p.is_low else 'check') }}</button>
+            {% if not is_admin %}<button type="button" disabled data-menu-state data-menu-label="{{ _('Minimum') }}: {{ p.min_level|money }}">{{ icon('low') }}</button>{% endif %}
+            {{ description_button(p) }}
+            <button type="button" class="icon-btn" data-open-modal="historyModal" data-menu-label="{{ _('History') }}"
+                    data-history="{{ url_for('stock.product_history', ref=p.ref) }}" data-history-title="{{ _('History') }} · {{ p.name }} ({{ p.sku }})">{{ icon('history') }}</button>
+            {% if can_move and p.quantity %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-menu-label="{{ _('Move') }}">{{ icon('arrow') }}Move</button>{% endif %}
+            {% if can_manage %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
+            {% if is_admin %}
+            <button type="button" class="btn btn-sm" data-open-modal="priceModal" data-menu-label="{{ _('Price') }}"
+                    data-price='{{ {"action": url_for("stock.set_price", ref=p.ref), "name": p.name, "sku": p.sku,
+                                    "cost": p.unit_cost|major, "price": p.selling_price|major, "tax": p.tax_rate_id or ""}|tojson }}'>{{ icon('cash') }}Price</button>
+            <button type="button" class="btn btn-sm" data-open-modal="minModal" data-edit-url="{{ url_for('stock.set_minimum', ref=p.ref) }}"
+                    data-edit-value="{{ p.min_level }}" data-edit-label="{{ p.name }} · {{ p.sku }} · {{ p.quantity|money }} in stock" data-menu-label="{{ _('Minimum') }}: {{ p.min_level|money }}">{{ icon('warn') }}Min</button>
+            {% if p.id in deletable %}
+            {{ delete_with_confirmation(url_for('stock.delete_product_route', ref=p.ref),
+                                        'Delete ' ~ p.name ~ '?',
+                                        explain='It has no purchases or orders left. It is removed from the stock list, with its places in the locations and its moves.',
+                                        name='Delete',
+                                        tip='Delete ' ~ p.name ~ ': nothing was bought or sold') }}
+            {% endif %}
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+  </div>
+  <div class="card {{ span.s4 }}">
+    {{ card_head('Recent stock movements') }}
+    <div data-more="stock">
+    {% for m in movements %}
+      <div class="{{ list_item }}" data-more-item data-tip="{{ m.product.name }}{% if not (m.note or '').startswith(m.kind|capitalize) %} · {{ _(kinds.get(m.kind, m.kind|capitalize)) }}{% endif %}{% if m.note %} · {{ m.note }}{% endif %}{% if m.user %} · by {{ m.user.full_name }}{% endif %}">
+        <span class="grid size-[30px] flex-none place-items-center rounded-[10px] text-[13px] font-bold text-white {{ 'bg-emerald-500' if m.quantity > 0 else 'bg-red-500' }}">{{ '+' if m.quantity > 0 else '−' }}</span>
+        <div class="{{ meta }}"><div>{{ m.product.name }}</div><div>{{ _(kinds.get(m.kind, m.kind|capitalize)) }} · {{ m.occurred_on|short_date }}{% if m.kind != 'sale' and m.total_cost %} · {{ m.total_cost|amount }} {{ cur }}{% endif %}</div></div>
+        <div class="text-right text-xs font-semibold {{ 'text-good' if m.quantity > 0 else 'text-bad' }}">{{ '+' if m.quantity > 0 else '' }}{{ m.quantity|money }}</div>
+      </div>
+    {% else %}<p class="{{ hint }}">No movements yet.</p>{% endfor %}
+    </div>
+  </div>
+  {# one button for both lists above: 10 more of each (a list already shown in full stays as it is) #}
+  <div class="{{ span.s12 }} -mt-2 flex justify-center" data-more-button="stock" hidden>
+    <button type="button" class="btn">{{ icon('arrow_down') }}{{ _('Show 10 more') }}</button>
+  </div>
+
+  {# Locations on the left, the latest moves between them on the right #}
+  <div class="card scroll-mt-24 {{ span.s8 }}" id="locations">
+    {% call card_head('Locations') %}
+      <div class="flex flex-wrap items-center justify-end gap-2">
+      <button type="button" class="btn btn-sm" data-open-modal="labelsModal" data-tip="{{ _('Stickers with every location’s name, to print') }}">{{ icon('print') }}Print labels</button>
+      {% if places_total > 10 %}
+      <form method="get" action="{{ url_for('stock.index') }}#locations" role="search"
+            class="flex h-[34px] w-[200px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand max-sm:w-full [&_svg]:size-4">
+        {{ icon('search') }}
+        {% if query_text %}<input type="hidden" name="q" value="{{ query_text }}">{% endif %}
+        <input name="where" value="{{ where }}" placeholder="{{ _('Search locations…') }}" aria-label="{{ _('Search locations') }}" class="min-w-0 flex-1 bg-transparent text-ink outline-none">
+      </form>
+      {% endif %}
+      {% if can_place %}<button type="button" class="btn btn-sm" data-open-modal="locationModal" data-location='{"id": "", "name": ""}'>{{ icon('plus') }}Add location</button>{% endif %}
+      </div>
+    {% endcall %}
+    <p class="{{ hint }} mb-3">Name them the way your shop is laid out. Bought stock arrives in {{ hallway.name }}; an order takes from
+      the location with the fewest first.</p>
+    {# 10 on the page (Bulk H/W, then those holding stock); the search box finds the others #}
+    <div class="grid content-start gap-2.5 sm:grid-cols-2">
+        {% for loc, n_products, total in places_shown %}{{ loc_card(loc, n_products, total) }}
+        {% else %}<p class="{{ hint }} sm:col-span-2">{{ _m('No location called “{search}”.', search=where) }}</p>{% endfor %}
+    </div>
+    {% if places_found > places_shown|length or where %}
+    <p class="mt-2.5 {{ hint }}">
+      {% if places_found > places_shown|length %}{{ _m('Showing {shown} of {total} locations. Search to find the others.', shown=places_shown|length, total=places_found) }}{% endif %}
+      {% if where %}<a class="font-semibold text-brand" data-search-clear href="{{ url_for('stock.index', q=query_text or none) }}#locations">{{ _('Show all') }}</a>{% endif %}
+    </p>
+    {% endif %}
+  </div>
+
+  <div class="card {{ span.s4 }}">
+    {% call card_head('Recent moves') %}<span class="{{ hint }}">Between locations</span>{% endcall %}
+        {% for t in transfers %}
+          <div class="{{ list_item }}" data-tip="{{ t.product.name }}: {{ t.quantity|money }} from {{ t.from_name }} to {{ t.to_name }}{% if t.user %} · by {{ t.user.full_name }}{% endif %}">
+            <span class="grid size-[30px] flex-none place-items-center rounded-[10px] bg-brand2-soft text-brand2-text [&_svg]:size-4">{{ icon('arrow') }}</span>
+            <div class="{{ meta }}"><div>{{ t.product.name }}</div><div class="truncate">{{ t.from_name }} → {{ t.to_name }}{% if t.refill %} · refill{% endif %}</div></div>
+            <div class="text-right text-xs font-semibold">{{ t.quantity|money }}</div>
+          </div>
+        {% else %}<p class="{{ hint }}">Nothing moved yet. Use Move on a product to put it in its place.</p>{% endfor %}
+  </div>
+
+  <div class="card {{ span.s12 }}">
+    {% call card_head('Purchases') %}{{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases') }}{% endcall %}
+    {% if purchases %}
+    <div class="tbl"><table>
+      <thead><tr><th>Date</th><th>Purchase #</th><th>Item</th><th class="num">Quantity</th><th class="num">Cost per item</th><th class="num">Total ({{ cur }})</th><th>Notes</th><th>Recorded by</th><th></th></tr></thead>
+      <tbody>
+      {% for m in purchases %}
+        <tr>
+          <td>{{ m.occurred_on|short_date }}</td>
+          <td class="font-mono text-xs whitespace-nowrap text-muted">{{ m.txn_no or '—' }}</td>
+          <td><b>{{ m.product.name }}</b>{% if m.product.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ m.product.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}{% if m.kind == 'opening' %} <span class="{{ hint }}">· opening stock</span>{% endif %}</td>
+          <td class="num">{{ m.quantity|money }}{% set back = purchase_returns.get(m.id) %}{% if back %}<span class="block text-[11px] font-semibold text-bad" data-tip="{{ back.numbers|join(', ') }} · {{ _('money back') }} {{ back.refund|amount }} {{ cur }}">{{ _m('{n} sent back', n=back.quantity|money) }}</span>{% endif %}</td>
+          <td class="num">{{ m.unit_cost|amount }}</td>
+          <td class="num"><b>{{ m.total_cost|amount }}</b></td>
+          <td><span class="inline-block max-w-[220px] truncate align-middle text-muted">{{ m.note or '—' }}</span></td>
+          <td>{{ m.user.full_name if m.user else '—' }}</td>
+          <td class="row-actions" data-chat-find="{{ m.txn_no or m.product.sku }}" {% if m.txn_no %}data-chat-q="1"{% endif %}
+              data-chat-about="{{ _('Purchase') }} {{ m.txn_no or '' }} — {{ m.product.name }} — {{ m.quantity|money }} × {{ m.unit_cost|amount }} {{ cur }}"><div class="flex items-center justify-end gap-1">
+            <button type="button" class="icon-btn" data-open-modal="codesModal" aria-label="Product codes for {{ m.product.name }}" data-menu-label="{{ _('Product code') }}"
+                    data-tip="Name, SKU barcode and QR code"
+                    data-codes='{{ {"name": m.product.name, "sku": m.product.sku, "no": m.txn_no or ""}|tojson }}'>{{ icon('qr') }}</button>
+            {% set pics = product_photos.get(m.product_id, []) %}
+            <button type="button" class="icon-btn" data-open-modal="photosModal" data-product-photos="{{ m.product_id }}"
+                    aria-label="{{ _m('Photos of {name}', name=m.product.name) }}" data-menu-label="{{ _('Photos') }}"
+                    data-tip="{{ _m('{n} photos', n=pics|length) if pics else (_('Add a photo of this product') if can_photo else _('No photo yet')) }}"
+                    data-photos='{{ {"id": m.product_id, "name": m.product.name, "sku": m.product.sku, "photos": pics,
+                                    "add": url_for("stock.add_product_photo", product_id=m.product_id)}|tojson }}'>
+              {# same size as the other icons: the first photo as a 16 px square, or the camera #}
+              {% if pics %}<span class="menu-icon hidden">{{ icon('camera') }}</span><img src="{{ pics[0].url }}" alt="" loading="lazy" class="size-4 rounded-[3px] object-cover">
+              {% else %}<span class="opacity-60">{{ icon('camera') }}</span>{% endif %}
+            </button>
+            {% if can_return_purchase(m) %}<button type="button" class="icon-btn" data-open-modal="purchaseReturnModal" data-purchase-return='{{ purchase_return_data(m)|tojson }}'
+                    data-tip="{{ _('Send back to the supplier: out of stock, money comes back') }}" aria-label="{{ _m('Send back {name}', name=m.product.name) }}" data-menu-label="{{ _('Send back…') }}">{{ icon('return') }}</button>{% endif %}
+            <button type="button" class="icon-btn" data-open-modal="historyModal" aria-label="{{ _('History') }}" data-tip="{{ _('History') }}"
+                    data-history="{{ url_for('stock.purchase_history', movement_id=m.id) }}" data-history-title="{{ _('History') }} · {{ m.txn_no or m.product.name }}">{{ icon('history') }}</button>
+            {{ seen_eye('purchase', m.id, seen.get(('purchase', m.id)), is_admin, 'stock') }}
+            {{ description_button(m.product, m.id) }}
+            <button type="button" class="icon-btn" data-open-modal="proofModal" data-menu-label="{{ _('Proof') }}"
+                    data-proof='{{ {"url": url_for("proofs.list_proofs", kind="purchase", record_id=m.id), "title": m.txn_no or m.product.name}|tojson }}'>{{ icon('proof') }}</button>
+            {% if is_admin %}<button type="button" class="icon-btn" data-open-modal="renameModal" data-menu-label="{{ _('Rename item') }}"
+                    data-edit-url="{{ url_for('stock.rename_product', ref=m.product.ref) }}" data-edit-value="{{ m.product.name }}"
+                    data-edit-label="SKU {{ m.product.sku }}" data-rename-purchase="{{ m.id }}">{{ icon('rename') }}</button>
+            <button type="button" class="icon-btn" data-open-modal="purchaseModal" aria-label="Edit purchase" data-menu-label="{{ _('Edit') }}"
+                    data-tip="Edit or delete this purchase"
+                    data-purchase='{{ {"action": url_for("stock.edit_purchase", movement_id=m.id), "delete": url_for("stock.delete_purchase_route", movement_id=m.id),
+                                      "label": m.product.name ~ " · " ~ m.product.sku ~ " · " ~ m.product.quantity|money ~ " in stock now",
+                                      "quantity": m.quantity, "unit_cost": m.unit_cost|major, "date": m.occurred_on.isoformat(), "note": m.note or ""}|tojson }}'>{{ icon('edit') }}</button>
+            {{ delete_with_confirmation(url_for('stock.delete_purchase_route', movement_id=m.id), _('Delete this purchase?'),
+                                        explain="The items come out of stock and the expense is removed from Finance. This can't be undone.",
+                                        ok='Delete purchase', name='Delete', form_class=none, button_class='icon-btn') }}{% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if purchases|length == 100 %}<p class="{{ hint }} mt-2.5">Showing the latest 100. Search to find older ones.</p>{% endif %}
+    {% else %}
+      <p class="{{ hint }}">{{ _('No purchase matches that search.' if query_text else 'No purchases yet.') }}</p>
+    {% endif %}
+  </div>
+</div>
+{% else %}
+  {% call empty_state('box', 'No products yet', "Buy your first product. It gets a code (SKU) automatically, and you'll be alerted when it runs low.") %}
+    {% if can_manage %}<button type="button" class="btn btn-pri" data-open-modal="buyModal" data-buy-product="">{{ icon('plus') }}Add your first product</button>{% endif %}
+  {% endcall %}
+{% endif %}
+
+{% include "business/stock/_rentals.html" %}
+
+{% if can_rent %}{% include "business/stock/_rental_modal.html" %}{% endif %}
+{% if can_manage %}
+  {% include "business/stock/_buy_modal.html" %}
+  {{ one_field_modal('minModal', 'Set minimum level', "You'll see a Low alert when stock drops below this", 'warn', '#ef4444',
+                     min_form.min_level, 'Minimum level', open_modal == 'minModal', edit_product,
+                     url_for('stock.set_minimum', ref=edit_product.ref) if edit_product else '') }}
+{% endif %}
+{% if is_admin %}{% include "business/stock/_rename_modal.html" %}{% include "business/stock/_purchase_modal.html" %}{% include "business/stock/_price_modal.html" %}{% endif %}
+{% include "business/stock/_codes_modal.html" %}
+{% include "business/stock/_description_modal.html" %}
+{% if can_move %}{% include "business/stock/_move_modal.html" %}{% endif %}
+{% if can_place %}{% include "business/stock/_location_modal.html" %}{% endif %}
+{% include "business/stock/_labels_modal.html" %}
+{% include "business/stock/_photos_modal.html" %}
+{% include "business/stock/_purchase_return_modal.html" %}
+{% include "business/_history_modal.html" %}
+{% include "business/_proof_modal.html" %}
+{% endblock %}

@@ -1,0 +1,202 @@
+{# Pop-ups shared by every platform page: new business, password, record payment, sign-in details. #}
+{% from "_form.html" import field, modal, modal_head, fgrid, label_cls, error_cls %}
+{% from "_ui.html" import mail_status %}
+{# New business + first administrator #}
+{% call modal('businessModal', open_modal == 'businessModal', action=url_for('platform.create_business'), attrs='data-loading="Creating…"') %}
+  {{ form.hidden_tag() }}
+  {{ modal_head('New business', 'Its administrator gets a temporary password and adds everyone else', 'building', '#3b82f6') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(form.name, placeholder="e.g. One Transport LTD") }}
+      {{ field(form.username, placeholder="e.g. onetransport", help="One word they type to sign in", autocapitalize="none") }}
+      {{ field(form.admin_name, placeholder="e.g. Marie Uwera") }}
+      {{ field(form.admin_email, type="email", placeholder="e.g. marie@gmail.com") }}
+      {{ field(form.currency, full=true, help="The administrator confirms it, or changes it once, in Settings before recording anything. After that it can't change.") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Create business</button>
+  </div>
+{% endcall %}
+
+{# Delete a business for good: its username typed again + the platform password #}
+{% set dt = delete_target %}
+{% call modal('deleteBusinessModal', open_modal == 'deleteBusinessModal', action=url_for('platform.delete_business_route', ref=dt.username) if dt else '',
+              size='narrow', attrs='data-loading="Deleting…" id="deleteBusinessForm"') %}
+  {{ delete_form.hidden_tag() }}
+  {{ modal_head('Delete business', 'This cannot be undone', 'trash', '#ef4444') }}
+  <div class="m-body">
+    <div class="mb-4 rounded-lg border border-bad/30 bg-bad-soft px-3.5 py-3 text-[13px] text-ink">
+      <b>Everything of <span data-delete-name>{{ dt.name if dt }}</span> is deleted for good:</b>
+      sales, stock and locations, income and expenses, salaries, team members and their sign-in accounts,
+      notifications and subscription payments. Its administrators are told by email.
+      <span class="mt-1.5 block text-xs text-muted">To keep the data but stop people signing in, use <b>Switch off</b> instead.</span>
+    </div>
+    <div class="grid gap-3">
+      {{ field(delete_form.confirm_username, autocomplete="off", autocapitalize="none", spellcheck="false",
+               placeholder=(dt.username if dt else ''), **{'data-delete-username': '1'}) }}
+      {{ field(delete_form.password, autocomplete="current-password") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-danger" data-delete-go {% if not dt %}disabled{% endif %}>{{ icon('trash') }}Delete for good</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  // The Delete button of a business fills in the pop-up; "Delete for good" works only once the username is typed
+  const form = document.getElementById('deleteBusinessForm'); if (!form) return;
+  const input = form.querySelector('[data-delete-username]'), go = form.querySelector('[data-delete-go]');
+  const check = () => { go.disabled = input.value.trim().toLowerCase() !== (form.dataset.username || input.placeholder); };
+  form.dataset.username = input.placeholder;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-delete-business]'); if (!b) return;
+    const d = JSON.parse(b.dataset.deleteBusiness);
+    form.action = d.action; form.dataset.username = d.username; input.placeholder = d.username;
+    form.querySelector('[data-delete-name]').textContent = d.name;
+    form.querySelectorAll('input:not([type=hidden])').forEach(i => { i.value = ''; });
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    check();
+  }, true);
+  input.addEventListener('input', check);
+})();
+</script>
+
+{% call modal('passwordModal', open_modal == 'passwordModal', action=url_for('platform.change_password'), size='narrow', attrs='data-loading="Saving…"') %}
+  {{ password_form.hidden_tag() }}
+  {{ modal_head('Change password', admin.email, 'key', '#64748b') }}
+  <div class="m-body"><div class="grid gap-3">
+    {{ field(password_form.current_password) }}
+    {{ field(password_form.new_password, help="At least 8 characters, with a letter and a number") }}
+    {{ field(password_form.confirm_password) }}
+  </div></div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+
+{% if credentials %}
+<div class="modal-bg" id="credentialsModal" data-autofocus data-replace-url="{{ url_for('platform.index') }}">
+  <div class="modal max-w-[440px]">
+    <div class="m-body text-center">
+      <div class="mx-auto mb-3 grid size-14 place-items-center rounded-full bg-good-soft text-good [&_svg]:size-7">{{ icon('check') }}</div>
+      <h3 class="mb-1 text-[17px] font-semibold">{{ credentials.title }}</h3>
+      <p class="text-[13px] text-muted">The password works once — {{ credentials.user.first_name }} chooses their own when they first sign in. It won't be shown again.</p>
+      <div class="mt-4 rounded-xl border border-line bg-subtle px-4 py-2.5 text-left [&>div]:flex [&>div]:justify-between [&>div]:gap-3 [&>div]:border-b [&>div]:border-dashed [&>div]:border-line [&>div]:py-[7px] [&>div]:text-[13px] [&>div:last-child]:border-b-0 [&_span]:text-muted [&_code]:font-mono [&_code]:font-bold [&_code]:select-all">
+        <div><span>Business</span><code>{{ credentials.business.username }}</code></div>
+        <div><span>Username</span><code>{{ credentials.user.username }}</code></div>
+        <div><span>Temporary password</span><code>{{ credentials.password }}</code></div>
+        <div><span>Sign in at</span><b>{{ url_for('auth.login', _external=True) }}</b></div>
+        <div><span>Currency</span><b>{{ credentials.business.currency }} <span class="font-normal">· to confirm in Settings</span></b></div>
+      </div>
+      {{ mail_status(credentials.mail, credentials.user.first_name) }}
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn" data-copy="Business: {{ credentials.business.username }}&#10;Username: {{ credentials.user.username }}&#10;Temporary password: {{ credentials.password }}&#10;Sign in: {{ url_for('auth.login', _external=True) }}" data-copied="Sign-in details copied">{{ icon('copy') }}Copy</button>
+      <button type="button" class="btn btn-pri" data-close>Done</button>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<script>
+// Suggest the business username from the name: "One Transport LTD" -> onetransportltd (until you type your own)
+(function () {
+  const name = document.getElementById('name'), user = document.getElementById('username');
+  if (!name || !user) return;
+  let touched = !!user.value;
+  user.addEventListener('input', () => { touched = true; user.value = user.value.toLowerCase().replace(/[^a-z0-9]/g, ''); });
+  name.addEventListener('input', () => { if (!touched) user.value = name.value.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30); });
+})();
+</script>
+
+{# Record a subscription payment (cash, mobile money …) #}
+{% set pf = payment_form %}
+{% call modal('paymentModal', open_modal == 'paymentModal', action=url_for('platform.pay_subscription'), attrs='data-loading="Saving…" id="paymentForm"') %}
+  {{ pf.hidden_tag() }}
+  <input type="hidden" name="back" value="{{ {'businesses': 'index', 'personal': 'personal'}.get(page, 'subscriptions') }}">
+  <input type="hidden" name="currency" value="{{ fee_cur }}">{# refused if the currency changes while this is open #}
+  {{ modal_head('Record a payment', 'Money a business or a CountWell Personal account paid you', 'cash', '#10b981') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(pf.business, full=true, label='Who paid') }}
+      <div class="flex flex-col gap-[5px] sm:col-span-2">
+        <span class="{{ label_cls }}">Plan</span>
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {% for value, label in pf.months.choices %}
+          <label class="flex cursor-pointer items-center justify-center gap-2 rounded-[10px] border border-line px-3 py-2.5 text-[13px] font-semibold
+                        has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand hover:bg-hover">
+            <input type="radio" name="months" value="{{ value }}" class="sr-only" {{ 'checked' if (pf.months.data or 1) == value }}>{{ label }}</label>
+          {% endfor %}
+        </div>
+      </div>
+      {{ field(pf.start_month) }}
+      {{ field(pf.amount, label='Amount received' ~ (' (' ~ fee_cur ~ ')' if fee_cur else ' — set the currency in Settings first'), min="1", step="1") }}
+      {{ field(pf.paid_on) }}
+      {{ field(pf.method) }}
+      {{ field(pf.note, full=true, placeholder="e.g. Paid in cash at the office · receipt 0042") }}
+      <div class="sm:col-span-2 flex items-start gap-2.5 rounded-xl bg-good-soft px-3.5 py-3 text-[13px] text-good [&_svg]:size-[18px] [&_svg]:flex-none" id="paySummary">
+        {{ icon('check') }}<span>Select who paid.</span></div>
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save payment</button>
+  </div>
+{% endcall %}
+<script type="application/json" id="payInfo">{{ pay_json|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('paymentForm'); if (!form) return;
+  const info = JSON.parse(document.getElementById('payInfo').textContent);
+  const biz = document.getElementById('business'), start = document.getElementById('start_month');
+  const amount = document.getElementById('amount'), summary = document.querySelector('#paySummary span');
+  const box = document.getElementById('paySummary');
+  const NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const add = (key, n) => { const [y, m] = key.split('-').map(Number), i = y * 12 + m - 1 + n; return `${Math.floor(i / 12)}-${String(i % 12 + 1).padStart(2, '0')}`; };
+  const label = (key, short) => { const [y, m] = key.split('-').map(Number); return (short ? NAMES[m - 1].slice(0, 3) : NAMES[m - 1]) + ' ' + y; };
+  const lastDay = key => { const [y, m] = key.split('-').map(Number); return new Date(y, m, 0).getDate(); };
+  const months = () => +((form.querySelector('[name=months]:checked') || {}).value || 1);
+  const DEC = {{ fee_decimals|default(2) }};                          // cents in the subscription currency
+  const money = n => (+n || 0).toLocaleString('en-US', {minimumFractionDigits: DEC, maximumFractionDigits: DEC});
+  let amountTouched = !!amount.value;
+  amount.addEventListener('input', () => { amountTouched = true; refresh(false); });
+
+  function clash(b, key, n) { for (let i = 0; i < n; i++) if (b.covered.includes(add(key, i))) return add(key, i); return null; }
+  function refresh(setDefaults) {
+    const b = info[biz.value], n = months();
+    [...start.options].forEach(o => { o.disabled = !!(b && clash(b, o.value, n)); });
+    if (b && setDefaults) {
+      start.value = b.first;
+      if (!amountTouched) amount.value = b.fee > 0 ? (b.fee * n).toFixed(DEC) : '';   // (no price set: typed by hand)
+    }
+    if (!b) { box.className = box.className.replace(/bg-\S+ text-\S+/, 'bg-subtle text-muted'); summary.textContent = 'Select who paid.'; return; }
+    const c = clash(b, start.value, n), end = add(start.value, n - 1);
+    if (c) {
+      box.className = box.className.replace(/bg-\S+ text-\S+/, 'bg-bad-soft text-bad');
+      summary.textContent = `${label(c)} is already covered for ${b.name}. Pick another first month.`;
+      return;
+    }
+    box.className = box.className.replace(/bg-\S+ text-\S+/, 'bg-good-soft text-good');
+    const suggested = money(b.fee * n);
+    summary.textContent = `Covers ${n === 1 ? label(start.value) : label(start.value, true) + ' – ' + label(end, true)}: ${b.name} works until `
+      + `${label(end).split(' ')[0]} ${lastDay(end)}, ${end.slice(0, 4)}. `
+      + (b.fee > 0 && b.currency ? `Usual price ${suggested} ${b.currency}` + (n > 1 ? ` (${money(b.fee)} × ${n} months).` : '.')
+                                 : 'The price isn\'t set yet (Settings).');
+  }
+  biz.addEventListener('change', () => { amountTouched = false; refresh(true); });
+  start.addEventListener('change', () => refresh(false));
+  form.querySelectorAll('[name=months]').forEach(r => r.addEventListener('change', () => { amountTouched = false; refresh(true); }));   // new plan: suggest its price
+  // Opened from a business card: that business is already chosen
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pay-business]'); if (!b) return;
+    biz.value = b.dataset.payBusiness || ''; amountTouched = false;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    refresh(true);
+  }, true);
+  refresh(!form.closest('.modal-bg').hasAttribute('data-autofocus'));
+})();
+</script>

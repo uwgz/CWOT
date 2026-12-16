@@ -1,0 +1,660 @@
+{% extends "personal/_base.html" %}
+{% block title %}Transactions - CountWell One{% endblock %}
+{% block title_short %}Transactions{% endblock %}
+{# accounts in the lists: "TD Bank · 75.25 CAD" on phones, with the type on large screens #}
+{% set ACCOUNT_TYPES = {'chequing': 'Chequing', 'savings': 'Savings', 'credit': 'Credit card', 'investment': 'Investment', 'cash': 'Cash'} %}
+{% macro account_option(a, business=false) -%}
+{%- set short = a.name ~ ' · ' ~ a.balance|pmoney(a.currency) -%}
+<option value="{{ a.id }}" {{ 'data-business' if business }} data-short="{{ short }}"
+        data-long="{{ a.name }} · {{ _(ACCOUNT_TYPES.get(a.type, a.type|title)) }} ({{ a.balance|pmoney(a.currency) }})">{{ short }}</option>
+{%- endmacro %}
+{% block body %}
+    <style>
+        .tx-filtered { display: none !important; }
+    </style>
+
+    <div class="ph flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Transactions</h1>
+            <p class="text-slate-500 text-sm mt-1">Global ledger across all your accounts</p>
+        </div>
+        <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap" data-open="tx-modal">+ Add<span class="hidden sm:inline"> Transaction</span></button>
+    </div>
+
+    {% for w in owner_waiting %}
+    <div class="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+        <i class="fa-solid fa-store text-amber-600"></i>
+        <span class="min-w-0 flex-1 text-slate-800">
+            {% if w.status == 'done' %}{{ _m('{business} asks to undo {amount}', business=w.business.name, amount=w.person_amount|compact(w.person_currency, true)) }}
+            {% elif w.direction == 'in' and w.status == 'waiting_person' %}{{ _m('{business} received {amount} from you. Confirm the account it came from.', business=w.business.name, amount=(w.business_amount|amount(w.business_currency)) ~ ' ' ~ w.business_currency) }}
+            {% elif w.direction == 'in' %}{{ _m('Waiting for {business} to confirm your {amount} arrived.', business=w.business.name, amount=w.person_amount|compact(w.person_currency, true)) }}
+            {% else %}{{ _m('{business} is sending you {amount}. Confirm it when it arrives.', business=w.business.name, amount=(w.business_amount|amount(w.business_currency)) ~ ' ' ~ w.business_currency) }}{% endif %}
+        </span>
+        <a href="{{ url_for('personal.accounts.index') }}#businesses" class="font-semibold text-emerald-700 hover:underline">{{ _('Open') }}</a>
+    </div>
+    {% endfor %}
+
+    <div class="sc4 grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Total income</small>
+            <b class="text-2xl font-bold text-emerald-600 block">{{ inc|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Money in, all accounts</span>
+            <span class="text-xs text-slate-500 mt-0.5 block">Avg {{ s.avg_income|compact }} / month</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Total expenses</small>
+            <b class="text-2xl font-bold text-red-500 block">{{ exp|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Money out, all accounts</span>
+            <span class="text-xs text-slate-500 mt-0.5 block">Avg {{ s.avg_expense|compact }} / month</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Net cash flow</small>
+            <b class="text-2xl font-bold block {{ 'text-emerald-600' if inc >= exp else 'text-red-500' }}">{{ (inc - exp)|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Income minus expenses</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Total transfers</small>
+            <b class="text-2xl font-bold text-teal-700 block">{{ xfer|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Moved between your accounts</span>
+        </div>
+    </div>
+
+    <div class="flex items-center gap-4 mb-4">
+        <input id="q" type="search" placeholder="Search notes, accounts, categories" class="flex-1 px-4 py-2.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-teal-600 focus:border-teal-600 outline-none transition-all text-slate-900 placeholder-slate-400 text-sm">
+        <button type="button" data-open="export-modal"
+            class="inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors"
+            title="Download as PDF or Excel" aria-label="Download as PDF or Excel">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="shrink-0">
+                    <path d="M12 3v12"/>
+                    <path d="M7 10l5 5 5-5"/>
+                    <path d="M5 21h14"/>
+                </svg>
+                <span class="hidden sm:inline">Download</span>
+        </button>
+    </div>
+
+    <!-- Type filter -->
+    <div class="flex flex-wrap items-center gap-2 mb-6" id="tx-filter" role="group" aria-label="Filter by type">
+        <button type="button" data-filter="all"      class="tx-f px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors">All</button>
+        <button type="button" data-filter="expense"  class="tx-f px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors">Expense</button>
+        <button type="button" data-filter="income"   class="tx-f px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors">Income</button>
+        <button type="button" data-filter="transfer" class="tx-f px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors">Transfer</button>
+        <button type="button" data-filter="loan"     class="tx-f px-3.5 py-1.5 rounded-lg text-sm font-medium border transition-colors">Loan</button>
+    </div>
+
+    <p class="text-xs text-slate-400 mb-3">
+        <i class="fa-solid fa-flag text-red-500"></i> unusually large expense, or sets your goal back
+        <span class="mx-2">&middot;</span>
+        <i class="fa-solid fa-flag text-teal-600"></i> unusually large income, or moves you toward your goal
+    </p>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden" id="txt">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                    <tr>
+                        <th class="px-6 py-4 font-medium hidden sm:table-cell">#</th>
+                        <th class="px-6 py-4 font-medium">Date</th>
+                        <th class="px-6 py-4 font-medium hidden sm:table-cell">Description</th>
+                        <th class="px-6 py-4 font-medium">Type</th>
+                        <th class="px-6 py-4 font-medium hidden sm:table-cell">Account</th>
+                        <th class="px-6 py-4 font-medium hidden sm:table-cell">Category</th>
+                        <th class="px-6 py-4 font-medium text-right">Amount</th>
+                        <th class="px-6 py-4 font-medium text-right hidden sm:table-cell">Balance</th>
+                        <th class="px-3 sm:px-6 py-4 font-medium text-right"><span class="sr-only">Actions</span></th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    {% for t in rows %}
+                        {% set x = t.transfer_id %}
+                        {% set ln = t.type == 'loan' %}
+                        <tr class="li hover:bg-slate-50 transition-colors {{ 'bg-amber-50/40' if t.scheduled }}"
+                            data-scheduled="{{ '1' if t.scheduled else '' }}"
+                            data-type="{{ 'transfer' if x else ('loan' if ln else ('income' if t.amount > 0 else 'expense')) }}">
+                            <td class="px-6 py-4 text-slate-400 hidden sm:table-cell">{{ loop.index }}</td>
+                            <td class="px-6 py-4 text-slate-500 whitespace-nowrap">
+                                <span class="sm:hidden">{{ t.date|beautifydate }}</span>
+                                <span class="hidden sm:inline">{{ t.date|beautifydate }}, {{ t.date[:4] }}</span>
+                                {% if t.scheduled %}<span class="block text-xs text-amber-600">Upcoming</span>{% endif %}
+                            </td>
+                            <td class="px-6 py-4 font-medium text-slate-900 hidden sm:table-cell">{{ t.note or t.category or ('Transfer' if x else 'Transaction') }}</td>
+                            <td class="px-6 py-4 whitespace-nowrap">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium {{ 'bg-teal-50 text-teal-800' if x else ('bg-amber-50 text-amber-700' if ln else ('bg-emerald-50 text-emerald-700' if t.amount > 0 else 'bg-red-50 text-red-700')) }}">
+                                    {{ _('Transfer' if x else ('Loan' if ln else ('Income' if t.amount > 0 else 'Expense'))) }}
+                                </span>
+                                {% if t.flag %}
+                                    <i class="fa-solid fa-flag ml-2 {{ 'text-red-500' if t.flag == 'red' else 'text-teal-600' }}"
+                                       title="{{ t.flag_note }}" aria-label="{{ _('Red flag' if t.flag == 'red' else 'Blue flag') }}: {{ t.flag_note }}"></i>
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-4 text-slate-500 hidden sm:table-cell">
+                                {% if x %}
+                                    {{ t.account }} &rarr; {{ t.to.account if t.to else 'another account' }}
+                                    {% if t.to and t.to.currency != t.currency %}
+                                        <span class="block text-xs text-slate-400">received {{ t.to.amount|compact(t.to.currency, true) }}</span>
+                                    {% endif %}
+                                {% else %}
+                                    {{ t.account }}
+                                {% endif %}
+                            </td>
+                            <td class="px-6 py-4 text-slate-500 hidden sm:table-cell">{{ t.category}}{% if t.loan %}<span class="block text-xs text-slate-400">{{ t.loan }}</span>{% endif %}</td>
+                            <td class="px-6 py-4 text-right font-medium whitespace-nowrap [&_[data-eye]]:hidden sm:[&_[data-eye]]:inline-block {{ 'text-teal-700' if x else ('text-amber-600' if ln else ('text-emerald-600' if t.amount > 0 else 'text-red-500')) }}">{{ (t.amount|abs)|compact(t.currency, true) }}</td>
+                            <td class="px-6 py-4 text-right whitespace-nowrap hidden sm:table-cell {{ 'text-red-500' if t.balance < 0 else 'text-slate-500' }}">
+                                {{ t.balance|compact(t.currency, true) }}
+                                {% if t.scheduled %}<span class="block text-xs text-amber-600">expected</span>{% endif %}
+                            </td>
+                            <td class="px-3 sm:px-6 py-4 text-right whitespace-nowrap hidden sm:table-cell">
+                                {% if t.scheduled %}
+                                    <span class="inline-block p-2 text-amber-500"
+                                        title="Pending: scheduled for {{ t.date|beautifydate }}, {{ t.date[:4] }}"
+                                        aria-label="Pending: scheduled for a future date">
+                                        <i class="fa-regular fa-clock"></i>
+                                    </span>
+                                {% endif %}
+
+                                {% set ot = owner_tx.get(t.id) %}
+                                {% if ot %}
+                                    {# recorded together with a business you own a part of: changed only from Accounts → Your businesses #}
+                                    {% set why = _m('Recorded with {business}. Change it from Accounts → Your businesses.', business=ot.business.name) %}
+                                    <button type="button" disabled class="text-slate-300 p-2 rounded-lg cursor-not-allowed" title="{{ why }}" aria-label="{{ why }}"><i class="fa-solid fa-pen-to-square"></i></button>
+                                    <button type="button" disabled class="text-slate-300 p-2 rounded-lg cursor-not-allowed" title="{{ why }}" aria-label="{{ why }}"><i class="fa-solid fa-trash-can"></i></button>
+                                    {% if not x %}<button type="button" disabled class="text-slate-300 p-2 rounded-lg cursor-not-allowed" title="{{ why }}" aria-label="{{ why }}"><i class="fa-solid fa-arrows-rotate"></i></button>{% endif %}
+                                {% else %}
+                                {% if not ln %}
+                                    {% if t.date[:10] < edit_cutoff %}
+                                        <button type="button" disabled
+                                                class="text-slate-300 p-2 rounded-lg cursor-not-allowed"
+                                                title="Transactions older than 1 week can't be edited"
+                                                aria-label="Edit disabled: transaction is older than 1 week">
+                                            <i class="fa-solid fa-pen-to-square"></i>
+                                        </button>
+                                    {% else %}
+                                        <button type="button" class="js-edit-tx text-slate-400 hover:text-teal-700 hover:bg-teal-50 p-2 rounded-lg transition-colors" title="Edit transaction" aria-label="Edit transaction"
+                                                data-action="{{ url_for('personal.transactions.edit', tid=t.id) }}"
+                                                data-kind="{{ 'transfer' if x else ('income' if t.amount > 0 else 'expense') }}"
+                                                data-date="{{ t.date }}"
+                                                data-account="{{ t.account_id }}"
+                                                data-to="{{ t.to.account_id if t.to else '' }}"
+                                                data-amount="{{ '%.2f'|format(t.amount|abs) }}"
+                                                data-category="{{ t.category or '' }}"
+                                                data-note="{{ t.note or '' }}">
+                                            <i class="fa-solid fa-pen-to-square"></i>
+                                        </button>
+                                    {% endif %}
+                                {% endif %}
+
+                                {% if t.loan_id %}
+                                    <span class="inline-block p-2 text-slate-300" title="Managed on the Loans page" aria-label="Managed on the Loans page"><i class="fa-solid fa-lock"></i></span>
+                                {% else %}
+                                <button type="button" class="js-delete-tx text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors" title="Delete transaction" aria-label="Delete transaction"
+                                        data-action="{{ url_for('personal.transactions.delete', tid=t.id) }}"
+                                        data-transfer="{{ '1' if x else '' }}">
+                                    <i class="fa-solid fa-trash-can"></i>
+                                </button>
+                                {% endif %}
+
+                                {% if t.recurring %}
+                                    <form method="post" action="{{ url_for('personal.transactions.stop_repeat', tid=t.id) }}" class="inline-block">
+                                        <button type="submit" class="text-green-600 hover:text-rose-600 hover:bg-rose-50 p-2 rounded-lg transition-colors"
+                                                title="Stop recurring TX" aria-label="Stop recurring transaction">
+                                            <i class="fa-solid fa-circle-stop"></i>
+                                        </button>
+                                    </form>
+                                {% elif not x and not ln %}
+                                    <button type="button" class="js-repeat-tx text-slate-400 hover:text-green-600 hover:bg-green-50 p-2 rounded-lg transition-colors"
+                                            title="Set as recurring" aria-label="Set as recurring"
+                                            data-action="{{ url_for('personal.transactions.repeat', tid=t.id) }}">
+                                        <i class="fa-solid fa-arrows-rotate"></i>
+                                    </button>
+                                {% endif %}
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% else %}
+                        <tr>
+                            <td colspan="9" class="px-6 py-8 text-center text-slate-400">Nothing here yet. Use Add Transaction to log a transaction or move money between accounts.</td>
+                        </tr>
+                    {% endfor %}
+                    <!-- Shown by the type filter when no loaded row matches -->
+                    <tr id="tx-empty" hidden>
+                        <td colspan="9" class="px-6 py-8 text-center text-slate-400">No transactions of this type.</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    {% if rows|length >= limit %}
+        <p class="text-xs text-slate-400 mt-3">Showing the latest {{ limit }} transactions. The totals above count all of them, and the CSV download has every one.</p>
+    {% endif %}
+
+    <!-- Add transaction popup (styled like the Add Account modal) -->
+    <dialog id="tx-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Record Transaction</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            {% if accts %}
+                <form method="post" action="{{ url_for('personal.transactions.create') }}" class="space-y-4">
+                    <!-- Type & Date -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Type</label>
+                            <select name="kind" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                                <option value="" disabled selected>Select type</option>
+                                <option value="expense">Expense</option>
+                                <option value="income">Income</option>
+                                <option value="transfer">Transfer</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
+                            <input name="date" type="date" value="{{ today }}" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        </div>
+                    </div>
+
+                    <!-- Account -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Account</label>
+                        <select name="account_id" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select account</option>
+                            {% for a in accts if a.id not in stakes %}
+                                {{ account_option(a) }}
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Transfer options (shown only for transfers) -->
+                    <div data-tr hidden class="space-y-4 p-4 bg-slate-50 border border-slate-100 rounded-lg">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Transfer to</label>
+                            <select name="to_account_id" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all" data-to-account>
+                                <option value="" disabled selected>Select account</option>
+                                {% for a in accts if a.id not in stakes %}
+                                    {{ account_option(a) }}
+                                {% endfor %}
+                                {% if stakes %}
+                                <optgroup label="{{ _('Your businesses') }}">
+                                    {% for a in accts if a.id in stakes %}
+                                        {{ account_option(a, true) }}
+                                    {% endfor %}
+                                </optgroup>
+                                {% endif %}
+                            </select>
+                            <p class="mt-1.5 hidden rounded-md bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800" data-business-note>
+                                <i class="fa-solid fa-store mr-1"></i>{{ _('Sent to the business for confirmation. Nothing is recorded until it confirms what arrived; any difference is recorded as a bank fee.') }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Amount & Category -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Amount</label>
+                            <input name="amount" type="number" step="0.01" min="0.01" placeholder="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
+                            <select name="category" required disabled class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all disabled:bg-slate-50 disabled:text-slate-400">
+                                <option value="" disabled selected>Select type first</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Description -->
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Description</label>
+                        <input name="note" required maxlength="255" pattern=".*\S.*" title="Please enter a description" placeholder="What was this for?" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+
+                    <!-- Form Actions -->
+                    <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                        <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                        <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Record</button>
+                    </div>
+                </form>
+            {% else %}
+                <p class="text-slate-500 text-sm mb-6">Create an account first on the <a href="{{ url_for('personal.accounts.index') }}" class="text-teal-700 hover:text-teal-900 font-medium">Accounts page</a>, then you can record transactions in it.</p>
+                <div class="flex justify-end">
+                    <button type="button" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-5 py-2 rounded-lg font-medium text-sm transition-colors" data-close>Close</button>
+                </div>
+            {% endif %}
+        </div>
+    </dialog>
+
+    <!-- Edit transaction popup -->
+    <dialog id="tx-edit-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Edit Transaction</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" id="tx-edit-form" action="" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Type</label>
+                        <input id="tx-edit-type" disabled class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all bg-slate-50 text-slate-500 capitalize">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
+                        <input name="date" type="date" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Account</label>
+                    <select name="account_id" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        {% for a in accts if a.id not in stakes %}
+                            {{ account_option(a) }}
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div data-edit-tr hidden class="space-y-4 p-4 bg-slate-50 border border-slate-100 rounded-lg">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Transfer to</label>
+                        <select name="to_account_id" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled>Select account</option>
+                            {% for a in accts if a.id not in stakes %}
+                                {{ account_option(a) }}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Amount</label>
+                        <input name="amount" type="number" step="0.01" min="0.01" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Category</label>
+                        <select name="category" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Description</label>
+                    <input name="note" required maxlength="255" pattern=".*\S.*" title="Please enter a description" placeholder="What was this for?" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Delete transaction popup -->
+    <dialog id="tx-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete transaction?</h2>
+                    <p class="text-sm text-slate-500 mt-1">
+                        It will be removed and your account balance will change.
+                        <span id="tx-delete-note" hidden>Both sides of the transfer are removed.</span>
+                        This cannot be undone.
+                    </p>
+                </div>
+            </div>
+
+            <form method="post" id="tx-delete-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete</button>
+            </form>
+        </div>
+    </dialog>
+
+
+    <!-- Download: PDF or Excel, for a period and a type (export.py) -->
+    <dialog id="export-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-teal-50 flex items-center justify-center">
+                    <i class="fa-solid fa-download text-teal-700"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Download transactions</h2>
+                    <p class="text-sm text-slate-500 mt-1">Choose the file type, then what to put in it.</p>
+                </div>
+            </div>
+            <form method="get" action="{{ url_for('personal.transactions.export') }}" id="export-form" class="mt-5 flex flex-col gap-4">
+                <fieldset>
+                    <legend class="text-xs font-semibold uppercase tracking-wide text-slate-500 mb-2">File type</legend>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="relative flex cursor-pointer items-center gap-3 rounded-xl border-2 border-slate-200 p-3.5 transition-colors hover:border-teal-300 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+                            <input type="radio" name="format" value="pdf" checked class="sr-only">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600"><i class="fa-solid fa-file-pdf text-lg"></i></span>
+                            <span class="min-w-0"><b class="block text-sm text-slate-900">PDF</b><span class="block text-xs text-slate-500">To print or share</span></span>
+                        </label>
+                        <label class="relative flex cursor-pointer items-center gap-3 rounded-xl border-2 border-slate-200 p-3.5 transition-colors hover:border-teal-300 has-[:checked]:border-teal-700 has-[:checked]:bg-teal-50">
+                            <input type="radio" name="format" value="xlsx" class="sr-only">
+                            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600"><i class="fa-solid fa-file-excel text-lg"></i></span>
+                            <span class="min-w-0"><b class="block text-sm text-slate-900">Excel</b><span class="block text-xs text-slate-500">To sort and calculate</span></span>
+                        </label>
+                    </div>
+                </fieldset>
+                <div class="grid grid-cols-2 gap-3">
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-slate-700">Type
+                        <select name="type" id="export-type" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600">
+                            {% for key, label in export_types.items() %}<option value="{{ key }}">{{ _(label) }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-slate-700">Period
+                        <select name="period" id="export-period" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600">
+                            {% for key, label in export_periods.items() %}<option value="{{ key }}">{{ _(label) }}</option>{% endfor %}
+                        </select>
+                    </label>
+                </div>
+                <div class="grid grid-cols-2 gap-3" id="export-dates" hidden>
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-slate-700">From
+                        <input type="date" name="from" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600" disabled>
+                    </label>
+                    <label class="flex flex-col gap-1.5 text-sm font-medium text-slate-700">To
+                        <input type="date" name="to" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600" disabled>
+                    </label>
+                </div>
+                <p class="text-xs text-slate-400">The PDF has your photo, name and email, and CountWell One's seal. Amounts stay in each account's own currency.</p>
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="inline-flex items-center gap-2 bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
+                        <i class="fa-solid fa-download"></i>Download
+                    </button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <dialog id="repeat-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <h2 class="text-lg font-bold text-slate-900">Repeat this transaction</h2>
+            <p class="text-sm text-slate-500 mt-1">A copy is added automatically on each due date, starting after this one.</p> 
+            <form method="post" id="repeat-form" action="" class="mt-4">
+                <select id="repeat-frequency" name="frequency" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    <option value="" disabled selected>Select Frequency</option>
+                    {% for rc_tx in recc_freq %}
+                        <option value="{{ rc_tx }}">{{ rc_tx.title() }}</option>
+                    {% endfor %}
+                </select>
+                <div class="flex items-center justify-end gap-3 pt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Repeat</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+{% endblock %}
+
+
+{% block scripts %}
+<script>
+    (function () {
+        // Built with a Jinja loop (instead of |tojson on the dict) so the order from utils.py is kept
+        const CATS = {
+            {% for kind, items in financial_categories.items() %}
+            {{ kind|tojson }}: [{% for label in items.values() %}{{ label|tojson }}{{ "," if not loop.last }}{% endfor %}],
+            {% endfor %}
+        };
+
+        const kind = document.querySelector('#tx-modal select[name="kind"]');
+        const cat  = document.querySelector('#tx-modal select[name="category"]');
+
+        function fill() {
+            const list = CATS[kind.value] || [];
+            cat.innerHTML = "";
+            const ph = new Option(list.length ? {{ _('Select category')|tojson }} : {{ _('Select type first')|tojson }}, "", true, true);
+            ph.disabled = true;
+            cat.add(ph);
+            list.forEach(label => cat.add(new Option(label, label)));
+            cat.disabled = !list.length;
+        }
+
+        if (kind && cat) {
+            kind.addEventListener("change", fill);
+            fill();
+        }
+
+        // ---- Account lists: the account's type too on large screens ("TD Bank · Chequing (75.25 CAD)")
+        (function () {
+            const wide = window.matchMedia("(min-width: 768px)");
+            const label = () => document.querySelectorAll("option[data-long]").forEach(o => {
+                o.textContent = wide.matches ? o.dataset.long : o.dataset.short;
+            });
+            label();
+            if (wide.addEventListener) wide.addEventListener("change", label);
+        })();
+
+        // ---- Download: starts on the type shown now; "Choose dates" shows the two dates; closes once it starts
+        (function () {
+            const form = document.getElementById("export-form"); if (!form) return;
+            const period = document.getElementById("export-period"), dates = document.getElementById("export-dates");
+            const showDates = () => { const on = period.value === "custom"; dates.hidden = !on;
+                dates.querySelectorAll("input").forEach(i => { i.disabled = !on; i.required = on; }); };
+            period.addEventListener("change", showDates);
+            document.querySelector('[data-open="export-modal"]').addEventListener("click", () => {
+                const on = document.querySelector("#tx-filter [aria-pressed='true']");
+                const t = on ? on.dataset.filter : "all";
+                document.getElementById("export-type").value = t;
+                showDates();
+            });
+            form.addEventListener("submit", () => setTimeout(() => document.getElementById("export-modal").close(), 300));
+        })();
+
+        // ---- Type filter (All / Expense / Income / Transfer)
+        // Uses a CSS class so it doesn't conflict with however the search box hides rows.
+        const fBar = document.getElementById("tx-filter");
+        if (fBar) {
+            const txRows = document.querySelectorAll("#txt tbody tr.li");
+            const empty = document.getElementById("tx-empty");
+            const ON  = ["bg-teal-700", "text-white", "border-teal-700"];
+            const OFF = ["bg-white", "text-slate-700", "border-slate-300", "hover:bg-slate-50"];
+
+            function setFilter(type) {
+                let shown = 0;
+                txRows.forEach(r => {
+                    const hide = type !== "all" && r.dataset.type !== type;
+                    r.classList.toggle("tx-filtered", hide);
+                    if (!hide) shown++;
+                });
+                if (empty) empty.hidden = shown > 0 || txRows.length === 0;
+                fBar.querySelectorAll(".tx-f").forEach(b => {
+                    const active = b.dataset.filter === type;
+                    b.classList.remove(...ON, ...OFF);
+                    b.classList.add(...(active ? ON : OFF));
+                    b.setAttribute("aria-pressed", active);
+                });
+                history.replaceState(null, "", type === "all" ? location.pathname : "?type=" + type);
+            }
+
+            fBar.addEventListener("click", e => {
+                const b = e.target.closest(".tx-f");
+                if (b) setFilter(b.dataset.filter);
+            });
+
+            const initial = new URLSearchParams(location.search).get("type");
+            setFilter(["expense", "income", "transfer", "loan"].includes(initial) ? initial : "all");
+        }
+
+        // ---- Edit: fill the popup from the row's data
+        const editModal = document.getElementById("tx-edit-modal");
+        if (editModal) {
+            const form = document.getElementById("tx-edit-form");
+            const box = form.querySelector("[data-edit-tr]");
+            const to = form.elements.to_account_id;
+
+            document.querySelectorAll(".js-edit-tx").forEach(btn => btn.addEventListener("click", () => {
+                const d = btn.dataset, isTransfer = d.kind === "transfer";
+                form.action = d.action;
+                document.getElementById("tx-edit-type").value = d.kind;
+                form.elements.date.value = d.date;
+                form.elements.account_id.value = d.account;
+                form.elements.amount.value = d.amount;
+                form.elements.note.value = d.note;
+                box.hidden = !isTransfer;
+                to.required = isTransfer;
+                to.value = isTransfer ? d.to : "";
+
+                const sel = form.elements.category;
+                const list = CATS[d.kind] || [];
+                sel.innerHTML = "";
+                const ph = new Option("Select category", "", true, true);
+                ph.disabled = true;
+                sel.add(ph);
+                list.forEach(label => sel.add(new Option(label, label)));
+                if (d.category && !list.includes(d.category)) sel.add(new Option(d.category, d.category));
+                sel.value = d.category;
+                editModal.showModal();
+            }));
+        }
+
+        // ---- Delete: ask first
+        const delModal = document.getElementById("tx-delete-modal");
+        if (delModal) {
+            document.querySelectorAll(".js-delete-tx").forEach(btn => btn.addEventListener("click", () => {
+                document.getElementById("tx-delete-form").action = btn.dataset.action;
+                document.getElementById("tx-delete-note").hidden = !btn.dataset.transfer;
+                delModal.showModal();
+            }));
+        }
+    })();
+</script>
+
+<script>
+    (function () {
+        const modal = document.getElementById("repeat-modal");
+        document.querySelectorAll(".js-repeat-tx").forEach(btn => btn.addEventListener("click", () => {
+            document.getElementById("repeat-form").action = btn.dataset.action;
+            modal.showModal();
+        }));
+    })();
+</script>
+<script>
+(function () {   /* a transfer to one of your businesses: say it waits for the business */
+    document.querySelectorAll('[data-to-account]').forEach(function (sel) {
+        var note = sel.parentElement.querySelector('[data-business-note]');
+        if (!note) return;
+        var sync = function () { var o = sel.selectedOptions[0]; note.classList.toggle('hidden', !(o && o.hasAttribute('data-business'))); };
+        sel.addEventListener('change', sync); sync();
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,39 @@
+{# Switch branch without a password; other open tabs reload (app/utils/branch_access.py). #}
+{% from "_form.html" import modal, modal_head %}
+{% set my_places = branch_places() %}
+{% if my_places|length > 1 %}
+{% call modal('switchBranchModal', false, size='narrow', tag='div') %}
+  {{ modal_head('Switch branch', 'Its stock, orders, money and people', 'building', '#f97316') }}
+  <div class="m-body flex flex-col gap-1.5">
+    {% for place, row in my_places %}
+    {% set here = place.id == current_branch.id %}
+    <form method="post" action="{{ url_for('branches.go', slug=place.branch_key) }}" data-loading="Opening…">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ request.path }}">
+      <button type="submit" {% if here %}disabled aria-current="true"{% endif %}
+              class="flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left {{ 'border-brand bg-brand-soft' if here else 'border-line hover:bg-hover' }}">
+        <span class="grid size-9 flex-none place-items-center rounded-lg {{ 'bg-brand text-white' if here else 'bg-subtle text-muted' }} [&_svg]:size-[18px]">{{ icon('building') }}</span>
+        <span class="min-w-0 flex-1"><b class="block truncate text-[14px]">{{ place.branch_label }}</b>
+          <span class="block truncate text-xs text-muted"><span class="font-mono">{{ place.branch_key }}</span>{% if row and row.role != 'admin' %} · {{ _(row.role_label) }}{% endif %}{% if place.contact_address %} · {{ place.contact_address }}{% endif %}</span></span>
+        {% if here %}<span class="badge badge-good">{{ _('You are here') }}</span>{% else %}<span class="text-muted [&_svg]:size-4">{{ icon('arrow') }}</span>{% endif %}
+      </button>
+    </form>
+    {% endfor %}
+  </div>
+  <div class="m-foot">
+    {% if current_user.has_role('admin') %}<a class="btn mr-auto" href="{{ url_for('branches.summary') }}">{{ icon('chart') }}{{ _('All branches') }}</a>{% endif %}
+    <button type="button" class="btn" data-close>{{ _('Close') }}</button>
+  </div>
+{% endcall %}
+{% endif %}
+<script>
+(function () {   /* one branch per browser: when another tab switches, this one reloads (nothing saved in the wrong branch) */
+  const me = {{ current_user.id|tojson }}, KEY = 'cw-row';
+  try { localStorage.setItem(KEY, String(me)); } catch (e) {}
+  addEventListener('storage', e => {
+    if (e.key !== KEY || !e.newValue || e.newValue === String(me)) return;
+    document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0;top:var(--cw-top,0px);z-index:200;display:grid;place-items:center;background:rgba(0,0,0,.45);color:#fff;font:600 15px system-ui">' +
+      {{ _('You switched branch in another tab. Opening it here too…')|tojson }} + '</div>');
+    setTimeout(() => location.reload(), 600);
+  });
+})();
+</script>

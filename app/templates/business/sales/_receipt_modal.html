@@ -1,0 +1,47 @@
+{# Print a receipt: opens after a sale and from each sale's printer button; the receipt page is framed here. #}
+{% from "_form.html" import modal, modal_head %}
+{% set rs = receipt_ref %}
+{% call modal('receiptModal', rs is not none, size='narrow', tag='div', attrs='id="receiptBox"') %}
+  {{ modal_head('Print receipt', 'Give the customer a receipt for this order', 'print', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <b class="text-[13px]" data-receipt-no>{{ rs or '' }}</b>
+      <div class="flex gap-1 rounded-lg bg-subtle p-1" role="group" aria-label="Paper">
+        {% for value, label in [('58', '58 mm'), ('80', '80 mm'), ('a4', 'A4')] %}
+        <button type="button" class="rounded-md px-3 py-1 text-[13px] font-semibold text-muted aria-pressed:bg-surface aria-pressed:text-ink aria-pressed:shadow-card"
+                data-paper="{{ value }}" aria-pressed="{{ 'true' if value == paper else 'false' }}">{{ label }}</button>
+        {% endfor %}
+      </div>
+    </div>
+    <iframe title="Receipt" class="h-[min(46vh,440px)] w-full rounded-xl border border-line bg-[#e9ebef]" data-receipt-frame
+            {% if rs %}src="{{ url_for('sales.receipt', ref=rs, paper=paper) }}"{% endif %}></iframe>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Close</button>
+    <a class="btn" target="_blank" rel="noopener" data-receipt-open href="{{ url_for('sales.receipt', ref=rs, paper=paper, print=1) if rs else '#' }}">{{ icon('arrow') }}Open in a tab</a>
+    <button type="button" class="btn btn-pri" data-receipt-print>{{ icon('print') }}Print</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const box = document.getElementById('receiptModal'); if (!box) return;
+  const frame = box.querySelector('[data-receipt-frame]'), openLink = box.querySelector('[data-receipt-open]');
+  let base = {{ (url_for('sales.receipt', ref=rs) if rs else '')|tojson }};
+  let paper = {{ paper|tojson }};
+  function show() {
+    if (!base) return;
+    frame.src = base + '?paper=' + paper;
+    openLink.href = base + '?paper=' + paper + '&print=1';
+    box.querySelectorAll('[data-paper]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.paper === paper)));
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-receipt]');
+    if (b) { const d = JSON.parse(b.dataset.receipt); base = d.url; box.querySelector('[data-receipt-no]').textContent = d.no; show(); return; }
+    const p = e.target.closest('#receiptModal [data-paper]');
+    if (p) { paper = p.dataset.paper; document.cookie = 'cw_paper=' + paper + ';path=/;max-age=31536000;samesite=lax'; show(); return; }
+    if (e.target.closest('#receiptModal [data-receipt-print]')) {
+      try { frame.contentWindow.focus(); frame.contentWindow.print(); } catch (err) { window.open(openLink.href, '_blank'); }
+    }
+  });
+})();
+</script>

@@ -1,0 +1,125 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, list_item, meta, hint, link, legend, stat_row, seg, seg_item %}
+{% macro change_note(chg, compare, empty='Nothing to compare yet') -%}
+  {%- if chg is none -%}{{ empty }}
+  {%- else -%}{{ '▲' if chg >= 0 else '▼' }} {{ '%.1f'|format(chg|abs) }}% {{ compare }}{%- endif -%}
+{%- endmacro %}
+{% macro change_cls(chg, good_when_up=true) -%}
+  {%- if chg is none or chg|abs < 0.05 -%}flat{%- elif (chg > 0) == good_when_up -%}good{%- else -%}bad{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+{% set cur = current_business.currency %}
+{% set vs = d.compare_text %}
+{% set per = 'by ' ~ d.group %}
+{# "7 days" on a big screen, "7D" on a phone #}
+{% macro range_text(key, label) -%}
+  <span class="hidden sm:inline">{{ _(label) }}</span><span class="sm:hidden">{{ (key ~ 'D') if key else _('All') }}</span>
+{%- endmacro %}
+{% call page_head('Dashboard', current_business.name ~ ' · ' ~ d.range_label ~ ' · amounts in ' ~ cur) %}
+  <details class="relative" data-range-menu>
+    <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('Date range') }}">
+      {{ icon('calendar') }}{{ range_text(d.days, d.range_name) }}
+      <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <form method="post" action="{{ url_for('dashboard.set_range') }}" data-offline-open
+          class="absolute left-0 z-80 mt-2 w-36 sm:left-auto sm:right-0 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop sm:w-44">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% for key, label in d.ranges %}
+      <button type="submit" name="range" value="{{ key }}"
+              class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] hover:bg-hover {{ 'font-bold text-brand' if d.days == key }}">
+        {{ range_text(key, label) }}{% if d.days == key %}{{ icon('check') }}{% endif %}</button>
+      {% endfor %}
+    </form>
+  </details>
+  <script>
+  (function () {      // the list closes on a tap outside it, or Esc
+    const menu = document.querySelector('[data-range-menu]'); if (!menu || menu.dataset.ready) return;
+    menu.dataset.ready = '1';
+    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.open = false; });
+  })();
+  </script>
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Orders', 'cart', d.sales|short_amount, ' ' ~ cur, change_note(d.sales_change, vs), change_cls(d.sales_change),
+         tip=d.orders ~ ' order' ~ ('' if d.orders == 1 else 's') ~ ' · ' ~ d.sales|amount ~ ' ' ~ cur) }}
+  {% if show_money %}
+    {{ kpi('Profit', 'chart', ('−' if d.profit < 0 else '') ~ (d.profit|abs)|short_amount, ' ' ~ cur,
+           ('Margin ' ~ '%.1f'|format(d.profit_margin) ~ '%') if d.profit_margin is not none else 'No income yet', 'good' if d.profit >= 0 else 'bad',
+           tip='Sales − cost of goods − running costs − salaries = ' ~ d.profit|amount ~ ' ' ~ cur) }}
+    {{ kpi('Money in', 'arrow_down', d.income|short_amount, ' ' ~ cur, change_note(d.income_change, vs), change_cls(d.income_change),
+           tip='All money in — sales, other income, owner & loans, refunds from suppliers: ' ~ d.income|amount ~ ' ' ~ cur) }}
+    {{ kpi('Money out', 'arrow_up', d.money_out|short_amount, ' ' ~ cur, change_note(d.money_out_change, vs), change_cls(d.money_out_change, false),
+           tip='All money out — expenses, salaries, stock and property bought, owner & loans, refunds to customers: ' ~ d.money_out|amount ~ ' ' ~ cur) }}
+    {{ kpi('Net cash flow', 'wallet', ('−' if d.net < 0 else '') ~ (d.net|abs)|short_amount, ' ' ~ cur,
+           'More in than out' if d.net >= 0 else 'More out than in', 'good' if d.net >= 0 else 'bad',
+           tip='Money in minus money out: ' ~ d.net|amount ~ ' ' ~ cur ~ ' · before: ' ~ d.net_last|amount) }}
+  {% else %}
+    {{ kpi('Number of orders', 'check', d.orders, '', 'Before: ' ~ d.orders_last, tip=vs) }}
+    {{ kpi('Team', 'people', d.employees, '', 'Current staff') }}
+  {% endif %}
+  {{ kpi('Stock alerts', 'warn', d.low|length, ' items', 'Below minimum' if d.low else 'All good', 'bad' if d.low else 'good',
+         tip=(d.low|map(attribute='name')|join(', ')) if d.low else 'Every item is at or above its minimum') }}
+</div>
+
+<div class="{{ grid }}">
+  <div class="card {{ span.s8 if show_money else span.s12 }}">
+    {% call card_head(('Money in vs money out ' if show_money else 'Orders ') ~ per) %}
+      <div class="{{ legend }}">
+        {% if show_money %}<span><i class="bg-emerald-500"></i>Money in</span><span><i class="bg-red-500"></i>Money out</span>{% endif %}
+        <span><i class="bg-blue-600"></i>{{ _('Orders') }}</span>
+        <button type="button" class="btn btn-sm" id="chartReset" hidden>{{ icon('back') }}{{ _('Reset zoom') }}</button>
+      </div>
+    {% endcall %}
+    <div id="lineChart" class="cursor-crosshair select-none [&_svg]:block [&_svg]:h-auto [&_svg]:w-full"></div>
+    <p class="mt-1 text-xs text-faint">{{ _('Drag a box over the chart to zoom in on those days and amounts.') }}</p>
+  </div>
+
+  {% if show_money %}
+  <div class="card {{ span.s4 }}">
+    {% call card_head('Money out — ' ~ (_('all time') if not d.days else _m('last {n} days', n=d.days))) %}<a class="{{ link }}" href="{{ url_for('finance.index') }}">Finance →</a>{% endcall %}
+    {% if d.out_categories %}<div id="donut"></div>
+    {% else %}<p class="{{ hint }}">Nothing spent in this period.</p>{% endif %}
+  </div>
+
+  <div class="card {{ span.s4 }}">
+    {% call card_head('Salaries — ' ~ d.month_label) %}<a class="{{ link }}" href="{{ url_for('employees.index') }}">Pay →</a>{% endcall %}
+    {% set p = d.payroll %}
+    <div class="text-3xl font-bold tracking-tight">{{ p.paid_count }}<small class="text-sm font-semibold text-muted"> / {{ p.staff_count }} paid</small></div>
+    <div class="mt-3.5 mb-2.5 flex h-3.5 gap-0.5 overflow-hidden rounded-full [&>div]:h-full [&>div]:transition [&>div:hover]:brightness-110">
+      {% if p.paid_count %}<div class="bg-emerald-500" style="flex:{{ p.paid_count }}" data-tip="Paid: {{ p.paid_amount|amount }} {{ cur }}"></div>{% endif %}
+      {% if p.staff_count - p.paid_count > 0 %}<div class="bg-hover" style="flex:{{ p.staff_count - p.paid_count }}" data-tip="Not paid yet: {{ p.unpaid|join(', ') }}"></div>{% endif %}
+    </div>
+    <div class="{{ stat_row }}"><span><i class="bg-emerald-500"></i>Paid</span><b>{{ p.paid_amount|amount }}</b></div>
+    <div class="{{ stat_row }}"><span><i class="bg-slate-300"></i>Still to pay</span><b>{{ p.remaining|amount }}</b></div>
+  </div>
+  {% endif %}
+
+  <div class="card {{ span.s4 if show_money else span.s6 }}">
+    {% call card_head('Stock to watch') %}<a class="{{ link }}" href="{{ url_for('stock.index') }}">Stock →</a>{% endcall %}
+    {% for p in d.watch %}
+      {% set top = [p.min_level * 2, p.quantity, 1]|max %}
+      {{ bar_row(p.name, p.quantity * 100 / top, '#ef4444' if p.is_low else '#10b981', p.quantity|money,
+                 tip=p.name ~ ' · ' ~ p.sku ~ ' · ' ~ p.quantity|money ~ ' in stock · minimum ' ~ p.min_level|money, marker=p.min_level * 100 / top) }}
+    {% else %}<p class="{{ hint }}">No products yet.</p>{% endfor %}
+    {% if d.watch %}<p class="{{ hint }} mt-2">Line = minimum level</p>{% endif %}
+  </div>
+
+  <div class="card {{ span.s4 if show_money else span.s6 }}">
+    {% call card_head('Recent orders') %}<a class="{{ link }}" href="{{ url_for('sales.index') }}">Orders →</a>{% endcall %}
+    {% for s in d.recent_sales %}
+      <div class="{{ list_item }}" data-tip="{{ s.invoice_no }} · {{ s.items_summary }} · {{ s.notes }}">
+        {{ avatar(s.customer_name) }}
+        <div class="{{ meta }}"><div>{{ s.customer_name }}</div><div>{{ s.invoice_no }} · {{ s.sold_on|short_date }}</div></div>
+        <div class="text-right text-xs font-semibold text-ink">{{ s.total|amount }}</div>
+      </div>
+    {% else %}<p class="{{ hint }}">No orders yet.</p>{% endfor %}
+  </div>
+</div>
+
+<script type="application/json" id="dashData">{{ {'chart': d.chart_js, 'categories': d.out_categories_js|tr_pairs, 'currency': cur, 'nothing': _('No orders and no money in or out.'),
+  'quiet': {'day': _('{n} quiet days in a row'), 'week': _('{n} quiet weeks in a row')}.get(d.group, _('{n} quiet months in a row'))}|tojson }}</script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+{% endblock %}

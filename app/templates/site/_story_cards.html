@@ -1,0 +1,14 @@
+{# Story cards (front page and /blog): `stories`, `cover_url` #}
+<div class="site-stories">
+  {% for s in stories %}
+  <a class="site-story" href="{{ url_for('site.blog_post', slug=s.slug) }}" data-reveal="{{ loop.index0 % 3 }}">
+    <div class="site-story-pic">{% if cover_url(s) %}<img src="{{ cover_url(s) }}" alt="" loading="lazy">{% else %}<span>{{ (s.business_name or s.title)[:1] }}</span>{% endif %}</div>
+    <div class="site-story-body">
+      <span class="site-badge">{{ _(s.category) }}</span>
+      <h3>{{ s.title }}</h3>
+      {% if s.summary %}<p>{{ s.summary }}</p>{% endif %}
+      <small>{{ s.published_on.strftime('%d %B %Y') }} · {{ _m('{n} min read', n=s.minutes) }}</small>
+    </div>
+  </a>
+  {% endfor %}
+</div>

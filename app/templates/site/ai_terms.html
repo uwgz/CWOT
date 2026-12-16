@@ -1,0 +1,72 @@
+{# /ai-terms: the AI suggests terms. Keep them true to app/insights. #}
+{% extends "site/_base.html" %}
+{% block title %}{{ _('AI suggests terms') }}{% endblock %}
+{% block page %}
+<style>
+    .terms { max-width: 760px; }
+    .terms h2 { font-size: 21px; letter-spacing: -0.02em; margin: 36px 0 10px; }
+    .terms p, .terms li { color: var(--lp-muted); font-size: 16px; line-height: 1.65; }
+    .terms p + p { margin-top: 10px; }
+    .terms ul { margin: 10px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+    .terms b { color: var(--lp-ink); }
+    .terms .terms-date { margin-top: 6px; font-size: 14px; }
+    .terms a { color: #0f766e; font-weight: 600; }
+</style>
+<section class="cx">
+    <div class="cx-wrap terms">
+        <header class="cx-head">
+            <h1>{{ _('AI suggests terms') }}</h1>
+            <p>{{ _('How AI suggests works in CountWell Business and CountWell Personal, what it sends to an AI service, and what it never sends.') }}</p>
+            <p class="terms-date">{{ _('Last updated: December 13, 2026') }}</p>
+        </header>
+
+        <h2>{{ _('1. What AI suggests is') }}</h2>
+        <p>{{ _('AI suggests is a paid feature of CountWell One. In CountWell Personal it suggests what you can do to reach your savings goal or, with no goal, to be on solid ground. In CountWell Business it suggests what the business can change to make more profit.') }}</p>
+        <p>{{ _('It is switched on only when you or your business has it (paid, or the free first month), and only after you agree to these terms on the AI suggests page.') }}</p>
+
+        <h2>{{ _('2. Who works out the numbers') }}</h2>
+        <p>{{ _('Every number on the AI suggests page is worked out by CountWell One, on our own servers, from the data you recorded: averages and medians, trends, ranges, dates and the effect of each change. This is ordinary arithmetic, written and tested by us. An AI model never calculates any of it.') }}</p>
+        <p>{{ _('Each suggestion has a "How we worked this out" section that shows the formula used.') }}</p>
+
+        <h2>{{ _('3. What the AI does') }}</h2>
+        <p>{{ _('We may use Google Gemini, an AI service from Google, only to put the suggestions into words. It writes sentences with markers in place of numbers, and CountWell One puts the numbers in. Anything it writes that contains a number of its own, or anything we did not give it, is thrown away and our own sentences are used instead.') }}</p>
+        <p>{{ _('If the AI service is not used, or not available, the page uses sentences written by CountWell One. The numbers are the same either way. The bottom of the page says which wording you are reading.') }}</p>
+
+        <h2>{{ _('4. What is sent to the AI service') }}</h2>
+        <ul>
+            <li>{{ _('The worked-out numbers of the suggestions (for example a monthly amount saved, a percentage, a month and year), each with a few words saying what it is.') }}</li>
+            <li>{{ _('The names of spending categories (for example "Groceries") and, for a business, of products, written as codes where they could identify someone.') }}</li>
+            <li>{{ _('The language of the page and the kind of each suggestion.') }}</li>
+        </ul>
+
+        <h2>{{ _('5. What is never sent') }}</h2>
+        <ul>
+            <li>{{ _('Your name, email, phone number, username or address, or those of your business.') }}</li>
+            <li>{{ _('Your transactions, sales, receipts, account names or account numbers.') }}</li>
+            <li>{{ _('The names of people: lenders, borrowers, customers, team members or suppliers. Where a suggestion is about a person, the AI service is only told that it is a name, and CountWell One writes the name in afterwards.') }}</li>
+            <li>{{ _('Your password, sign-in codes or anything from your settings.') }}</li>
+        </ul>
+
+        <h2>{{ _('6. How Google handles what is sent') }}</h2>
+        <p>{{ _("We send to Google Gemini only under Google's paid terms, which say that Google does not use what is sent to improve its products. Google may keep it for a limited time to detect abuse, as its terms describe. We do not let it be used to train AI models.") }}</p>
+
+        <h2>{{ _('7. What we keep') }}</h2>
+        <p>{{ _('We keep the last wording the AI service wrote for you (sentences with markers, without numbers), so it is not asked again when nothing has changed. The numbers themselves are worked out again each time you open the page and are not stored for this feature. The wording is deleted with your account.') }}</p>
+
+        <h2>{{ _('8. Suggestions, not advice') }}</h2>
+        <p>{{ _('AI suggests gives estimates based only on what you recorded in CountWell One. If something is missing or wrong there, the suggestions will be too. Dates and amounts are estimates, and the ranges show how much they can vary. AI suggests is not financial, investment, tax or legal advice, and it does not recommend any product or investment. You decide what to do; for important decisions, talk to a qualified professional.') }}</p>
+
+        <h2>{{ _('9. Who sees the suggestions') }}</h2>
+        <p>{{ _('In CountWell Personal, only you. In CountWell Business, the administrators, and branch managers for their own branch. CountWell One staff do not look at your suggestions.') }}</p>
+
+        <h2>{{ _('10. Price and switching off') }}</h2>
+        <p>{{ _('AI suggests is paid by the month, on top of the CountWell One subscription. The first month is free. If it is not renewed it simply switches off: nothing is owed, and all your other data and pages keep working. To stop using it at any time, ask us to switch it off.') }}</p>
+
+        <h2>{{ _('11. Changes to these terms') }}</h2>
+        <p>{{ _('If we change what is sent to the AI service, or to whom, we will update this page and ask you to agree again before AI suggests works for you.') }}</p>
+
+        <h2>{{ _('12. Questions') }}</h2>
+        <p>{{ _('Write to us on the') }} <a href="{{ url_for('site.contact') }}">{{ _('Contact page') }}</a>.</p>
+    </div>
+</section>
+{% endblock %}

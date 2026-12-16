@@ -1,0 +1,96 @@
+{% from "_ui.html" import asks_first %}
+{# Administrators: edit or delete a typed entry, fix or undo a salary payment (filled from data-entry / data-pay). #}
+{% from "_form.html" import field, modal, modal_head, fgrid, total_cls %}
+{% set et, ep = edit_tx, edit_payment %}
+
+{% call modal('entryModal', open_modal == 'entryModal', action=url_for('finance.edit_entry', tx_id=et.id, period=period) if et else '',
+              attrs='data-loading="Saving…" id="entryForm"') %}
+  {{ edit_form.hidden_tag() }}
+  {{ modal_head('Edit entry', 'Change what was recorded, or delete it', 'edit', '#3b82f6') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(edit_form.amount, label='Amount (' ~ cur ~ ')', min="1", step="1") }}
+      {{ field(edit_form.occurred_on, label='Date') }}
+      {{ field(edit_form.category) }}
+      {{ field(edit_form.party, label='Paid to / received from') }}
+      {{ field(edit_form.description, full=true) }}
+      <div class="sm:col-span-2 grid gap-3 sm:grid-cols-2" data-edit-ahead hidden>
+        {{ field(edit_form.covers_months, min="1", max="120", step="1", placeholder="1",
+                 help="Paid for several months at once? Profit then carries a share each month.") }}
+        {{ field(edit_form.covers_from, help="Empty: the month it is paid.") }}
+      </div>
+    </div>
+  </div>
+  <div class="m-foot">
+    {# Delete: in the entry's ⋮ menu #}
+    <button type="button" class="btn ml-auto" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save changes</button>
+  </div>
+{% endcall %}
+
+{% call modal('payEditModal', open_modal == 'payEditModal', action=url_for('finance.edit_salary', payment_id=ep.id, period=period) if ep else '',
+              size='narrow', attrs='data-loading="Saving…" id="payEditForm"') %}
+  {{ pay_form.hidden_tag() }}
+  {{ modal_head('Salary payment', 'Fix the date or the bonus', 'wallet', '#a855f7') }}
+  <div class="m-body">
+    <div class="mb-3 text-xs text-muted" id="payEditLabel">{% if ep %}{{ ep.employee_name }} · {{ ep.period_label }} · salary {{ ep.basic|amount }} {{ cur }}{% endif %}</div>
+    <div class="flex flex-col gap-3">
+      {{ field(pay_form.paid_on) }}
+      {{ field(pay_form.bonus, label='Bonus (' ~ cur ~ ')', min="0", step="1") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    {# Undo the payment: in its ⋮ menu #}
+    <div class="{{ total_cls }}" id="payEditTotal" data-basic="{{ ep.basic|major if ep else 0 }}">Paid<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+
+<script type="application/json" id="entryCategories">{{ categories|tojson }}</script>
+<script>
+(function () {
+  const $ = id => document.getElementById(id);
+  const cur = {{ cur|tojson }}, fmt = n => cwMoney(n);
+  const cats = JSON.parse($('entryCategories').textContent);
+  const clearErrors = form => {
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    form.querySelectorAll('[data-field]').forEach(el => el.classList.remove('[&_.input]:border-bad'));
+  };
+  function setCategories(kind, value) {
+    const select = $('edit-category');
+    select.innerHTML = '';
+    (cats[kind] || []).forEach(c => select.add(new Option(c, c, false, c === value)));
+  }
+  {% if et %}setCategories({{ et.kind|tojson }}, $('edit-category').value);{% endif %}
+
+  // Edit income / expense
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-entry]'); if (!b) return;
+    const d = JSON.parse(b.dataset.entry), form = $('entryForm');
+    form.action = d.action;
+    form.querySelector('h3').textContent = d.kind === 'income' ? {{ _('Edit income')|tojson }} : {{ _('Edit expense')|tojson }};
+    $('edit-amount').value = d.amount; $('edit-occurred_on').value = d.date;
+    setCategories(d.kind, d.category);
+    $('edit-party').value = d.party; $('edit-description').value = d.description;
+    $('edit-covers_months').value = d.covers || ''; $('edit-covers_from').value = d.from || '';
+    const ahead = form.querySelector('[data-edit-ahead]'), cat = $('edit-category');
+    const showAhead = () => { ahead.hidden = d.kind !== 'expense'; };      // (stock and property aren't edited here)
+    cat.onchange = showAhead; showAhead();
+    clearErrors(form);
+  }, true);
+
+  // Fix or undo a salary payment
+  const total = $('payEditTotal'), bonus = $('pay-bonus');
+  const update = () => { total.querySelector('b').textContent = fmt((+total.dataset.basic || 0) + (+bonus.value || 0)) + ' ' + cur; };
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pay]'); if (!b) return;
+    const d = JSON.parse(b.dataset.pay), form = $('payEditForm');
+    form.action = d.action;
+    $('payEditLabel').textContent = d.label; total.dataset.basic = d.basic;
+    $('pay-paid_on').value = d.date; bonus.value = d.bonus;
+    clearErrors(form); update();
+  }, true);
+  bonus.addEventListener('input', update); update();
+})();
+</script>

@@ -1,0 +1,112 @@
+{% extends "personal/_base.html" %}
+{# A tracker: items × periods with totals. Saved as you type; while saving fails a copy stays on this device
+   (localStorage cw-tracker:<code>) and is sent again. #}
+{% block title %}{{ tracker.title }} - CountWell One{% endblock %}
+{% block title_short %}{{ tracker.title }}{% endblock %}
+{% block body %}
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
+        <a href="{{ url_for('personal.goals.index') }}" class="text-sm text-slate-500 hover:text-slate-800 whitespace-nowrap"><i class="fa-solid fa-arrow-left mr-1"></i>Goals</a>
+        <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
+               class="min-w-0 flex-1 basis-60 text-xl sm:text-2xl font-bold text-slate-900 bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-teal-600 focus:outline-none px-0.5 py-0.5">
+        <span class="text-xs font-semibold text-slate-500 bg-slate-100 rounded-full px-2.5 py-1">{{ tracker.currency }}</span>
+        <span id="trk-status" class="text-xs text-slate-400 whitespace-nowrap" aria-live="polite"><i class="fa-solid fa-check mr-1"></i>Saved</span>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+        <button type="button" id="trk-add-row" class="bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Item</button>
+        <button type="button" id="trk-add-col" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Column</button>
+        <button type="button" id="trk-sign" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-semibold shadow-sm"
+                title="Turn the selected amount into a minus (or back into a plus)">+ / −</button>
+        <span class="mx-1 h-6 w-px bg-slate-200 hidden sm:block"></span>
+        <label class="flex items-center gap-2 text-sm text-slate-600">
+            <span class="whitespace-nowrap">Arrange</span>
+            <select id="trk-first" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                <option value="">as entered</option>
+                <option value="plus">pluses first</option>
+                <option value="minus">minuses first</option>
+            </select>
+        </label>
+        <label class="flex items-center gap-2 text-sm text-slate-600" id="trk-by-wrap">
+            <span>by</span>
+            <select id="trk-by" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white max-w-[160px]"></select>
+        </label>
+        <button type="button" class="ml-auto text-sm text-slate-400 hover:text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg" data-open="trk-delete-modal">
+            <i class="fa-solid fa-trash-can mr-1"></i>Delete</button>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+            <table id="trk" class="border-separate border-spacing-0 text-sm" style="min-width:100%"></table>
+        </div>
+    </div>
+    <p class="text-xs text-slate-400 mt-3 leading-relaxed">
+        Use a minus for a loss: <b class="text-slate-500">-2000</b>. Saved as you type; it doesn't change your accounts. <span>Press Enter in an item's name for a new item below it.</span>
+    </p>
+    <section id="trk-notes" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 sm:p-6 mt-6"></section>
+
+    <dialog id="trk-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <h2 class="text-lg font-bold text-slate-900">Delete {{ tracker.title }}?</h2>
+            <p class="text-sm text-slate-500 mt-1">The whole table and its amounts are deleted. This cannot be undone.</p>
+            <form method="post" action="{{ url_for('personal.goals.delete_tracker', code=tracker.code) }}" class="flex items-center justify-end gap-3 pt-6">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Delete</button>
+            </form>
+        </div>
+    </dialog>
+
+    <script type="application/json" id="trk-data">{{ {
+        "data": data, "title": tracker.title, "currency": tracker.currency, "code": tracker.code,
+        "saveUrl": url_for('personal.goals.save_tracker', code=tracker.code), "limits": limits,
+        "words": {"item": _("Item"), "total": _("Total"), "itemName": _("e.g. Business 1"), "column": _("Column"),
+                  "removeRow": _("Remove this item"), "removeCol": _("Remove this column"),
+                  "remove": _("Remove"), "confirmRow": _("Remove this item and its amounts?"), "confirmCol": _("Remove this column and its amounts?"),
+                  "saved": _("Saved"), "saving": _("Saving…"), "offline": _("Not saved yet: kept on this device, trying again…"),
+                  "restored": _("Changes that were not saved last time were brought back."), "notNumber": _("Not a number"),
+                  "tooMany": _("That is the most for one tracker."),
+                  "seeNote": _("See the explanation"), "addNote": _("Add an explanation"), "resize": _("Drag to resize, double-click for the normal width"),
+                  "notePlaceholder": _("Add an explanation… (what it is, what it contains, where it comes from)"),
+                  "notesTitle": _("Explanations"), "notesHint": _("What each column and each item means. Letters and numbers never change, so you can refer to them (e.g. \"see C\")."),
+                  "columns": _("Columns"), "items": _("Items"),
+                  "rename": _("Click to rename"), "noNote": _("No explanation yet."), "save": _("Save"), "cancel": _("Cancel"),
+                  "edit": _("Edit"), "noteTip": _("Press Enter for a new line: each line is shown as its own numbered line."), "noteFor": _("Explanation for"), "choose": _("Choose a column or an item…"),
+                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it.")}
+    }|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
+<script>
+CountWellTracker(JSON.parse(document.getElementById('trk-data').textContent), {
+    head: 'px-3 py-2.5 text-xs font-semibold text-slate-500 uppercase tracking-wider bg-slate-50 border-b border-slate-200',
+    line: '#e2e8f0', pinBg: '#fff', footBg: '#f8fafc', rowLine: 'border-b border-slate-100',
+    foot: 'bg-slate-50 border-t-2 border-slate-200', grand: 'bg-slate-100 border-t-2 border-slate-200',
+    minus: 'text-red-600', plus: 'text-emerald-600', zero: 'text-slate-400', warn: 'text-amber-600',
+    cell: 'w-full text-right tabular-nums px-2.5 py-1.5 rounded-md border text-sm focus:outline-none focus:ring-2 focus:ring-teal-600',
+    cellBad: 'border-red-400 bg-red-50 text-red-700', cellMinus: 'border-red-200 bg-red-50 text-red-700 font-medium',
+    cellPlain: 'border-transparent hover:border-slate-200 bg-transparent text-slate-900',
+    colTitleView: 'cursor-text normal-case font-semibold text-[13px] tracking-normal leading-snug rounded px-1 hover:bg-white hover:text-slate-700',
+    noteEmpty: 'text-sm text-slate-400 italic', noteText: 'text-sm text-slate-700 leading-relaxed whitespace-pre-line',
+    noteList: 'flex flex-col gap-1 text-sm text-slate-700 leading-relaxed',
+    noteNumber: 'shrink-0 w-6 h-6 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold flex items-center justify-center mt-px',
+    btnSave: 'bg-teal-700 hover:bg-teal-800 text-white text-sm font-medium px-4 py-1.5 rounded-lg shadow-sm',
+    btnPlain: 'text-sm font-medium text-teal-800 hover:bg-teal-50 px-2.5 py-1 rounded-lg',
+    noteSelect: 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600',
+    composer: 'flex flex-col gap-3 rounded-xl border border-teal-100 bg-teal-50/40 p-4',
+    btnAdd: 'bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm',
+    btnDanger: 'text-sm font-medium text-red-600 hover:bg-red-50 px-2.5 py-1 rounded-lg', noteMissing: 'ring-2 ring-red-400',
+    headBg: '#f8fafc',
+    colTitle: 'block w-full flex-1 bg-transparent text-right normal-case font-semibold text-[13px] tracking-normal leading-snug focus:outline-none focus:bg-white focus:ring-2 focus:ring-teal-600 rounded px-1 py-0.5',
+    label: 'block w-full min-w-0 flex-1 px-2 py-1.5 rounded-md border border-transparent hover:border-slate-200 focus:outline-none focus:ring-2 focus:ring-teal-600 text-sm font-medium text-slate-900 leading-snug bg-transparent',
+    chip: 'shrink-0 mt-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-bold text-slate-500 hover:bg-teal-50 hover:text-teal-800 normal-case tracking-normal',
+    chipNote: 'shrink-0 mt-1 rounded-md bg-teal-100 px-1.5 py-0.5 text-[11px] font-bold text-teal-800 hover:bg-teal-200 normal-case tracking-normal',
+    resizeLine: '#cbd5e1',
+    notesTitle: 'text-lg font-semibold text-slate-900', notesHint: 'text-xs text-slate-400 mt-0.5',
+    notesHead: 'text-xs font-semibold uppercase tracking-wider text-slate-500', notesName: 'text-sm font-medium text-slate-800',
+    noteArea: 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 leading-relaxed',
+    x: 'text-slate-300 hover:text-red-600 px-1.5 shrink-0', xIcon: '<i class="fa-solid fa-xmark"></i>',
+    savingIcon: '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i>', savedIcon: '<i class="fa-solid fa-check mr-1"></i>',
+});
+</script>
+{% endblock %}

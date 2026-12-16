@@ -1,0 +1,263 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, empty_state, kpi, kpis, hint, asks_first, delete_with_confirmation %}
+{# One audit job: its code, who it is for and who picked it, progress, then what the auditor found next to what the books said. #}
+{% set by_target = {} %}
+{% for p in photos %}{% set _ = by_target.setdefault(p.target, []).append(p) %}{% endfor %}
+{# A photo opens on top of this page (app.js photo viewer); ‹ › go through all the audit's photos. #}
+{% macro thumbs(target, label='') -%}
+  {% for p in by_target.get(target, []) %}
+    <a href="{{ url_for('audits.photo', code=audit.token, pcode=p.code) }}" class="inline-block cursor-zoom-in" data-viewer="audit"
+       data-caption="{{ label }}{% if label and p.caption %} · {% endif %}{{ p.caption or '' }}" data-tip="{{ _('See the photo') }}"
+       data-viewer-title="{{ _('Photo') }}" data-viewer-close="{{ _('Close') }}" data-viewer-prev="{{ _('Previous photo') }}" data-viewer-next="{{ _('Next photo') }}">
+      <img src="{{ url_for('audits.photo', code=audit.token, pcode=p.code) }}" alt="{{ p.caption or _('Photo') }}" loading="lazy"
+           class="size-11 rounded-md border border-line object-cover"></a>
+  {% endfor %}
+{%- endmacro %}
+{% macro signed(n) -%}{% if n is none %}<span class="text-faint">—</span>{% elif n > 0 %}<b class="text-good">+{{ '{:,}'.format(n) }}</b>{% elif n < 0 %}<b class="text-bad">−{{ '{:,}'.format(-n) }}</b>{% else %}<span class="text-muted">0</span>{% endif %}{%- endmacro %}
+{% macro money_signed(v) -%}{% if v is none %}<span class="text-faint">—</span>{% elif v > 0 %}<span class="text-good">+{{ v|amount }}</span>{% elif v < 0 %}<span class="text-bad">−{{ (-v)|amount }}</span>{% else %}<span class="text-muted">0</span>{% endif %}{%- endmacro %}
+
+{# Decision for one stock line: ✓ sets Stock to what was counted, ↶ undoes it. #}
+{% macro decision(r) -%}
+  {% if not r.diff or audit.status != 'submitted' %}<span class="text-faint">—</span>
+  {% elif r.id in applied %}
+    <form method="post" action="{{ url_for('audits.line', code=audit.token, line=r.id, action='undo') }}" class="inline-flex items-center gap-1.5" {{ asks_first(_m('Undo the correction of {name}?', name=r.name), 'Undo', explain='Stock goes back to what it was before, and the Audit line leaves Stock.', danger=true) }}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span class="badge badge-good">{{ _('Corrected') }}</span>
+      <button type="submit" class="icon-btn" data-tip="{{ _m('Undo: put Stock back to {n}', n='{:,}'.format(r.quantity)) }}" aria-label="{{ _('Undo the correction') }}">{{ icon('undo') }}</button>
+    </form>
+  {% else %}
+    <form method="post" action="{{ url_for('audits.line', code=audit.token, line=r.id, action='correct') }}" class="inline-flex" {{ asks_first(_m('Correct {name}?', name=r.name), 'Correct', explain=_m('Stock at {place} goes from {books} to the {count} counted. You can undo it later.', place=r.location, books='{:,}'.format(r.quantity), count='{:,}'.format(r.count))) }}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm text-good" data-tip="{{ _m('Set Stock to the {n} counted', n='{:,}'.format(r.count)) }}" aria-label="{{ _('Correct this product') }}">{{ icon('check') }}{{ _('Correct') }}</button>
+    </form>
+  {% endif %}
+{%- endmacro %}
+
+{% block content %}
+{% include "business/surveys/_tabs.html" %}
+{% call page_head(audit.title, _m('Made by {name} · {date}', name=audit.created_by_name or '—', date=audit.created_at|short_date)) %}
+  <a class="btn" href="{{ url_for('audits.index') }}">{{ icon('back') }}Audits</a>
+  <a class="btn" href="{{ url_for('audits.download', code=audit.token, fmt='pdf') }}">{{ icon('download') }}PDF</a>
+  <a class="btn" href="{{ url_for('audits.download', code=audit.token, fmt='xlsx') }}">{{ icon('download') }}Excel</a>
+{% endcall %}
+
+{# ---- the job: its code, who it is for, who picked it ---- #}
+<div class="card mb-3 flex flex-col gap-3">
+  <div class="flex flex-wrap items-center gap-2">
+    <b class="rounded-lg border border-line bg-subtle px-2.5 py-1 font-mono text-[14px] tracking-wide">{{ audit.code }}</b>
+    {% if audit.status == 'open' %}<span class="badge {{ 'badge-good' if audit.is_taken else '' }}">{{ _('In progress' if audit.is_taken else ('Not picked yet' if audit.assigned_id else 'Not given to anyone yet')) }}</span>
+    {% elif audit.status == 'submitted' %}<span class="badge badge-warn">{{ icon('lock') }}{{ _('Sent by the auditor') }} · {{ audit.submitted_at|short_date }}</span>
+    {% else %}<span class="badge badge-bad">{{ _('Closed: nobody can pick it or change it') }}</span>{% endif %}
+    {% if audit.blind %}<span class="badge">{{ _('Blind count') }}</span>{% endif %}
+  </div>
+  <dl class="grid gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-[max-content_1fr]">
+    <dt class="text-muted">{{ _('For') }}</dt>
+    <dd>{% if not audit.is_taken and audit.status != 'submitted' %}
+      <form method="post" action="{{ url_for('audits.give', code=audit.token) }}" class="flex flex-wrap items-center gap-2">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <select class="input w-auto py-1 text-[13px]" name="assigned" aria-label="{{ _('Who does it') }}">
+          <option value="later" {{ 'selected' if not audit.assigned_id }}>{{ _('Later (nobody can pick it yet)') }}</option>
+          {% for u in auditors %}<option value="{{ u.id }}" {{ 'selected' if audit.assigned_id == u.id }}>{{ u.full_name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="btn btn-sm">{{ icon('check') }}{{ _('Give the job') if not audit.assigned_id else _('Change') }}</button>
+        {% if not auditors %}<span class="{{ hint }}">{{ _('Nobody has the Auditor role yet: add one in Team (access: Auditor).') }}</span>{% endif %}
+      </form>
+      {% else %}{{ audit.assigned_name or '—' }}{% endif %}</dd>
+    <dt class="text-muted">{{ _('Picked by') }}</dt>
+    <dd>{% if audit.auditor_name %}<b>{{ audit.auditor_name }}</b>{% if audit.auditor_detail %} <span class="text-muted">· {{ audit.auditor_detail }}</span>{% endif %}{% if audit.started_at %} <span class="text-muted">· {{ audit.started_at|time_ago }}</span>{% endif %}
+        {% else %}<span class="text-muted">{{ _('Not picked yet') }}</span>{% endif %}</dd>
+    {% if audit.saved_at %}<dt class="text-muted">{{ _('Last saved') }}</dt><dd>{{ audit.saved_at|time_ago }}</dd>{% endif %}
+  </dl>
+  <div class="flex flex-wrap gap-2 border-t border-line pt-3">
+    <a class="btn btn-sm" href="{{ url_for('audits.sheet', code=audit.token) }}">{{ icon('print') }}Count sheet to print</a>
+    {% if audit.status != 'submitted' %}
+    <form method="post" action="{{ url_for('audits.toggle', code=audit.token) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm">{{ icon('lock' if audit.status == 'open' else 'active') }}{{ _('Close the job' if audit.status == 'open' else 'Open it again') }}</button>
+    </form>
+    {% endif %}
+    {{ delete_with_confirmation(url_for('audits.delete', code=audit.token),
+                                'Delete ' ~ audit.title ~ '?',
+                                explain="The audit, what the auditor entered and the photos are deleted. Stock corrections already made stay. This can't be undone.",
+                                label='Delete',
+                                form_class='ml-auto') }}
+  </div>
+</div>
+
+{# ---- the numbers ---- #}
+<div class="{{ kpis }}">
+  {{ kpi('Checked', 'check', done ~ ' / ' ~ total, note=((100 * done // total) ~ '%') if total else '') }}
+  {% if res.stock %}
+    {{ kpi('Stock missing', 'box', res.stock.short_value|short_amount, unit=currency, note=_m('{n} lines with a difference', n=res.stock.differences), note_class='down' if res.stock.short_value else 'flat', tip='Products counted fewer than the books said, at their average cost') }}
+    {{ kpi('Found extra', 'box', res.stock.extra_value|short_amount, unit=currency, note='At cost', tip='Products counted more than the books said, at their average cost') }}
+  {% endif %}
+  {% if res.cash %}
+    {{ kpi('Cash difference', 'wallet', ((res.cash.diff|short_amount) if res.cash.diff is not none else '—'), unit=currency if res.cash.diff is not none else '',
+           note=(_('Counted') ~ ' ' ~ (res.cash.counted|short_amount)) if res.cash.counted is not none else _('Not counted yet'),
+           note_class='down' if (res.cash.diff or 0) < 0 else 'flat') }}
+  {% endif %}
+  {% if res.documents %}
+    {{ kpi('Missing receipts', 'file', res.documents.missing, note=_m('{n} seen', n=res.documents.seen), note_class='down' if res.documents.missing else 'flat') }}
+  {% endif %}
+</div>
+
+{# ---- correct stock: all at once here, or product by product in the Decision column ---- #}
+{% set n_done = applied|length %}
+{% if res.stock and audit.status == 'submitted' and res.stock.differences %}
+  {% set n_left = res.stock.differences - n_done %}
+  {% macro undo_all() %}
+      <form method="post" action="{{ url_for('audits.undo', code=audit.token) }}" class="flex-none" {{ asks_first('Undo all the corrections?', 'Undo all', explain='Every product corrected with this audit goes back to what Stock said before, and its Audit line leaves Stock. Orders and purchases made since stay. You can correct again later.', danger=true) }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm">{{ icon('undo') }}Undo all</button>
+      </form>
+  {% endmacro %}
+  {% if n_left <= 0 %}
+    <div class="mb-3 flex flex-wrap items-start gap-3 rounded-xl bg-good-soft px-4 py-3 text-good">
+      <span class="mt-0.5 flex-none [&_svg]:size-[18px]">{{ icon('check') }}</span>
+      <div class="min-w-0 flex-1"><b class="block text-[14px]">{{ _('Stock now matches the audit') }}</b>
+        <span class="block text-xs text-ink/75">{{ _m('Every difference is corrected: each product in Stock now has the quantity the auditor counted. Missing items were recorded as a loss; extra items were added back. Last change by {name} on {date}. Each change is in Stock under Recent stock movements, marked Audit.', date=audit.applied_at|short_date, name=audit.applied_by_name) }}</span>
+        <a class="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-good underline underline-offset-2" href="{{ url_for('stock.index') }}">{{ _('Open Stock') }} →</a></div>
+      {{ undo_all() }}
+    </div>
+  {% else %}
+    <div class="card mb-3 flex flex-wrap items-center gap-3">
+      <div class="min-w-0 flex-1">
+        {% if n_done %}<b class="block text-[14px]">{{ _m('{done} of {total} differences corrected', done=n_done, total=res.stock.differences) }}</b>
+        {% else %}<b class="block text-[14px]">{{ _('Make Stock match what the auditor counted?') }}</b>{% endif %}
+        <span class="block text-xs text-muted">{{ _('Decide product by product in the Decision column below (✓ corrects one, ↶ undoes it), or correct them all here. Nothing changes until you click. Missing items are recorded as a loss and extra items are added back.') }}</span></div>
+      {% if n_done %}{{ undo_all() }}{% endif %}
+      <form method="post" action="{{ url_for('audits.apply', code=audit.token) }}" {{ asks_first('Correct stock now?', 'Correct stock', explain=_m('Stock is set to what was counted for the {n} products not corrected yet. Each change is recorded in Stock as an Audit line, and you can undo it here.', n=n_left)) }}>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-pri">{{ icon('check_all') }}{% if n_done %}{{ _m('Correct the other {n}', n=n_left) }}{% else %}Correct stock{% endif %}</button>
+      </form>
+    </div>
+  {% endif %}
+{% endif %}
+
+{% if audit.status == 'open' and not audit.started_at %}
+  {% call empty_state('send', 'Waiting for the auditor', 'The auditor sees this job when they sign in. Once they pick it, what they enter shows up here as they go, and you are told when they send it.') %}{% endcall %}
+{% endif %}
+
+<div class="flex flex-col gap-3">
+{% if res.stock %}
+  <div class="card min-w-0">
+    {% call card_head('Stock count') %}
+      <label class="flex items-center gap-2 text-xs text-muted"><input type="checkbox" class="accent-[var(--c-brand)]" data-only-diff> {{ _('Only differences') }}</label>
+    {% endcall %}
+    {% if audit.expected.locations %}<p class="mb-2 {{ hint }}">{{ audit.expected.locations|join(' · ') }}</p>{% endif %}
+    <div class="-mx-1 overflow-x-auto">
+      <table class="w-full min-w-[880px] text-[13px]">
+        <thead><tr class="text-left text-[11px] font-semibold tracking-wide text-muted uppercase [&>th]:border-b [&>th]:border-line [&>th]:px-2 [&>th]:py-2">
+          <th>{{ _('Product') }}</th><th>{{ _('Location') }}</th><th class="text-right">{{ _('Books') }}</th><th class="text-right">{{ _('Counted') }}</th>
+          <th class="text-right">{{ _('Difference') }}</th>{% if n_done %}<th class="text-right" data-tip="{{ _('What Stock holds in this location now') }}">{{ _('In Stock now') }}</th>{% endif %}<th class="text-right">{{ _('At cost') }}</th><th class="text-right">{{ _('Damaged') }}</th><th>{{ _('Note') }}</th><th></th><th class="text-center">{{ _('Decision') }}</th></tr></thead>
+        <tbody>
+        {% for r in res.stock.rows %}
+          <tr id="line-{{ r.id }}" class="scroll-mt-24 [&>td]:border-b [&>td]:border-line [&>td]:px-2 [&>td]:py-2 {{ 'bg-bad-soft/40' if r.diff and r.diff < 0 and r.id not in applied }}" data-diff="{{ 1 if r.diff else 0 }}">
+            <td><b class="block">{{ r.name }}</b><span class="font-mono text-[11px] text-faint">{{ r.sku }}</span></td>
+            <td class="text-muted">{{ r.location }}</td>
+            <td class="text-right tabular-nums">{{ '{:,}'.format(r.quantity) }}</td>
+            <td class="text-right tabular-nums">{{ '{:,}'.format(r.count) if r.count is not none else '—' }}</td>
+            <td class="text-right tabular-nums">{{ signed(r.diff) }}</td>
+            {% if n_done %}<td class="text-right font-semibold tabular-nums">{{ '{:,}'.format(now_qty.get((r.product_id, r.location_id), 0)) }}</td>{% endif %}
+            <td class="text-right tabular-nums">{{ money_signed(r.value) }}</td>
+            <td class="text-right tabular-nums">{{ r.damaged or '' }}</td>
+            <td class="max-w-[220px] text-xs text-muted">{{ r.note }}</td>
+            <td class="whitespace-nowrap">{{ thumbs('stock:' ~ r.id, r.name) }}</td>
+            <td class="text-center whitespace-nowrap">{{ decision(r) }}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+        <tfoot><tr class="font-bold [&>td]:px-2 [&>td]:py-2.5">
+          <td colspan="{{ 6 if n_done else 5 }}">{{ _('Total') }} · {{ res.stock.counted }} / {{ res.stock.lines }} {{ _('counted') }}</td>
+          <td class="text-right">{{ money_signed(res.stock.net_value) }}</td><td colspan="4"></td></tr></tfoot>
+      </table>
+    </div>
+    {% if res.stock.found %}
+      <h4 class="mt-4 mb-1 text-[13px] font-semibold">{{ _('Found, not on the list') }}</h4>
+      <ul class="text-[13px]">{% for f in res.stock.found %}<li class="border-b border-line py-1.5">{{ f.name }} · <b>{{ f.quantity if f.quantity is not none else '—' }}</b>{% if f.note %} <span class="text-muted">— {{ f.note }}</span>{% endif %}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+{% endif %}
+
+{% if res.cash %}
+  <div class="card min-w-0">
+    {% call card_head('Cash count') %}{{ thumbs('cash', _('Cash count')) }}{% endcall %}
+    <div class="flex flex-col text-[13px]">
+      {% for c in res.cash.lines %}<div class="flex justify-between border-b border-line py-1.5"><span>{{ c.place }}</span><b class="tabular-nums">{{ c.amount|amount if c.amount is not none else '—' }}</b></div>{% endfor %}
+      <div class="flex justify-between py-1.5 font-bold"><span>{{ _('Counted') }}</span><span class="tabular-nums">{{ res.cash.counted|amount if res.cash.counted is not none else '—' }}</span></div>
+      <div class="flex justify-between py-1.5 text-muted"><span>{{ _('Expected (Finance)') }}</span><span class="tabular-nums">{{ res.cash.expected|amount if res.cash.expected is not none else _('Not set in Finance') }}</span></div>
+      {% if res.cash.diff is not none %}<div class="flex justify-between border-t border-line py-1.5 font-bold"><span>{{ _('Difference') }}</span><span class="tabular-nums">{{ money_signed(res.cash.diff) }}</span></div>{% endif %}
+    </div>
+  </div>
+{% endif %}
+
+{% if res.documents %}
+  <div class="card min-w-0">
+    {% call card_head('Receipts and invoices') %}<span class="{{ hint }}">{{ _m('{a} seen · {b} missing · {c} wrong', a=res.documents.seen, b=res.documents.missing, c=res.documents.wrong) }}</span>{% endcall %}
+    {% for d in res.documents.rows %}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line py-2 text-[13px]">
+        <span class="w-24 text-xs text-muted">{{ d.date }}</span><b class="w-20">{{ d.no }}</b>
+        <span class="min-w-0 flex-1 truncate">{{ _(d.kind|title) }} · {{ d.party }}</span><span class="tabular-nums">{{ d.amount|amount }}</span>
+        {% set st = d.get('status') %}
+        <span class="badge {{ 'badge-good' if st == 'seen' else ('badge-bad' if st in ('missing', 'wrong') else '') }}">{{ _({'seen': 'Seen', 'missing': 'Missing', 'wrong': 'Wrong'}.get(st, 'Not checked')) }}</span>
+        {% if d.get('note') %}<span class="basis-full text-xs text-muted">{{ d.note }}</span>{% endif %}
+        {{ thumbs('documents:' ~ d.id, d.no ~ ' · ' ~ d.party) }}
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if res.assets %}
+  <div class="card min-w-0">
+    {% call card_head('Items for rent') %}{% endcall %}
+    {% for x in res.assets.rows %}
+      <div class="flex flex-wrap items-center gap-3 border-b border-line py-2 text-[13px]">
+        <b class="min-w-0 flex-1">{{ x.name }}</b><span class="text-muted">{{ _('Books') }} {{ x.quantity }}</span>
+        <span>{{ _('Counted') }} <b>{{ x.count if x.count is not none else '—' }}</b></span>{% if x.diff %}{{ signed(x.diff) }}{% endif %}
+        {% if x.condition %}<span class="badge {{ 'badge-good' if x.condition == 'good' else ('badge-warn' if x.condition == 'worn' else 'badge-bad') }}">{{ _(x.condition|title) }}</span>{% endif %}
+        {% if x.note %}<span class="basis-full text-xs text-muted">{{ x.note }}</span>{% endif %}
+        {{ thumbs('assets:' ~ x.id, x.name) }}
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if res.checklist %}
+  <div class="card min-w-0">
+    {% call card_head('How things are run') %}<span class="{{ hint }}">{{ _m('{a} yes · {b} no', a=res.checklist.yes, b=res.checklist.no) }}</span>{% endcall %}
+    {% for q in res.checklist.rows %}
+      {% set ans = q.get('answer') %}
+      <div class="flex flex-wrap items-center gap-3 border-b border-line py-2 text-[13px]">
+        <span class="min-w-0 flex-1">{{ q.text }}</span>
+        <span class="badge {{ 'badge-good' if ans == 'yes' else ('badge-bad' if ans == 'no' else '') }}">{{ _({'yes': 'Yes', 'no': 'No', 'na': 'Not applicable'}.get(ans, 'Not answered')) }}</span>
+        {% if q.get('note') %}<span class="basis-full text-xs text-muted">{{ q.note }}</span>{% endif %}
+        {{ thumbs('checklist:' ~ q.id, q.text) }}
+      </div>
+    {% endfor %}
+  </div>
+{% endif %}
+
+{% if res.notes or by_target.get('general') %}
+  <div class="card min-w-0">
+    {% call card_head("Auditor's notes") %}{% endcall %}
+    {% if res.notes %}<p class="whitespace-pre-line text-[13px]">{{ res.notes }}</p>{% endif %}
+    <div class="mt-2 flex flex-wrap gap-2">{{ thumbs('general', _('Other photos')) }}</div>
+  </div>
+{% endif %}
+
+{% if audit.status == 'submitted' %}
+  <div class="card flex flex-wrap items-end gap-4">
+    {% if audit.signature %}<img src="{{ url_for('audits.signature', code=audit.token) }}" alt="{{ _('Signature') }}" class="h-16 max-w-[260px] rounded-md bg-white object-contain p-1">{% endif %}
+    <div class="text-[13px]"><b class="block">{{ audit.auditor_name }}</b>
+      {% if audit.auditor_detail %}<span class="block text-muted">{{ audit.auditor_detail }}</span>{% endif %}
+      <span class="block text-xs text-faint">{{ _('Signed') }} {{ audit.submitted_at|short_date }}</span></div>
+  </div>
+{% endif %}
+</div>
+<script>
+(function () {
+  const box = document.querySelector('[data-only-diff]'); if (!box) return;
+  box.addEventListener('change', () => document.querySelectorAll('tr[data-diff]').forEach(tr => { tr.hidden = box.checked && tr.dataset.diff !== '1'; }));
+})();
+</script>
+{% endblock %}

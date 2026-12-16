@@ -1,0 +1,20 @@
+{# Reports: one sidebar item, four tabs. Everyone: Work reports and Punch. Managers and up also: Business reports, Trackers. #}
+{% set tab = "relative flex flex-none items-center gap-2 rounded-t-lg px-4 pt-2.5 pb-3 text-[13px] font-semibold no-underline transition-colors [&_svg]:size-4" %}
+{% set on = "bg-brand-soft text-brand after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:rounded-full after:bg-brand2" %}
+{% set off = "text-muted hover:bg-hover hover:text-ink" %}
+{% set ep = request.endpoint or '' %}
+{% set here = 'trackers' if (request.blueprint == 'reports' and 'tracker' in ep) else ('punch' if ep.startswith('reports.punch') else request.blueprint) %}
+<nav class="mb-4 flex gap-1 overflow-x-auto border-b-2 border-line" aria-label="Reports">
+  {% if current_user.has_role('manager') %}
+  <a href="{{ url_for('reports.index') }}" class="{{ tab }} {{ on if here == 'reports' else off }}"
+     {% if here == 'reports' %}aria-current="page"{% endif %}>{{ icon('chart') }}Business reports</a>
+  {% endif %}
+  <a href="{{ url_for('workreports.index') }}" class="{{ tab }} {{ on if here == 'workreports' else off }}"
+     {% if here == 'workreports' %}aria-current="page"{% endif %}>{{ icon('file') }}Work reports</a>
+  {% if current_user.has_role('manager') %}
+  <a href="{{ url_for('reports.trackers') }}" class="{{ tab }} {{ on if here == 'trackers' else off }}"
+     {% if here == 'trackers' %}aria-current="page"{% endif %}>{{ icon('history') }}Trackers</a>
+  {% endif %}
+  <a href="{{ url_for('reports.punch') }}" class="{{ tab }} {{ on if here == 'punch' else off }}"
+     {% if here == 'punch' %}aria-current="page"{% endif %}>{{ icon('clock') }}Punch</a>
+</nav>

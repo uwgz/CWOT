@@ -1,0 +1,52 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, hint, asks_first %}
+{% from "_form.html" import label_cls, error_cls %}
+{% block title %}{{ post.title if post else 'New story' }} · Blog · Platform{% endblock %}
+{% block page %}
+{% call page_head(post.title if post else 'New story', 'Only real stories, told with the business\'s agreement') %}
+  <a class="btn" href="{{ url_for('platform.blog_list') }}">{{ icon('back') }}All stories</a>
+  {% if post and post.is_published %}<a class="btn" href="{{ url_for('site.blog_post', slug=post.slug) }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open</a>{% endif %}
+{% endcall %}
+{% set v = request.form if request.method == 'POST' else {} %}
+<form method="post" enctype="multipart/form-data" class="grid grid-cols-12 gap-3" data-loading="Saving…">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="card col-span-12 xl:col-span-8 flex flex-col gap-3.5">
+    {% if error %}<div class="{{ error_cls }}">{{ error }}</div>{% endif %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Title</span>
+      <input name="title" class="input text-base font-semibold" maxlength="160" required value="{{ v.title or (post.title if post) or '' }}" placeholder="e.g. How a hardware shop in Juru follows its sales from Kigali"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Summary</span>
+      <textarea name="summary" class="input h-16 resize-y py-2" maxlength="300" placeholder="One or two sentences under the title">{{ v.summary or (post.summary if post) or '' }}</textarea></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">The story</span>
+      <textarea name="body" class="input h-[420px] resize-y py-2 font-normal leading-relaxed" placeholder="Paragraphs separated by an empty line.">{{ v.body or (post.body if post) or '' }}</textarea>
+      <span class="{{ hint }}">An empty line between paragraphs. A line starting with <b>## </b> is a heading, <b>&gt; </b> a quote, <b>- </b> a list; <b>**words**</b> in bold.</span></label>
+  </div>
+  <div class="card col-span-12 xl:col-span-4 flex flex-col gap-3.5">
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Category</span>
+      <select name="category" class="input">{% for c in categories %}<option {{ 'selected' if c == (v.category or (post.category if post)) }}>{{ c }}</option>{% endfor %}</select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Address</span>
+      <span class="flex items-center gap-1 font-mono text-xs text-muted">/blog/<input name="slug" class="input font-mono" maxlength="80" value="{{ v.slug or (post.slug if post) or '' }}" placeholder="made from the title"></span></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">The business</span>
+      <input name="business_name" class="input" maxlength="120" value="{{ v.business_name or (post.business_name if post) or '' }}" placeholder="e.g. One Transport LTD"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Written by</span>
+      <input name="author_name" class="input" maxlength="80" value="{{ v.author_name or (post.author_name if post) or 'CountWell One' }}"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Their role</span>
+      <input name="author_role" class="input" maxlength="80" value="{{ v.author_role or (post.author_role if post) or '' }}" placeholder="e.g. CountWell One team"></label>
+    <div class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Cover photo</span>
+      {% if post and post.cover_version %}<img class="rounded-xl" src="{{ url_for('site.blog_cover', slug=post.slug, v=post.cover_version) }}" alt="" onerror="this.remove()">
+        <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="remove_cover" value="1" class="size-4 accent-brand">Remove it</label>{% endif %}
+      <input type="file" name="cover" accept="image/png,image/jpeg,image/webp" class="block w-full rounded-lg border border-line bg-subtle px-3 py-2 text-[13px]">
+      <span class="{{ hint }}">A wide photo of the business or the owner, with their agreement. Up to 4 MB.</span></div>
+    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 has-checked:border-brand has-checked:bg-brand-soft">
+      <input type="checkbox" name="publish" value="1" class="mt-0.5 size-4 accent-brand" {{ 'checked' if (v.publish if v else (post and post.published_on)) }}>
+      <span><b class="block text-[14px]">Published</b><span class="text-[13px] text-muted">Off: a draft nobody sees.</span>
+        <input type="date" name="published_on" class="input mt-2" value="{{ v.published_on or (post.published_on.isoformat() if post and post.published_on else '') }}"></span></label>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save</button>
+  </div>
+</form>
+{% if post %}
+<form method="post" class="mt-3 flex justify-end" {{ asks_first('Delete “' ~ post.title ~ '”?', 'Delete') }}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <button type="submit" name="action" value="delete" class="btn text-bad">{{ icon('trash') }}Delete story</button>
+</form>
+{% endif %}
+{% endblock %}

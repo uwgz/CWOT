@@ -1,0 +1,93 @@
+{# The "Feature payment" pop-up, opened by data-feature='{"action", "business", "name", "key", "fee", "on", "until",
+   "ends", "free", "seats"}'. #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% call modal('featureModal', false, action='#', size='narrow', attrs='id="featureForm" data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="free" id="featFree" value="">
+  {{ modal_head('Feature payment', 'Money received for a paid feature', 'cash', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    <div class="rounded-xl bg-subtle px-3.5 py-2.5 text-[13px]"><b id="featName"></b> · <span id="featBiz"></span>
+      <span class="block text-xs text-muted" id="featNow"></span></div>
+    <label class="flex flex-col gap-[5px]" id="featSeatsBox"><span class="{{ label_cls }}">Computers</span>
+      <input class="input" name="seats" id="featSeats" type="number" min="1" max="500" step="1">
+      <span class="text-xs text-muted">One code each. Their administrator gives each code to one person (Settings → Desktop app); given codes can't be taken back.</span></label>
+    <div class="flex flex-col gap-3" id="featPaid">
+    <div class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Months</span>
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {% for value, label in plans %}
+        <label class="flex cursor-pointer items-center justify-center rounded-[10px] border border-line px-2 py-2.5 text-[13px] font-semibold
+                      has-checked:border-brand has-checked:bg-brand-soft has-checked:text-brand hover:bg-hover">
+          <input type="radio" name="months" value="{{ value }}" class="sr-only" {{ 'checked' if value == 1 }}>{{ label }}</label>
+        {% endfor %}
+      </div>
+    </div>
+    <div class="grid grid-cols-2 gap-3">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Amount received{{ ' (' ~ fee_cur ~ ')' if fee_cur }}</span>
+        <input class="input" name="amount" id="featAmount" inputmode="decimal" required><input type="hidden" name="currency" value="{{ fee_cur }}"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Paid on</span>
+        <input class="input" name="paid_on" type="date" value="{{ today_iso }}"></label>
+    </div>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">How</span>
+      <select class="input" name="method">{% for m in methods %}<option>{{ m }}</option>{% endfor %}</select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Note</span>
+      <input class="input" name="note" maxlength="255" placeholder="e.g. Mobile money · ref 0042"></label>
+    </div>
+    <div class="flex items-start gap-2.5 rounded-xl bg-good-soft px-3.5 py-3 text-[13px] text-good [&_svg]:size-[18px] [&_svg]:flex-none">
+      {{ icon('check') }}<span id="featSummary"></span></div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri" id="featSave">Save payment</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('featureForm'); if (!form) return;
+  const DEC = {{ fee_decimals|default(2) }};
+  let info = null;
+  const months = () => +((form.querySelector('[name=months]:checked') || {}).value || 1);
+  const fmt = d => d.toLocaleDateString('en-US', {month: 'long', day: 'numeric', year: 'numeric'});
+  const shift = (start, n, day) => {
+    const i = start.getFullYear() * 12 + start.getMonth() + n, y = Math.floor(i / 12), m = i % 12;
+    return new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate()));
+  };
+  const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+  function update(setAmount) {
+    if (!info) return;
+    const n = months();
+    if (info.free) {
+      document.getElementById('featSummary').textContent = 'Free month from today: works until ' + fmt(shift(today(), 1, today().getDate())) + ', then switches off unless they pay.';
+      return;
+    }
+    if (setAmount) document.getElementById('featAmount').value = info.fee > 0 ? (info.fee * n / Math.pow(10, DEC)).toFixed(DEC) : '';
+    let start = today();
+    if (info.on && info.until) { const [y, m, d] = info.until.split('-').map(Number); start = new Date(y, m - 1, d); }
+    // the end day as the server will record it (it keeps the renewal day: bought on the 31st, renewed on the 31st)
+    const iso = info.ends && info.ends[n];
+    const end = iso ? (([y, m, d]) => new Date(y, m - 1, d))(iso.split('-').map(Number)) : shift(start, n, start.getDate());
+    document.getElementById('featSummary').textContent =
+      (info.on ? 'Follows on: ' : 'From today: ') + 'works until ' + fmt(end) + ', then switches off unless renewed.';
+  }
+  document.addEventListener('click', e => {
+    const btn = e.target.closest('[data-feature]'); if (!btn) return;
+    info = JSON.parse(btn.dataset.feature);
+    form.action = info.action;
+    document.getElementById('featName').textContent = info.name;
+    document.getElementById('featBiz').textContent = info.business;
+    document.getElementById('featNow').textContent = info.on && info.until
+      ? 'On until ' + fmt(new Date(info.until + 'T00:00')) + '. The new months follow on.'
+      : 'Off. The new months start today.';
+    form.querySelector('[name=months][value="1"]').checked = true;
+    const isDesktop = info.key === 'desktop';
+    document.getElementById('featSeatsBox').hidden = !isDesktop;
+    const seats = document.getElementById('featSeats');
+    seats.value = isDesktop ? (info.seats || 1) : ''; seats.required = isDesktop;
+    document.getElementById('featFree').value = info.free ? '1' : '';
+    document.getElementById('featPaid').hidden = !!info.free;
+    document.getElementById('featAmount').required = !info.free;
+    document.getElementById('featSave').textContent = info.free ? 'Start free month' : 'Save payment';
+    update(true);
+  }, true);
+  form.addEventListener('change', e => { if (e.target.name === 'months') update(true); });
+})();
+</script>

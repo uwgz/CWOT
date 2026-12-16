@@ -1,0 +1,154 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, searchbox, hint, seen_eye, asks_first %}
+{% block content %}
+{% set cur = current_business.currency %}
+{% call page_head('Orders', _m('{n} orders in {month}', n=month_orders, month=month_label) ~ ' · ' ~ month_total|amount ~ ' ' ~ cur) %}
+  {% if is_admin %}<a class="btn" href="{{ url_for('partners.index') }}">{{ icon('handshake') }}{{ _('Partners') }}</a>{% endif %}
+  <button type="button" class="btn btn-pri" data-open-modal="saleModal" data-sale-new {% if not products %}disabled data-tip="Add products in Stock first"{% endif %}>{{ icon('plus') }}{{ _('Create order') }}</button>
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {% if change is none %}{% set note, note_cls = 'Nothing to compare yet', 'flat' %}
+  {% else %}{% set note, note_cls = ('▲ ' if change >= 0 else '▼ ') ~ ('%.1f'|format(change|abs)) ~ '% vs ' ~ same_label, ('good' if change >= 0 else 'bad') %}{% endif %}
+  {{ kpi('Orders this month', 'chart', month_total|short_amount, ' ' ~ cur, note, note_cls,
+         tip='This month: ' ~ month_total|amount ~ ' ' ~ cur ~ ' · same days last month (' ~ same_label ~ '): ' ~ last_total|amount ~ ' ' ~ cur) }}
+  {{ kpi('Number of orders', 'cart', month_orders, '', 'This month') }}
+  {{ kpi('Average order', 'cash', month_average|short_amount, ' ' ~ cur, 'This month') }}
+  {{ kpi('Today', 'check', today_total|short_amount, ' ' ~ cur, _m('{n} orders', n=today_orders), 'good' if today_orders else 'flat') }}
+</div>
+
+<div class="{{ grid }}">
+  <div class="card {{ span.s8 }}">
+    {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter}) }}{% endcall %}
+    {% set chip = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold no-underline' %}
+    <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px]" role="group" aria-label="{{ _('Status') }}">
+      <a href="{{ url_for('sales.index', q=query_text or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if not step_filter and not price_filter else 'border-line text-muted hover:text-ink' }}">{{ _('All orders') }}</a>
+      <a href="{{ url_for('sales.index', step='open', q=query_text or none) }}" class="{{ chip }} {{ 'border-brand bg-brand text-white' if step_filter == 'open' else 'border-line text-muted hover:text-ink' }}">{{ _('To deliver') }}{% if step_counts.open %} · {{ step_counts.open }}{% endif %}</a>
+      <a href="{{ url_for('sales.index', step='delivered', q=query_text or none) }}" class="{{ chip }} {{ 'border-good bg-good text-white' if step_filter == 'delivered' else 'border-line text-muted hover:text-ink' }}">{{ _('Delivered') }}</a>
+      <a href="{{ url_for('sales.index', step='unpaid', q=query_text or none) }}" class="{{ chip }} {{ 'border-warn bg-warn text-white' if step_filter == 'unpaid' else 'border-line text-warn hover:border-warn' }}">{{ _('Not paid') }}{% if step_counts.unpaid %} · {{ step_counts.unpaid }}{% endif %}</a>
+    {% if is_admin %}
+      {# administrators only: orders below or above the selling prices in Stock (the others don't see these) #}
+      <span class="mx-1 h-5 w-px bg-line"></span>
+      <a href="{{ url_for('sales.index', price='under', q=query_text or none) }}" class="{{ chip }} {{ 'border-bad bg-bad text-white' if price_filter == 'under' else 'border-line text-bad hover:border-bad' }}">
+        <span class="size-2 rounded-full {{ 'bg-white' if price_filter == 'under' else 'bg-bad' }}"></span>{{ _('Underpriced') }}</a>
+      <a href="{{ url_for('sales.index', price='over', q=query_text or none) }}" class="{{ chip }} {{ 'border-sky-600 bg-sky-600 text-white' if price_filter == 'over' else 'border-line text-sky-600 hover:border-sky-600 dark:text-sky-400' }}">
+        <span class="size-2 rounded-full {{ 'bg-white' if price_filter == 'over' else 'bg-sky-500' }}"></span>{{ _('Overpriced') }}</a>
+    {% endif %}
+    </div>
+    {% if sales %}
+    {% set step_tone = {"received": "bg-sky-500/10 text-sky-700 dark:text-sky-300", "picked": "bg-violet-500/10 text-violet-700 dark:text-violet-300",
+                        "on_the_way": "bg-warn-soft text-warn", "delivered": "bg-good-soft text-good"} %}
+    {% set kept = {'q': query_text, 'step': step_filter, 'price': price_filter} %}
+    <div class="tbl"><table>
+      <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Order #') }}</th><th>{{ _('Customer') }}</th><th>{{ _('Items') }}</th><th>{{ _('Status') }}</th><th class="num">{{ _('Amount') }} ({{ cur }})</th><th><span class="sr-only">{{ _('Actions') }}</span></th></tr></thead>
+      <tbody>
+      {% for s in sales %}
+        <tr data-tip="{{ s.invoice_no }} · {{ s.items_summary }}{% if s.created_by %} · {{ _('by') }} {{ s.created_by.full_name }}{% endif %}{% if s.deliver_to %} · {{ _('Deliver to') }} {{ s.deliver_to }}{% endif %}{% if s.notes %} · {{ s.notes }}{% endif %}{% if picked.get(s.invoice_no) %} · {{ _('taken from') }} {{ picked[s.invoice_no] }}{% endif %}">
+          <td>{{ s.sold_on|short_date }}</td>
+          <td class="text-muted">{{ s.invoice_no }}</td>
+          <td><span class="flex items-center gap-2.5">{{ avatar(s.customer_name) }}<span class="min-w-0">{{ s.customer_name }}
+            {% if s.partner %}<span class="block text-[11px] text-faint">{{ s.partner.phone or s.partner.email or _('Partner') }}</span>{% endif %}</span></span></td>
+          <td><span class="inline-block max-w-[170px] truncate align-middle">{{ s.items_summary }}</span></td>
+          <td>{% if s.status %}<span class="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold {{ step_tone[s.step] }}"
+                    data-tip="{% for st in s.steps %}{{ _(st.label) }}: {{ st.at|local_time }}{% if st.user %} · {{ st.user.first_name }}{% endif %}{% if st.emailed_to %} · ✉{% endif %}{{ '\n' if not loop.last }}{% endfor %}">{{ _(s.step_label) }}</span>
+              {% else %}<span class="text-[11px] text-faint" data-tip="{{ _('Handed over at the counter') }}">{{ _('Handed over') }}</span>{% endif %}</td>
+          {% set how, diff = s.price_check if is_admin else (none, 0) %}
+          {# administrators: blue = sold above the selling prices, red = below; at the price, no colour #}
+          <td class="num {{ 'bg-bad-soft text-bad' if how == 'under' else ('bg-sky-500/10 text-sky-600 dark:text-sky-400' if how == 'over' else '') }}"
+              {% if how %}data-tip="{{ _m('{n} below the selling prices', n=(-diff)|amount ~ ' ' ~ cur) if how == 'under' else _m('{n} above the selling prices', n=diff|amount ~ ' ' ~ cur) }}"{% endif %}>
+            <b>{{ s.total|amount }}</b>
+            {% if s.pay_state == 'unpaid' %}<span class="block text-[11px] font-semibold text-warn">{{ _('Not paid') }}</span>
+            {% elif s.pending %}<span class="block text-[11px] font-semibold text-warn" data-tip="{{ _('Paid') }} {{ s.paid|amount }} · {{ _('waiting for') }} {{ s.pending|amount }}">{{ s.pending|amount }} {{ _('to pay') }}</span>{% endif %}
+            {% set back = returns.get(s.id) %}
+            {% if back %}<span class="block text-[11px] font-semibold text-bad" data-tip="{{ back.numbers|join(', ') }} · {{ _('money back') }} {{ back.refund|amount }} {{ cur }}">{{ _m('{n} returned', n=back.quantity|money) }}</span>{% endif %}</td>
+          {# The line's actions: right-click the line or press ⋯ (static/js/row-menu.js makes the menu from these) #}
+          <td class="row-actions" data-chat-find="{{ s.invoice_no }}" data-chat-q="1"
+              data-chat-about="{{ _('Order') }} {{ s.invoice_no }} — {{ s.customer_name }} — {{ s.total|amount }} {{ cur }}">
+            {{ seen_eye('sale', s.id, seen.get(('sale', s.id)), is_admin, 'sales') }}
+            <button type="button" data-open-modal="receiptModal" data-menu-main aria-label="{{ _('Print receipt') }}"
+                    {% if not can_print(s) %}disabled data-tip="{{ _('Receipts print during the first 24 hours. See it in Proof.') }}"{% endif %}
+                    data-receipt='{{ {"url": url_for("sales.receipt", ref=s.ref), "no": s.invoice_no ~ " · " ~ s.customer_name}|tojson }}'>{{ icon('print') }}</button>
+            <div data-submenu="{{ _('Change status') }}"><span class="menu-icon">{{ icon('truck') }}</span>
+              {% for k, label in statuses %}
+                <form method="post" action="{{ url_for('sales.status', ref=s.ref) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="status" value="{{ k }}">
+                  {% for name, v in kept.items() if v %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}
+                  <button type="submit" aria-label="{{ _(label) }}" {% if s.status == k %}aria-current="true" disabled{% endif %}>{{ _(label) }}</button>
+                </form>
+              {% endfor %}
+            </div>
+            {% if s.pending %}
+              <button type="button" data-open-modal="payModal" aria-label="{{ _('Pay…') }}"
+                      data-pay='{{ {"action": url_for("sales.payment", ref=s.ref), "no": s.invoice_no, "customer": s.customer_name,
+                                    "pending": s.pending|plain_amount, "pending_text": s.pending|amount, "date": s.sold_on.isoformat()}|tojson }}'>{{ icon('cash') }}</button>
+            {% endif %}
+            <button type="button" data-open-modal="proofModal" aria-label="{{ _('Proof') }}"
+                    data-proof='{{ {"url": url_for("proofs.list_proofs", kind="order", record_id=s.id), "title": s.invoice_no}|tojson }}'>{{ icon('proof') }}</button>
+            <button type="button" data-open-modal="historyModal" aria-label="{{ _('History') }}" data-history="{{ url_for('sales.order_history', ref=s.ref) }}"
+                    data-history-title="{{ _('History') }} · {{ s.invoice_no }}">{{ icon('history') }}</button>
+            <button type="button" data-open-modal="customerModal" aria-label="{{ _('Change customer') }}"
+                    data-customer='{{ {"action": url_for("sales.customer", ref=s.ref), "no": s.invoice_no, "name": s.customer_name, "partner_id": s.partner_id or ""}|tojson }}'>{{ icon('user') }}</button>
+            {% if can_return(s) %}<button type="button" data-open-modal="returnModal" data-return='{{ return_data(s)|tojson }}'
+                    aria-label="{{ _('Return…') }}">{{ icon('return') }}</button>{% endif %}
+            {% if is_admin %}
+              <button type="button" data-open-modal="saleModal" data-sale-edit='{{ sale_data(s, (later or {}).get(s.id, 0))|tojson }}'
+                      aria-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
+              <form method="post" action="{{ url_for('sales.delete', ref=s.ref) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="danger" aria-label="{{ _('Delete') }}"
+                        {{ asks_first(_m('Delete {no}?', no=s.invoice_no), 'Delete order', explain="Its items go back to stock and the income is removed from Finance. This can't be undone.", danger=true) }}>{{ icon('trash') }}</button>
+              </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="{{ hint }} mt-2.5">{{ _('Right-click an order, or press ⋮, to change its status, record a payment, print its receipt and more.') }}</p>
+    {% if sales|length == 100 %}<p class="{{ hint }} mt-2.5">Showing the latest 100.</p>{% endif %}
+    {% else %}
+      {{ empty_state('cart', 'No matches' if query_text or price_filter or step_filter else 'No orders yet',
+                     'Try another name.' if query_text else 'Create your first order — items are taken out of stock automatically.', card=false, compact=true) }}
+    {% endif %}
+  </div>
+
+  <div class="card {{ span.s4 }}">
+    {% if pending %}
+    {% call card_head('Waiting for payment') %}<b class="text-[13px] text-warn">{{ pending|sum(attribute='pending')|amount }} {{ cur }}</b>{% endcall %}
+    <div class="mb-[18px] flex flex-col divide-y divide-line">
+      {% for s in pending[:8] %}
+      <div class="flex items-center gap-2.5 py-2">
+        {{ avatar(s.customer_name) }}
+        <div class="min-w-0 flex-1"><b class="block truncate text-[13px]">{{ s.customer_name }}</b>
+          <span class="text-[11px] text-muted">{{ s.invoice_no }} · {{ s.sold_on|short_date }}</span></div>
+        <b class="text-[13px] text-warn">{{ s.pending|amount }}</b>
+        <button type="button" class="icon-btn" data-open-modal="payModal" aria-label="Receive payment for {{ s.invoice_no }}" data-tip="Receive"
+                data-pay='{{ {"action": url_for("sales.payment", ref=s.ref), "no": s.invoice_no, "customer": s.customer_name,
+                              "pending": s.pending|plain_amount, "pending_text": s.pending|amount, "date": s.sold_on.isoformat()}|tojson }}'>{{ icon('cash') }}</button>
+      </div>
+      {% endfor %}
+      {% if pending|length > 8 %}<p class="{{ hint }} pt-2">And {{ pending|length - 8 }} more in the list.</p>{% endif %}
+    </div>
+    {% endif %}
+    {% call card_head('Top customers') %}<span class="{{ hint }}">This year</span>{% endcall %}
+    {% set top = top_customers[0][1] if top_customers else 1 %}
+    {% for name, amount in top_customers %}
+      {{ bar_row(name, amount * 100 / top, avatar_color(name), amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur ~ ' this year') }}
+    {% else %}<p class="{{ hint }}">No orders this year yet.</p>{% endfor %}
+
+    {% call card_head('Top products', 'mt-[18px]') %}<span class="{{ hint }}">This month</span>{% endcall %}
+    {% set topp = top_products[0][1] if top_products else 1 %}
+    {% for name, amount in top_products %}
+      {{ bar_row(name, amount * 100 / topp, avatar_color(name), amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur ~ ' this month') }}
+    {% else %}<p class="{{ hint }}">No orders this month yet.</p>{% endfor %}
+  </div>
+</div>
+
+{% include "business/sales/_sale_modal.html" %}
+{% include "business/sales/_pay_modal.html" %}
+{% include "business/sales/_receipt_modal.html" %}
+{% include "business/sales/_return_modal.html" %}
+{% include "business/sales/_customer_modal.html" %}
+{% include "business/_history_modal.html" %}
+{% include "business/_proof_modal.html" %}
+{% endblock %}

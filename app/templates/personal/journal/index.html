@@ -1,0 +1,676 @@
+{% extends "personal/_base.html" %}
+{% from "_ui.html" import asks_first %}
+{% block title %}Journal - CountWell One{% endblock %}
+{% block title_short %}Journal{% endblock %}
+{% block body %}
+    <style>
+        /* slim scrollbar for long notes inside the reader */
+        .reader-note { scrollbar-width: thin; scrollbar-color: #cbd5e1 transparent; }
+        .reader-note::-webkit-scrollbar { width: 6px; }
+        .reader-note::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        [hidden] { display: none !important; }
+
+        /* formatted entry text (list view and reader). Tailwind resets lists, so bring the bullets back */
+        .rich-body { overflow-wrap: anywhere; }
+        .rich-body ul { list-style: disc; padding-left: 1.25rem; margin: 0.25rem 0; }
+        .rich-body ol { list-style: decimal; padding-left: 1.25rem; margin: 0.25rem 0; }
+        .rich-body b { font-weight: 700; }
+        .rich-body i { font-style: italic; }
+        .rich-body u { text-decoration: underline; }
+        .rich-body span[style*="background-color"] { border-radius: 0.2em; padding: 0 0.12em; }
+
+        /* editor in the new / edit modal */
+        .rt-box:focus-within { box-shadow: 0 0 0 2px #0f766e; border-color: transparent; }
+        .rt-box.rt-error { box-shadow: 0 0 0 2px #f87171; border-color: transparent; }
+        .rt-editor { min-height: 9rem; max-height: 40vh; overflow-y: auto; outline: none; }
+        .rt-editor:empty::before { content: attr(data-placeholder); color: #94a3b8; pointer-events: none; }
+        .rt-btn { width: 2.25rem; height: 2.25rem; display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+                  border-radius: 0.5rem; color: #475569; font-size: 0.875rem; transition: background-color .15s, color .15s; }
+        .rt-btn:hover { background: #f1f5f9; color: #0f172a; }
+        .rt-btn.is-active { background: #e2f3f0; color: #0f766e; }
+        .rt-bar { display: block; width: 1rem; height: 3px; border-radius: 2px; margin-top: 1px; }
+        .rt-swatch { width: 1.5rem; height: 1.5rem; border-radius: 9999px; border: 1px solid #cbd5e1; }
+        .rt-swatch:hover { transform: scale(1.12); }
+        .rt-swatch-clear { display: inline-flex; align-items: center; justify-content: center; background: #fff; color: #94a3b8; font-size: 0.7rem; }
+    </style>
+
+    {# ---- Quote of the day, then my favourite quotes (5 shown), managed in the pop-up below ---- #}
+    {% if quote %}
+    <figure class="mb-4 flex min-w-0 items-start gap-4 rounded-2xl border border-amber-100 border-l-4 border-l-amber-400 bg-white p-5 shadow-sm">
+        <span class="w-11 h-11 shrink-0 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center" aria-hidden="true"><i class="fa-solid fa-quote-left text-lg"></i></span>
+        <div class="min-w-0">
+            <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quote of the day</div>
+            <blockquote class="mt-1 font-serif text-lg italic leading-relaxed text-slate-800">“{{ quote.text }}”</blockquote>
+            {% if quote.author %}<figcaption class="mt-1 text-sm text-slate-500">— {{ quote.author }}</figcaption>{% endif %}
+        </div>
+    </figure>
+    {% endif %}
+
+    <section class="mb-6 min-w-0 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="mb-1.5 flex items-center gap-2">
+            <h2 class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">My quotes{% if my_quotes %} · {{ my_quotes|length }}{% endif %}</h2>
+            <button type="button" class="js-quote-open ml-auto bg-teal-700 hover:bg-teal-800 text-white font-medium text-xs px-3 py-1.5 rounded-lg shadow-sm disabled:opacity-50"
+                    data-quote="" {% if my_quotes|length >= max_own %}disabled title="That is the most: {{ max_own }}"{% endif %}><i class="fa-solid fa-plus mr-1"></i>Add quote</button>
+        </div>
+        {% if my_quotes %}
+            <ul>
+                {% for q in my_quotes %}
+                    <li class="{{ 'hidden' if loop.index > 5 else 'flex' }} items-start gap-2 border-b border-slate-100 py-2 last:border-b-0" {% if loop.index > 5 %}data-more-quote{% endif %}>
+                        <div class="min-w-0 flex-1">
+                            <div class="font-serif text-[15px] italic leading-snug text-slate-800">“{{ q.text }}”</div>
+                            {% if q.author %}<div class="mt-0.5 text-xs text-slate-400">— {{ q.author }}</div>{% endif %}
+                        </div>
+                        <button type="button" class="js-quote-open w-8 h-8 shrink-0 rounded-lg text-slate-400 hover:text-teal-800 hover:bg-teal-50" title="Edit" aria-label="Edit this quote"
+                                data-quote='{{ {"action": url_for("personal.journal.edit_quote", qid=q.id), "text": q.text, "author": q.author or ""}|tojson }}'><i class="fa-solid fa-pen text-xs"></i></button>
+                        <form method="post" action="{{ url_for('personal.journal.delete_quote', qid=q.id) }}" {{ asks_first('Delete this quote?', 'Delete') }}>
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="w-8 h-8 shrink-0 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50" title="Delete" aria-label="Delete this quote"><i class="fa-solid fa-trash-can text-xs"></i></button>
+                        </form>
+                    </li>
+                {% endfor %}
+            </ul>
+            {% if my_quotes|length > 5 %}
+                <button type="button" class="mt-1 text-xs font-semibold text-teal-800 hover:underline" id="quotes-more" data-less="Show fewer">Show all {{ my_quotes|length }}</button>
+            {% endif %}
+        {% else %}
+            <p class="text-sm leading-relaxed text-slate-500">Add your favourite quotes: each day, one of them is your quote of the day.</p>
+        {% endif %}
+    </section>
+
+    <div class="flex flex-wrap justify-between items-center gap-4 mb-8">
+        <p class="text-slate-500 text-sm">Write down your thoughts. Practice to write down everything.</p>
+        <div class="flex items-center gap-3">
+            {% if entries %}
+                <button type="button" id="open-scroll-view" class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap flex items-center gap-2">
+                    <i class="fa-solid fa-expand text-xs"></i> Scroll<span class="hidden sm:inline"> View</span>
+                </button>
+            {% endif %}
+            <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap" id="journal-new">+ New<span class="hidden sm:inline"> entry</span></button>
+        </div>
+    </div>
+
+    <form method="get" action="{{ url_for('personal.journal.index') }}" class="mb-6">
+        <input type="search" name="q" id="journal-q" value="{{ q }}" placeholder="Search entries…"
+               class="w-full sm:w-72 px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+    </form>
+
+    {% if entries %}
+        <!-- Standard list view -->
+        <div class="space-y-4">
+            {% for e in entries %}
+                <article class="js-entry bg-white p-6 rounded-2xl border border-slate-200 shadow-sm transition-shadow"
+                         data-date="{{ e.created_at.strftime('%Y-%m-%d') }}">
+                    <div class="flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <h2 class="text-lg font-semibold text-slate-900 truncate">{{ e.title }}</h2>
+                            <p class="text-xs text-slate-500 mt-1">
+                                {{ e.created_at.strftime('%b %d, %Y') }}{% if e.mood %} · {{ e.mood }}{% endif %}
+                            </p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button"
+                                    class="js-edit-entry text-slate-400 hover:text-teal-700 hover:bg-teal-50 p-2 rounded-lg transition-colors"
+                                    title="Edit entry" aria-label="Edit entry"
+                                    data-action="{{ url_for('personal.journal.edit', entry_id=e.id) }}"
+                                    data-title="{{ e.title }}" data-body="{{ e.body|journal_edit_html }}" data-mood="{{ e.mood or '' }}">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
+                            <button type="button"
+                                    class="js-delete-entry text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors"
+                                    title="Delete entry" aria-label="Delete entry"
+                                    data-action="{{ url_for('personal.journal.delete', entry_id=e.id) }}">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="rich-body mt-4 text-sm text-slate-700 leading-relaxed">{{ e.body|journal_html }}</div>
+                </article>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm text-center">
+            <p class="text-slate-900 font-semibold mb-1">{{ _('No entries match your search' if q else 'No entries yet') }}</p>
+            {% if not q %}
+                <p class="text-sm text-slate-500 mb-5">Start your journal with your first entry.</p>
+                <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm" id="journal-new-empty">+ New entry</button>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- Calendar -->
+    <section class="mt-10 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm max-w-md" aria-label="Calendar">
+        <div class="flex items-center justify-between mb-4">
+            <h2 id="cal-title" class="text-base font-semibold text-slate-900"></h2>
+            <div class="flex items-center gap-1">
+                <button type="button" id="cal-prev" class="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors" aria-label="Previous month">
+                    <i class="fa-solid fa-chevron-left text-xs"></i>
+                </button>
+                <button type="button" id="cal-today" class="px-2.5 h-8 rounded-lg text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors">Today</button>
+                <button type="button" id="cal-next" class="w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors" aria-label="Next month">
+                    <i class="fa-solid fa-chevron-right text-xs"></i>
+                </button>
+            </div>
+        </div>
+        <div class="grid grid-cols-7 gap-1 text-center text-xs font-medium text-slate-400 mb-1">
+            <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+        </div>
+
+        <div id="cal-grid" class="grid grid-cols-7 gap-1"></div>
+        
+        <p class="mt-4 text-xs text-slate-400">
+            <span class="inline-block w-1.5 h-1.5 rounded-full bg-teal-700 align-middle mr-1"></span>Day with an entry.
+            <i class="fa-solid fa-retweet text-emerald-600 align-middle mx-1" style="font-size:10px"></i>Recurring transaction due (hover for details).
+            Click a day to jump to it, or to write a new one.
+        </p>
+    </section>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    {% if entries %}
+    <!-- Full-screen reader: one note per screen, works on every screen size and in day/night mode -->
+    <dialog id="reader-modal" class="fixed inset-0 z-50 w-full h-full">
+        <div class="w-full h-full flex flex-col bg-slate-50" style="padding-top: env(safe-area-inset-top);">
+
+            <!-- Top bar -->
+            <div class="shrink-0 bg-white border-b border-slate-200">
+                <div class="flex items-center justify-between gap-3 px-4 sm:px-6 h-14">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <span class="w-2.5 h-2.5 rounded-full bg-teal-700 shrink-0"></span>
+                        <span class="text-sm font-semibold text-slate-700 truncate">Journal Reader</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                        <!-- small screens: counter and prev/next live in the top bar -->
+                        <span class="reader-count md:hidden text-xs font-medium text-slate-500 tabular-nums mr-2"></span>
+                        <button type="button" class="reader-prev md:hidden w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed" aria-label="Previous note" title="Previous note">
+                            <i class="fa-solid fa-chevron-up"></i>
+                        </button>
+                        <button type="button" class="reader-next md:hidden w-9 h-9 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed" aria-label="Next note" title="Next note">
+                            <i class="fa-solid fa-chevron-down"></i>
+                        </button>
+                        <button type="button" class="w-9 h-9 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors ml-1" data-close aria-label="Close reader" title="Close (Esc)">
+                            <i class="fa-solid fa-xmark text-lg"></i>
+                        </button>
+                    </div>
+                </div>
+                <div class="h-0.5 bg-slate-100">
+                    <div id="reader-bar" class="h-full bg-teal-700 transition-all duration-300" style="width:0"></div>
+                </div>
+            </div>
+
+            <!-- One note per screen (snaps) -->
+            <div id="reader-scroll" class="flex-1 min-h-0 overflow-y-auto snap-y snap-mandatory focus:outline-none" tabindex="0">
+                {% for e in entries %}
+                    <section class="reader-slide h-full w-full snap-start snap-always flex items-center justify-center px-4 py-5 sm:px-8 sm:py-8">
+                        <article class="bg-white border border-slate-200 rounded-2xl shadow-lg w-full max-w-2xl max-h-full flex flex-col overflow-hidden">
+                            <header class="shrink-0 px-6 pt-6 pb-4 sm:px-9 sm:pt-8 border-b border-slate-100">
+                                <span class="inline-block text-xs font-semibold px-3 py-1 rounded-full bg-teal-50 text-teal-800 border border-teal-100">
+                                    {{ e.created_at.strftime('%b %d, %Y') }}{% if e.mood %} · {{ e.mood }}{% endif %}
+                                </span>
+                                <h2 class="mt-3 text-xl sm:text-2xl font-bold text-slate-900 break-words">{{ e.title }}</h2>
+                            </header>
+                            <!-- long notes scroll inside the card -->
+                            <div class="reader-note min-h-0 flex-1 overflow-y-auto px-6 py-5 sm:px-9 sm:py-6" tabindex="0">
+                                <div class="rich-body text-base text-slate-700 leading-relaxed break-words">{{ e.body|journal_html }}</div>
+                            </div>
+                        </article>
+                    </section>
+                {% endfor %}
+            </div>
+
+            <!-- large screens: Back / Next below the notes -->
+            <div class="hidden md:flex shrink-0 items-center justify-center gap-4 px-6 py-4 bg-white border-t border-slate-200" style="padding-bottom: max(1rem, env(safe-area-inset-bottom));">
+                <button type="button" class="reader-prev inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 shadow-sm transition-colors disabled:opacity-40 disabled:hover:bg-white disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-arrow-left text-xs"></i> Back
+                </button>
+                <span class="reader-count min-w-[4.5rem] text-center text-sm font-medium text-slate-500 tabular-nums"></span>
+                <button type="button" class="reader-next inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-medium bg-teal-700 text-white hover:bg-teal-800 shadow-sm transition-colors disabled:opacity-40 disabled:hover:bg-teal-700 disabled:cursor-not-allowed">
+                    Next <i class="fa-solid fa-arrow-right text-xs"></i>
+                </button>
+            </div>
+        </div>
+    </dialog>
+    {% endif %}
+
+    <!-- New / edit entry modal -->
+    <dialog id="journal-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900" id="journal-modal-title">New entry</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" id="journal-form" action="{{ url_for('personal.journal.create') }}" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Title</label>
+                    <input name="title" type="text" required maxlength="200" pattern=".*\S.*" title="Please enter a title" placeholder="Title"
+                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" id="rt-label">Entry</label>
+                    <input type="hidden" name="body" id="rt-body">
+                    <div class="rt-box relative border border-slate-200 rounded-lg bg-white transition-shadow" id="rt-box">
+                        <!-- Formatting toolbar -->
+                        <div class="flex items-center gap-0.5 px-1.5 py-1 border-b border-slate-100" id="rt-toolbar" role="toolbar" aria-label="Text formatting">
+                            <button type="button" class="rt-btn" data-cmd="bold" title="Bold (Ctrl+B)" aria-label="Bold"><i class="fa-solid fa-bold"></i></button>
+                            <button type="button" class="rt-btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><i class="fa-solid fa-italic"></i></button>
+                            <button type="button" class="rt-btn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><i class="fa-solid fa-underline"></i></button>
+                            <span class="w-px h-5 bg-slate-200 mx-1"></span>
+                            <button type="button" class="rt-btn" data-palette="foreColor" title="Text color" aria-label="Text color">
+                                <span class="font-bold leading-none">A</span><span class="rt-bar" id="rt-bar-text" style="background:#334155"></span>
+                            </button>
+                            <button type="button" class="rt-btn" data-palette="hiliteColor" title="Highlight" aria-label="Highlight">
+                                <i class="fa-solid fa-fill-drip leading-none"></i><span class="rt-bar" id="rt-bar-hl" style="background:#fef08a"></span>
+                            </button>
+                            <span class="w-px h-5 bg-slate-200 mx-1"></span>
+                            <button type="button" class="rt-btn" data-cmd="insertUnorderedList" title="Bulleted list" aria-label="Bulleted list"><i class="fa-solid fa-list-ul"></i></button>
+                        </div>
+                        <!-- Color picker popover (filled by the script) -->
+                        <div id="rt-palette" hidden class="absolute z-10 left-2 top-11 flex flex-wrap items-center gap-1.5 p-2 max-w-[16rem] bg-white border border-slate-200 rounded-xl shadow-lg"></div>
+                        <div id="rt-editor" class="rt-editor rich-body px-3.5 py-2 text-sm text-slate-900 leading-relaxed"
+                             contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="rt-label"
+                             data-placeholder="What's on your mind?"></div>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Mood</label>
+                    <select name="mood" required
+                            class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        <option value="" disabled selected>Select a mood</option>
+                        {% for m in moods %}
+                            <option value="{{ m }}">{{ m }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" id="journal-submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Save entry</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Delete entry popup -->
+    <dialog id="journal-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete entry?</h2>
+                    <p class="text-sm text-slate-500 mt-1">This entry will be removed. This cannot be undone.</p>
+                </div>
+            </div>
+
+            <form method="post" id="journal-delete-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete</button>
+            </form>
+        </div>
+    </dialog>
+
+    {# ---- Add / edit a favourite quote ---- #}
+    <dialog id="quote-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900" id="quote-modal-title">Add quote</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" id="quote-form" action="{{ url_for('personal.journal.add_quote') }}" class="space-y-4" autocomplete="off">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="quote-text">Quote</label>
+                    <textarea id="quote-text" name="text" required maxlength="400" rows="4" placeholder="e.g. Little by little, a little becomes a lot."
+                              class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600"></textarea>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="quote-author">Who said it <span class="font-normal text-slate-400">(optional)</span></label>
+                    <input id="quote-author" name="author" maxlength="120" placeholder="e.g. My grandmother"
+                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600">
+                </div>
+                <p class="text-xs text-slate-400">Each day, one of your quotes is your quote of the day.</p>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" id="quote-submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Add quote</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    /* ----- My quotes: the pop-up (Add quote, or a quote's Edit) and "Show all" ----- */
+    const modal = document.getElementById("quote-modal"), form = document.getElementById("quote-form");
+    const addUrl = form.action, text = form.elements.text, author = form.elements.author;
+    document.querySelectorAll(".js-quote-open").forEach(b => b.addEventListener("click", () => {
+        const q = b.dataset.quote ? JSON.parse(b.dataset.quote) : null;
+        form.action = q ? q.action : addUrl;
+        text.value = q ? q.text : ""; author.value = q ? q.author : "";
+        document.getElementById("quote-modal-title").textContent = q ? "Edit quote" : "Add quote";
+        document.getElementById("quote-submit").textContent = q ? "Save" : "Add quote";
+        modal.showModal(); text.focus();
+    }));
+    form.addEventListener("submit", e => { if (!text.value.trim()) { e.preventDefault(); text.focus(); } });
+    const more = document.getElementById("quotes-more");
+    if (more) {
+        const all = more.textContent;
+        more.addEventListener("click", () => {
+            const open = more.dataset.open !== "1";
+            document.querySelectorAll("[data-more-quote]").forEach(li => { li.classList.toggle("hidden", !open); li.classList.toggle("flex", open); });
+            more.dataset.open = open ? "1" : ""; more.textContent = open ? more.dataset.less : all;
+        });
+    }
+})();
+</script>
+<script>
+(function () {
+    const modal = document.getElementById("journal-modal");
+    const form = document.getElementById("journal-form");
+    const createUrl = "{{ url_for('personal.journal.create') }}";
+
+    /* ----- Rich text editor (bold, italic, underline, colours, bullet list) ----- */
+    const editor = document.getElementById("rt-editor");
+    const editorBox = document.getElementById("rt-box");
+    const bodyInput = document.getElementById("rt-body");
+    const toolbar = document.getElementById("rt-toolbar");
+    const palette = document.getElementById("rt-palette");
+    const TEXT_DEFAULT = "#334155";
+    const PALETTES = {
+        foreColor: [
+            { name: "Default", value: "", reset: TEXT_DEFAULT },
+            { name: "Red", value: "#dc2626" }, { name: "Orange", value: "#ea580c" },
+            { name: "Green", value: "#16a34a" }, { name: "Blue", value: "#2563eb" },
+            { name: "Purple", value: "#9333ea" }, { name: "Pink", value: "#db2777" },
+            { name: "Gray", value: "#64748b" }
+        ],
+        hiliteColor: [
+            { name: "No highlight", value: "", reset: "transparent" },
+            { name: "Yellow", value: "#fef08a" }, { name: "Green", value: "#bbf7d0" },
+            { name: "Blue", value: "#bfdbfe" }, { name: "Pink", value: "#fbcfe8" },
+            { name: "Orange", value: "#fed7aa" }, { name: "Purple", value: "#e9d5ff" }
+        ]
+    };
+    const barFor = { foreColor: document.getElementById("rt-bar-text"), hiliteColor: document.getElementById("rt-bar-hl") };
+    let savedRange = null;   // the selection inside the editor, kept while a toolbar button has the focus
+    let paletteCmd = null;
+
+    document.execCommand("defaultParagraphSeparator", false, "div");
+
+    function setEditorHtml(html) {
+        editor.innerHTML = html;   // html was cleaned on the server
+        savedRange = null;
+        editorBox.classList.remove("rt-error");
+        closePalette();
+        refreshState();
+    }
+
+    function refreshState() {
+        toolbar.querySelectorAll("[data-cmd]").forEach(btn => {
+            let on = false;
+            try { on = document.queryCommandState(btn.dataset.cmd); } catch (e) { /* not supported */ }
+            btn.classList.toggle("is-active", on);
+        });
+    }
+
+    document.addEventListener("selectionchange", () => {
+        const sel = window.getSelection();
+        if (sel.rangeCount && editor.contains(sel.anchorNode)) {
+            savedRange = sel.getRangeAt(0).cloneRange();
+            refreshState();
+        }
+    });
+
+    function run(cmd, value) {
+        editor.focus();
+        if (savedRange) {
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(savedRange);
+        }
+        // colours are written as CSS (<span style>), the rest as plain <b> <i> <u> <ul>
+        document.execCommand("styleWithCSS", false, cmd === "foreColor" || cmd === "hiliteColor");
+        document.execCommand(cmd, false, value === undefined ? null : value);
+        refreshState();
+    }
+
+    function closePalette() {
+        palette.hidden = true;
+        paletteCmd = null;
+    }
+
+    function openPalette(cmd, anchor) {
+        if (paletteCmd === cmd) { closePalette(); return; }
+        paletteCmd = cmd;
+        palette.innerHTML = "";
+        PALETTES[cmd].forEach(c => {
+            const sw = document.createElement("button");
+            sw.type = "button";
+            sw.className = "rt-swatch" + (c.value ? "" : " rt-swatch-clear");
+            sw.title = c.name;
+            sw.setAttribute("aria-label", c.name);
+            if (c.value) sw.style.background = c.value; else sw.innerHTML = '<i class="fa-solid fa-ban"></i>';
+            sw.addEventListener("click", () => {
+                run(cmd, c.value || c.reset);
+                barFor[cmd].style.background = c.value || (cmd === "foreColor" ? TEXT_DEFAULT : "transparent");
+                closePalette();
+            });
+            palette.appendChild(sw);
+        });
+        palette.style.left = Math.max(anchor.offsetLeft - 4, 4) + "px";
+        palette.hidden = false;
+    }
+
+    // keep the text selection while a toolbar button or colour is pressed
+    [toolbar, palette].forEach(el => el.addEventListener("mousedown", e => e.preventDefault()));
+    toolbar.addEventListener("click", e => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        if (btn.dataset.cmd) { closePalette(); run(btn.dataset.cmd); }
+        else if (btn.dataset.palette) openPalette(btn.dataset.palette, btn);
+    });
+    document.addEventListener("mousedown", e => {
+        if (!palette.hidden && !palette.contains(e.target) && !toolbar.contains(e.target)) closePalette();
+    });
+
+    // paste as plain text so nothing foreign (fonts, links, page styles) comes in
+    editor.addEventListener("paste", e => {
+        e.preventDefault();
+        const text = (e.clipboardData || window.clipboardData).getData("text/plain");
+        document.execCommand("insertText", false, text);
+    });
+    editor.addEventListener("input", () => {
+        editorBox.classList.remove("rt-error");
+        // browsers leave a stray <br> behind once everything is deleted, which would hide the placeholder
+        if (!editor.textContent.trim() && !editor.querySelector("li")) editor.innerHTML = "";
+    });
+    editor.addEventListener("keyup", refreshState);
+    editor.addEventListener("mouseup", refreshState);
+
+    form.addEventListener("submit", e => {
+        if (!editor.textContent.replace(/\u00a0/g, " ").trim()) {
+            e.preventDefault();
+            editorBox.classList.add("rt-error");
+            editor.focus();
+            return;
+        }
+        bodyInput.value = editor.innerHTML;
+    });
+
+    function openForm(opts) {
+        form.action = opts.action;
+        form.title.value = opts.title || "";
+        setEditorHtml(opts.body || "");
+        form.mood.value = opts.mood || "";
+        document.getElementById("journal-modal-title").textContent = opts.heading;
+        document.getElementById("journal-submit").textContent = opts.submit;
+        modal.showModal();
+    }
+    function openNew() {
+        openForm({ action: createUrl, heading: "New entry", submit: "Save entry" });
+    }
+
+    ["journal-new", "journal-new-empty"].forEach(id => {
+        const b = document.getElementById(id);
+        if (b) b.addEventListener("click", openNew);
+    });
+
+    document.querySelectorAll(".js-edit-entry").forEach(btn => btn.addEventListener("click", () => {
+        openForm({
+            action: btn.dataset.action, title: btn.dataset.title, body: btn.dataset.body,
+            mood: btn.dataset.mood, heading: "Edit entry", submit: "Update entry"
+        });
+    }));
+
+    const delModal = document.getElementById("journal-delete-modal");
+    document.querySelectorAll(".js-delete-entry").forEach(btn => btn.addEventListener("click", () => {
+        document.getElementById("journal-delete-form").action = btn.dataset.action;
+        delModal.showModal();
+    }));
+
+    /* ----- Reader: one note per screen ----- */
+    const reader = document.getElementById("reader-modal");
+    const openBtn = document.getElementById("open-scroll-view");
+    if (!reader || !openBtn) return;
+
+    const scroller = document.getElementById("reader-scroll");
+    const counts = reader.querySelectorAll(".reader-count");
+    const bar = document.getElementById("reader-bar");
+    const prevs = reader.querySelectorAll(".reader-prev");
+    const nexts = reader.querySelectorAll(".reader-next");
+    const total = reader.querySelectorAll(".reader-slide").length;
+
+    function current() {
+        const i = Math.round(scroller.scrollTop / Math.max(scroller.clientHeight, 1));
+        return Math.min(Math.max(i, 0), total - 1);
+    }
+    function update() {
+        const i = current();
+        counts.forEach(c => { c.textContent = (i + 1) + " / " + total; });
+        bar.style.width = ((i + 1) / total * 100) + "%";
+        prevs.forEach(b => { b.disabled = i === 0; });
+        nexts.forEach(b => { b.disabled = i === total - 1; });
+    }
+    function go(step) {
+        const target = Math.min(Math.max(current() + step, 0), total - 1);
+        scroller.scrollTo({ top: target * scroller.clientHeight, behavior: "smooth" });
+    }
+
+    openBtn.addEventListener("click", () => {
+        reader.showModal();
+        scroller.scrollTop = 0;
+        reader.querySelectorAll(".reader-note").forEach(n => { n.scrollTop = 0; });
+        update();
+        scroller.focus({ preventScroll: true });
+    });
+    scroller.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    prevs.forEach(b => b.addEventListener("click", () => go(-1)));
+    nexts.forEach(b => b.addEventListener("click", () => go(1)));
+
+    // Left/Right arrows move between notes; Esc closes (native dialog behaviour)
+    reader.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+        if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+    });
+})();
+</script>
+
+<!-- Calendar -->
+<script>
+(function () {
+    const entryDates = {{ entry_dates|tojson }};
+    const journalUrl = "{{ url_for('personal.journal.index') }}";
+    const grid = document.getElementById("cal-grid");
+    const title = document.getElementById("cal-title");
+    const now = new Date();
+    let year = now.getFullYear(), month = now.getMonth();
+    const recurring = {{ recurring_dates|tojson }};
+
+    const pad = n => String(n).padStart(2, "0");
+    const keyOf = (y, m, d) => y + "-" + pad(m + 1) + "-" + pad(d);
+
+    function render() {
+        title.textContent = new Date(year, month, 1).toLocaleDateString(undefined, { month: "long", year: "numeric" });
+        grid.innerHTML = "";
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const todayKey = keyOf(now.getFullYear(), now.getMonth(), now.getDate());
+
+        for (let i = 0; i < firstDay; i++) grid.appendChild(document.createElement("span"));
+
+        for (let d = 1; d <= daysInMonth; d++) {
+            const key = keyOf(year, month, d);
+            const count = entryDates[key] || 0;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.dataset.date = key;
+            btn.className = "relative h-10 rounded-lg text-sm transition-colors " +
+                (key === todayKey ? "bg-teal-700 text-white hover:bg-teal-800 font-semibold" : "text-slate-700 hover:bg-slate-100");
+            btn.textContent = d;
+            const rec = recurring[key] || [];
+            const tips = [];
+            if (count) tips.push(count + (count === 1 ? " entry" : " entries"));
+            rec.forEach(r => tips.push("Repeats " + r.freq + ": " + r.type + " · " + r.category + " (" +
+                (r.kind === "income" ? "+" : "-") + r.amount + ")"));
+            if (tips.length) btn.title = tips.join("\n");
+
+            if (count || rec.length) {
+                const marks = document.createElement("span");
+                marks.className = "absolute bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-0.5";
+                if (count) {
+                    const dot = document.createElement("span");
+                    dot.className = "w-1.5 h-1.5 rounded-full " + (key === todayKey ? "bg-white" : "bg-teal-700");
+                    marks.appendChild(dot);
+                }
+                if (rec.length) {
+                    const icon = document.createElement("i");
+                    icon.className = "fa-solid fa-retweet leading-none " + (key === todayKey ? "text-white" : "text-emerald-600");
+                    icon.style.fontSize = "9px";
+                    marks.appendChild(icon);
+                }
+                btn.appendChild(marks);
+            }
+            btn.addEventListener("click", () => onDay(key, count));
+            grid.appendChild(btn);
+        }
+    }
+
+    function highlight(el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-teal-600");
+        setTimeout(() => el.classList.remove("ring-2", "ring-teal-600"), 1800);
+    }
+
+    function onDay(key, count) {
+        if (!count) {
+            document.getElementById("journal-new").click();   // opens the New entry modal
+            return;
+        }
+        const el = document.querySelector('.js-entry[data-date="' + key + '"]');
+        if (el) highlight(el);
+        else window.location = journalUrl + "#date-" + key;   // hidden by the search filter: show everything
+    }
+
+    document.getElementById("cal-prev").addEventListener("click", () => { if (--month < 0) { month = 11; year--; } render(); });
+    document.getElementById("cal-next").addEventListener("click", () => { if (++month > 11) { month = 0; year++; } render(); });
+    document.getElementById("cal-today").addEventListener("click", () => { year = now.getFullYear(); month = now.getMonth(); render(); });
+
+    // arriving from a filtered search via a calendar click
+    const m = location.hash.match(/^#date-(\d{4}-\d{2}-\d{2})$/);
+    if (m) {
+        const el = document.querySelector('.js-entry[data-date="' + m[1] + '"]');
+        if (el) highlight(el);
+    }
+
+    render();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,38 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, empty_state, hint %}
+
+{% block content %}
+{% include "business/surveys/_tabs.html" %}
+{% call page_head('Surveys', 'Questions people answer from a link on their phone') %}
+  <a class="btn btn-pri" href="{{ url_for('surveys.new') }}">{{ icon('plus') }}New survey</a>
+{% endcall %}
+
+{% if surveys %}
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
+  {% for s in surveys %}
+    {% set n = counts.get(s.id, 0) %}
+    <div class="card flex min-w-0 flex-col gap-3">
+      <a class="flex items-start gap-3 text-ink no-underline group" href="{{ url_for('surveys.results', code=s.token) }}">
+        <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand3-soft text-brand3-text [&_svg]:size-[19px]">{{ icon('survey') }}</span>
+        <span class="min-w-0 flex-1">
+          <b class="block truncate group-hover:text-brand group-hover:underline">{{ s.title }}</b>
+          <span class="block text-xs text-muted">{{ s.questions|length }} {{ 'question' if s.questions|length == 1 else 'questions' }} · {{ s.created_at|short_date }}</span>
+        </span>
+        <span class="badge {{ 'badge-good' if s.is_open else '' }}">{{ _('Open' if s.is_open else 'Closed') }}</span>
+      </a>
+      <div class="flex items-end justify-between gap-2">
+        <div><div class="text-2xl font-bold tracking-tight">{{ n }}</div><div class="text-xs text-muted">{{ 'answer' if n == 1 else 'answers' }}</div></div>
+        <div class="row-actions flex gap-1.5">
+          <a class="btn btn-sm" href="{{ url_for('surveys.results', code=s.token) }}" data-menu-main data-menu-label="{{ _('Results') }}">{{ icon('chart') }}Results</a>
+          <button type="button" class="btn btn-sm" data-copy="{{ link_of(s) }}" data-copied="Link copied" data-menu-label="{{ _('Copy link') }}">{{ icon('copy') }}Link</button>
+        </div>
+      </div>
+    </div>
+  {% endfor %}
+  </div>
+{% else %}
+  {% call empty_state('survey', 'No surveys yet', 'Write a few questions, then send the link by WhatsApp or SMS. People answer on their phone without an account, and you see every answer here.') %}
+    <a class="btn btn-pri" href="{{ url_for('surveys.new') }}">{{ icon('plus') }}New survey</a>
+  {% endcall %}
+{% endif %}
+{% endblock %}

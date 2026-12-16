@@ -1,0 +1,60 @@
+{# The clock-in pop-up (punch.py should_remind): "hint" once a day, or "required" on every page until clocked in. #}
+{% set mode = clock_reminder() %}
+{% if mode %}
+{% set required = mode == 'required' %}
+<div class="fixed inset-x-0 bottom-0 top-[calc(52px+env(safe-area-inset-top))] z-[35] flex justify-center px-4 pt-6
+            {{ 'bg-black/45 backdrop-blur-[2px]' if required else 'pointer-events-none' }}" data-noprint id="clockReminderWrap"
+     style="{{ 'animation: fade .25s both' if required else '' }}">
+  <a href="{{ url_for('reports.punch') }}" id="clockReminder" data-mode="{{ mode }}"
+     aria-label="{{ _('You must clock in before using the app. Tap to open Punch.') if required else _('Remember to clock in. Tap to open Punch.') }}"
+     class="pointer-events-auto relative flex h-fit w-full max-w-[560px] cursor-pointer items-center gap-4 rounded-2xl border-[3px] border-bad bg-surface px-5 py-4 text-ink no-underline shadow-pop sm:gap-6 sm:px-7 sm:py-5"
+     style="animation: clockIn .45s cubic-bezier(.2,.9,.3,1.2) both; transition: transform .45s ease-in, opacity .45s ease-in">
+    <span class="grid size-16 flex-none place-items-center rounded-full bg-good-soft text-good sm:size-20 [&_svg]:size-10 sm:[&_svg]:size-12">{{ icon('clock') }}</span>
+    <span class="min-w-0 flex-1">
+      <b class="block text-2xl leading-tight font-bold text-good sm:text-3xl">{{ _('Clock in') }}</b>
+      {% if required %}
+        <span class="mt-1 block text-[13px] text-muted">{{ _m('{name}, clock in to start using the app today.', name=current_user.first_name) }}</span>
+      {% else %}
+        <span class="mt-1 block text-[13px] text-muted">{{ _m('Good day, {name}. You haven’t clocked in yet today.', name=current_user.first_name) }}</span>
+      {% endif %}
+      <span class="mt-1.5 inline-block text-[13px] font-semibold text-brand">{{ _('Tap here to go to Punch') }} →</span>
+    </span>
+    {# the arrow bounces upward. Optional: a tap on it only sends the pop-up away. Required: it goes to Punch like the rest. #}
+    <span {% if not required %}role="button" tabindex="0" data-dismiss aria-label="{{ _('Close') }}" data-tip="{{ _('Close') }}"{% endif %}
+          class="grid size-14 flex-none place-items-center">{# stays still, so it's easy to tap; the circle inside bounces #}
+      <span class="grid size-12 place-items-center rounded-full bg-bad text-white shadow-md motion-safe:animate-bounce">
+        <svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </span>
+    </span>
+  </a>
+</div>
+<style>@keyframes clockIn { from { opacity: 0; transform: translateY(-24px) scale(.96); } }</style>
+<script>
+(function () {
+  const box = document.getElementById('clockReminder'); if (!box) return;
+  const wrap = document.getElementById('clockReminderWrap'), required = box.dataset.mode === 'required';
+  if (!required) {
+    const KEY = 'cw-clock-reminded-' + {{ current_user.id|tojson }}, day = new Date().toDateString();
+    try { if (localStorage.getItem(KEY) === day) { wrap.remove(); return; }    // (a page kept for offline use)
+          localStorage.setItem(KEY, day); } catch (e) { /* private mode */ }
+  }
+  function slideUp(then) {
+    box.style.animation = 'none';
+    box.style.transform = 'translateY(-160%)'; box.style.opacity = '0';
+    setTimeout(then, 430);
+  }
+  const close = () => slideUp(() => wrap.remove());
+  box.addEventListener('click', e => {
+    e.preventDefault(); e.stopPropagation();          // (Punch opens after the slide, not at once)
+    if (!required && e.target.closest('[data-dismiss]')) { close(); return; }
+    slideUp(() => { window.location.href = box.href; });
+  });
+  box.addEventListener('keydown', e => {
+    if (required) return;
+    if (e.key === 'Escape' || (e.target.closest('[data-dismiss]') && (e.key === 'Enter' || e.key === ' '))) {
+      e.preventDefault(); e.stopPropagation(); close();
+    }
+  });
+})();
+</script>
+{% endif %}

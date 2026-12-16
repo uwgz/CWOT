@@ -1,0 +1,390 @@
+/* CountWell One styles (Tailwind CSS v4): colour tokens (light and dark) and a few @apply building blocks.
+   Build: npm run build:css (→ public/static/css/app.css) */
+@import "tailwindcss";
+
+@source "../templates";
+@source "../../public/static/js";
+@source "../utils/ui.py";
+
+/* Dark mode follows <html data-theme="dark"> (set from the saved choice or the device setting) */
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/* ---------- 1. Tokens: bg-surface, text-muted, border-line, bg-brand, text-good … ---------- */
+@theme inline {
+  /* San Francisco on Apple devices, Segoe UI Variable on Windows, Roboto on Android */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+  --breakpoint-wide: 72rem;
+
+  --color-bar: var(--c-bar);
+  --color-brand: var(--c-brand);
+  --color-brand-soft: var(--c-brand-soft);
+  --color-brand2: var(--c-brand2);
+  --color-brand2-soft: var(--c-brand2-soft);
+  --color-brand2-ink: var(--c-brand2-ink);
+  --color-brand2-text: var(--c-brand2-text);
+  --color-brand3: var(--c-brand3);
+  --color-brand3-soft: var(--c-brand3-soft);
+  --color-brand3-ink: var(--c-brand3-ink);
+  --color-brand3-text: var(--c-brand3-text);
+  --color-canvas: var(--c-canvas);
+  --color-subtle: var(--c-subtle);
+  --color-surface: var(--c-surface);
+  --color-ink: var(--c-ink);
+  --color-muted: var(--c-muted);
+  --color-faint: var(--c-faint);
+  --color-line: var(--c-line);
+  --color-hover: var(--c-hover);
+  --color-good: var(--c-good);
+  --color-good-soft: var(--c-good-soft);
+  --color-bad: var(--c-bad);
+  --color-bad-soft: var(--c-bad-soft);
+  --color-warn: var(--c-warn);
+  --color-warn-soft: var(--c-warn-soft);
+  --color-tip: var(--c-tip);
+  --color-tip-ink: var(--c-tip-ink);
+
+  --shadow-card: var(--c-shadow);
+  --shadow-pop: var(--c-shadow-pop);
+
+  --animate-pop: pop .18s ease;
+  --animate-fade: fade .15s ease;
+}
+@keyframes pop { from { opacity: 0; transform: translateY(10px) scale(.98); } }
+@keyframes fade { from { opacity: 0; } }
+
+:root {
+  /* Quiet greys, one hairline, soft layered shadows (the businesses' own colours replace brand, brand2, brand3) */
+  --c-bar: #0a2a31; --c-brand: #0f766e; --c-brand-soft: #e2f3f0;
+  --c-brand2: #f5b229; --c-brand2-soft: #fdf3dc; --c-brand2-ink: #1d1d1f; --c-brand2-text: #8a5c00;
+  --c-brand3: #0d9488; --c-brand3-soft: #ddf0ee; --c-brand3-ink: #1d1d1f; --c-brand3-text: #0c857a;
+  --c-canvas: #f5f5f7; --c-subtle: #fafafb; --c-surface: #ffffff;
+  --c-ink: #1d1d1f; --c-muted: #6e6e73; --c-faint: #8e8e93;
+  --c-line: #e5e5ea; --c-hover: #f0f0f3;
+  --c-good: #1a8a4a; --c-good-soft: #e5f5ec;
+  --c-bad: #d70015; --c-bad-soft: #fde9eb;
+  --c-warn: #b25000; --c-warn-soft: #fff1e0;
+  --c-tip: #1d1d1f; --c-tip-ink: #ffffff;
+  --c-shadow: 0 1px 1px rgb(0 0 0 / .02), 0 6px 20px -10px rgb(0 0 0 / .12);
+  --c-shadow-pop: 0 2px 6px rgb(0 0 0 / .04), 0 24px 56px -16px rgb(0 0 0 / .28);
+}
+[data-theme=dark] {
+  color-scheme: dark;
+  --c-bar: #0c2f36; --c-brand: #129486; --c-brand-soft: #16363a;
+  --c-brand2: #f5b229; --c-brand2-soft: #4d3d1c; --c-brand2-ink: #1f2328; --c-brand2-text: #f5b229;
+  --c-brand3: #0d9488; --c-brand3-soft: #204040; --c-brand3-ink: #1f2328; --c-brand3-text: #259f94;
+  --c-canvas: #0f0f11; --c-subtle: #18181b; --c-surface: #1c1c1e;
+  --c-ink: #f5f5f7; --c-muted: #a1a1a6; --c-faint: #76767c;
+  --c-line: #2e2e32; --c-hover: #2a2a2e;
+  --c-good: #34d399; --c-good-soft: rgb(52 211 153 / .14);
+  --c-bad: #f87171; --c-bad-soft: rgb(248 113 113 / .15);
+  --c-warn: #fbbf24; --c-warn-soft: rgb(251 191 36 / .14);
+  --c-tip: #f3f4f6; --c-tip-ink: #1f2328;
+  --c-shadow: 0 1px 1px rgb(0 0 0 / .3), 0 8px 24px -12px rgb(0 0 0 / .6);
+  --c-shadow-pop: 0 24px 56px -16px rgb(0 0 0 / .7);
+}
+
+@layer base {
+  body { @apply bg-canvas text-ink text-sm antialiased; font-feature-settings: "cv11", "ss01"; text-rendering: optimizeLegibility; }
+  h1, h2, h3, h4 { letter-spacing: -0.015em; }
+  button { @apply cursor-pointer; }
+  button:disabled { @apply cursor-not-allowed; }
+}
+
+/* ---------- 2. Building blocks used on many pages ---------- */
+@layer components {
+  /* Buttons: <button class="btn">, <a class="btn btn-pri">, add btn-sm for row buttons */
+  .btn {
+    @apply inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-line bg-surface px-3.5 text-[13px] font-semibold
+           text-ink no-underline whitespace-nowrap transition-[background-color,filter,transform] duration-150 hover:bg-hover
+           active:scale-[.98] disabled:opacity-55 disabled:active:scale-100 [&_svg]:size-4;
+  }
+  .btn-pri { @apply border-transparent bg-brand text-white hover:bg-brand hover:brightness-110; }
+  .btn-danger { @apply border-transparent bg-bad text-white hover:bg-bad hover:brightness-110; }
+  .btn-sm { @apply h-7 rounded-lg px-2.5 text-xs; }
+
+  .card { @apply min-w-0 rounded-[18px] border border-line/70 bg-surface p-5 shadow-card; }
+
+  /* Form controls (WTForms fields get class="input" from the field() macro) */
+  .input {
+    @apply h-10 w-full min-w-0 rounded-[10px] border border-line bg-subtle px-3 text-ink outline-none
+           transition focus:border-brand focus:bg-surface focus:ring-4 focus:ring-brand-soft;
+  }
+
+  /* Status pills: badge + one tone */
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-hover px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap text-muted
+           before:size-1.5 before:rounded-full before:bg-current before:content-[''];
+  }
+  .badge-good { @apply bg-good-soft text-good; }
+  .badge-bad { @apply bg-bad-soft text-bad; }
+  .badge-warn { @apply bg-warn-soft text-warn; }
+  .badge-brand { @apply bg-brand-soft text-brand; }
+  .badge-purple { @apply bg-purple-500/15 text-purple-500; }
+  .badge-info { @apply bg-sky-500/15 text-sky-600 dark:text-sky-400; }       /* Finance: stock bought */
+  .badge-indigo { @apply bg-indigo-500/15 text-indigo-500 dark:text-indigo-300; }  /* Finance: property bought */
+  .badge-teal { @apply bg-teal-500/15 text-teal-700 dark:text-teal-300; }        /* Finance: owner & loans */
+
+  /* Tables: wrap <table> in <div class="tbl"> */
+  .tbl { @apply relative overflow-x-auto rounded-[14px] border border-line; }   /* relative: hidden labels (sr-only) stay inside its scroll */
+  .tbl table { @apply w-full border-collapse text-[13px]; }
+  /* columns centred; the first reads from the left, the last holds the row's buttons */
+  .tbl th { @apply border-b border-line bg-subtle px-3 py-2.5 text-center text-[11px] font-semibold tracking-[.06em] whitespace-nowrap text-muted uppercase; }
+  .tbl td { @apply border-b border-line px-3 py-3 text-center whitespace-nowrap; }
+  .tbl :is(th, td):first-child { @apply text-left; }
+  .tbl td:not(:first-child) > :is(.flex, .inline-flex) { @apply justify-center; }      /* chips, badges, avatars */
+  .tbl td:last-child:not(:first-child) > .flex.justify-end { @apply justify-center; }  /* row buttons: centred too */
+  .tbl tr:last-child td { @apply border-b-0; }
+  .tbl tbody tr { @apply transition-colors hover:bg-hover; }
+  .tbl .num { @apply text-center tabular-nums; }
+
+  /* Pop-ups: <div class="modal-bg" hidden><form class="modal">…  (app.js opens/closes them) */
+  :root { --cw-top: 0px; }
+  body:has(header[data-cw-top="bar"]) { --cw-top: 52px; }
+  @media (max-width: 767.98px) { body:has(header[data-cw-top="bar"]) { --cw-top: calc(52px + env(safe-area-inset-top)); } }
+  .modal-bg { @apply fixed inset-0 z-60 grid animate-fade place-items-center bg-black/40 p-2 backdrop-blur-[2px] sm:p-4; }
+  .modal {
+    @apply flex max-h-[calc(100dvh-var(--cw-top)-16px)] w-full max-w-[560px] animate-pop flex-col overflow-hidden rounded-[22px] border border-line/70
+           bg-surface shadow-pop sm:max-h-[calc(100dvh-var(--cw-top)-32px)];
+  }
+  /* pop-ups stay under the top bar (--cw-top: its height) */
+  .modal-bg, #photoViewer { top: var(--cw-top); }
+  .m-body { @apply overflow-auto px-6 pt-5 pb-6; }
+  .m-foot { @apply flex flex-wrap items-center justify-end gap-2 border-t border-line bg-subtle px-6 py-4 sm:flex-nowrap; }
+
+  /* Search lists under a text box (app.js "combo") */
+  .combo-list { @apply absolute inset-x-0 top-[calc(100%+6px)] z-10 max-h-[260px] overflow-auto rounded-[14px] border border-line bg-surface p-1.5 shadow-pop; }
+  .combo-opt { @apply flex cursor-pointer justify-between gap-2.5 rounded-lg px-2.5 py-2 text-[13px] hover:bg-brand-soft [&.on]:bg-brand-soft [&.off]:opacity-50 [&>span]:text-xs [&>span]:whitespace-nowrap [&>span]:text-muted; }
+  .combo-empty { @apply p-2.5 text-[13px] text-muted; }
+}
+
+/* Org chart lines (::before/::after, for nested lists). */
+@layer components {
+  /* Small square icon button in table rows (Edit …) */
+  .icon-btn { @apply grid size-8 flex-none cursor-pointer place-items-center rounded-lg text-muted no-underline hover:bg-hover hover:text-ink [&_svg]:size-4; }
+
+  /* "Seen" eye: grey crossed-out eye = not seen yet, blue eye = an administrator has seen it */
+  .seen-eye { @apply grid size-7 flex-none place-items-center rounded-md text-faint [&_svg]:size-[17px]; }
+  button.seen-eye { @apply cursor-pointer hover:bg-hover hover:text-ink; }
+  .seen-eye > svg:first-child, .seen-eye.on > svg:last-child { @apply hidden; }
+  .seen-eye.on, button.seen-eye.on:hover { @apply text-brand; }
+  .seen-eye.on > svg:first-child { @apply block; }
+
+  .org-tree ul { @apply relative flex justify-center pt-5; }
+  .org-tree li { @apply relative flex flex-col items-center px-2 pt-5; }
+  .org-tree li::before, .org-tree li::after { @apply absolute top-0 right-1/2 h-5 w-1/2 border-t-2 border-line content-['']; }
+  .org-tree li::after { @apply right-auto left-1/2 border-l-2; }
+  .org-tree li:only-child::before, .org-tree li:only-child::after { @apply hidden; }
+  .org-tree li:only-child { @apply pt-0; }
+  .org-tree li:first-child::before, .org-tree li:last-child::after { @apply border-0; }
+  .org-tree li:last-child::before { @apply rounded-tr-lg border-r-2; }
+  .org-tree li:first-child::after { @apply rounded-tl-lg; }
+  .org-tree ul ul::before { @apply absolute top-0 left-1/2 h-5 border-l-2 border-line content-['']; }
+  .org-tree > ul { @apply gap-6 pt-0; }
+  .org-tree > ul > li { @apply pt-0; }                       /* several people at the top: no line above them */
+  .org-tree > ul > li::before, .org-tree > ul > li::after { @apply hidden; }
+
+  /* Business partners above the business (lines go down to it) */
+  .org-up { @apply relative flex justify-center; }
+  .org-up > li { @apply relative flex flex-col items-center px-2 pb-5; }
+  .org-up > li::before, .org-up > li::after { @apply absolute bottom-0 right-1/2 h-5 w-1/2 border-b-2 border-line content-['']; }
+  .org-up > li::after { @apply right-auto left-1/2 border-l-2; }
+  .org-up > li:first-child::before, .org-up > li:last-child::after { @apply border-b-0; }
+  .org-up > li:last-child::before { @apply rounded-br-lg border-r-2; }
+  .org-up > li:first-child::after { @apply rounded-bl-lg; }
+  .org-up > li:only-child::before { @apply hidden; }
+  .org-up > li:only-child::after { @apply border-b-0 rounded-none; }
+}
+
+/* Formulas in the Notes (app/utils/mathfmt.py): textbook-style maths without JavaScript */
+@layer components {
+  .math { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", Cambria, "Times New Roman", serif;
+          font-size: 16px; line-height: 2; white-space: nowrap; }
+  .math i { font-style: italic; padding-right: 1px; }
+  .math sub, .math sup { font-size: 0.7em; line-height: 0; }
+  .math sub { vertical-align: -0.35em; }
+  .math sup { vertical-align: 0.55em; }
+  .math .mtext { font-style: normal; }
+  .mfrac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle;
+           margin: 0 0.2em; line-height: 1.3; font-size: 0.95em; }
+  .mfrac > span { padding: 0 0.25em; }
+  .mfrac > span:first-child { border-bottom: 1px solid currentColor; padding-bottom: 1px; }
+  .mfrac > span:last-child { padding-top: 2px; }
+  .msum { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle;
+          margin: 0 0.15em; line-height: 1; font-size: 0.68em; }
+  .msum .msig { font-size: 2.2em; line-height: 1; }
+  .msum > span:empty { height: 0.6em; }
+  .mbar { text-decoration: overline; }
+  .mss { display: inline-flex; flex-direction: column; vertical-align: middle; font-size: 0.7em; line-height: 1.05;
+         margin-left: 1px; }
+
+  /* Formula trees: a figure at the top, what it is made of below, with lines like a family tree */
+  .ftree, .ftree ul { list-style: none; margin: 0; padding: 0; }
+  .ftree ul { margin-left: 14px; padding-left: 18px; border-left: 1px solid var(--c-line); }
+  .ftree li { position: relative; padding: 3px 0; }
+  .ftree ul > li::before { content: ""; position: absolute; left: -18px; top: 17px; width: 14px; border-top: 1px solid var(--c-line); }
+  .ftree ul > li:last-child::after { content: ""; position: absolute; left: -19px; top: 18px; bottom: 0; width: 3px;
+                                     background: var(--c-subtle); }
+}
+
+/* ---------- Printing: only the page content, light colours, every page of it ---------- */
+/* phones: title buttons smaller (≤ 60% wide); with 3 or more, the secondary ones show only their icon */
+@media (max-width: 639.98px) {
+  .page-actions { max-width: 60%; }
+  .page-actions .btn { height: 36px; padding-inline: 11px; }
+  .page-actions:has(> :nth-child(3)) .btn:not(.btn-pri) { width: 36px; padding: 0; gap: 0; justify-content: center; font-size: 0; }
+  .page-actions:has(> :nth-child(3)) .btn:not(.btn-pri) svg { width: 18px; height: 18px; }
+}
+
+@media print {
+  @page { size: A4; margin: 14mm 12mm 16mm; }
+  :root, [data-theme=dark] {
+    color-scheme: light;
+    --c-bar: #0a2a31; --c-brand: #0f766e; --c-brand-soft: #e2f3f0;
+    --c-brand2: #f5b229; --c-brand2-soft: #fdf3dc; --c-brand2-ink: #1f2328; --c-brand2-text: #8a5c00;
+    --c-brand3: #0d9488; --c-brand3-soft: #ddf0ee; --c-brand3-ink: #1f2328; --c-brand3-text: #0c857a;
+    --c-canvas: #ffffff; --c-subtle: #f8f9fb; --c-surface: #ffffff;
+    --c-ink: #1f2328; --c-muted: #5f6670; --c-faint: #8b929b;
+    --c-line: #d9dce0; --c-hover: #eef1f4;
+    --c-good: #0e7a55; --c-good-soft: #e3f6ee; --c-bad: #c0261b; --c-bad-soft: #fde8e7;
+    --c-warn: #9a4708; --c-warn-soft: #fef3e2; --c-shadow: none; --c-shadow-pop: none;
+  }
+  html, body { height: auto !important; background: #fff !important; }
+  body * { overflow: visible !important; }
+  body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  [data-noprint], .tip, #menuPop { display: none !important; }
+  [data-print-only] { display: block !important; }
+  [data-print-flat] { display: block !important; min-height: 0 !important; height: auto !important;
+                      padding: 0 !important; margin: 0 !important; box-shadow: none !important; background: #fff !important; }
+  .card { box-shadow: none !important; border: 1px solid var(--c-line); }
+  [data-print-avoid] { break-inside: avoid; }
+  h3, h4 { break-after: avoid; }
+  a { color: inherit !important; text-decoration: none !important; }
+}
+
+/* 16px on phones, else iPhone Safari zooms in on tap */
+@media (max-width: 767.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="color"]), select, textarea { font-size: 16px !important; }
+}
+
+/* iPhone: a date box keeps its own width and pushes a pop-up wider than the screen. Make it fit its column. */
+input[type="date"], input[type="datetime-local"], input[type="time"], input[type="month"] {
+  -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%;
+}
+input::-webkit-date-and-time-value { text-align: left; }
+
+/* ---------------------------------------------------------------- right-click menus (static/js/row-menu.js)
+   a line's actions are in its "⋯" menu (or right-click, or long press); the "seen" eye stays on the line */
+td.row-actions { width: 1%; white-space: nowrap; text-align: right; }
+/* boxes around the buttons vanish (their buttons are hidden), so only the eye and ⋯ are left on the line */
+.row-actions div:not([data-submenu]):not(.seen-eye *) { display: contents !important; }
+/* one icon per line: everything is in the menu, the "seen" eye too ("Mark as seen") */
+.row-actions :is(button, a, form, [data-submenu], span, p, img):not(.badge):not(.badge *):not(.row-keep):not(.row-keep *) { display: none !important; }
+.row-actions .badge, .row-actions .row-keep { margin-right: 6px; vertical-align: middle; }
+.row-actions:has(:is(button, form, a)) { cursor: pointer; position: relative; }
+.row-actions:has(:is(button, form, a))::after {
+  content: "\22EE";   /* ⋮ : every line that has actions shows it, so people know there is a menu */
+  display: inline-grid; width: 24px; height: 30px; place-items: center; vertical-align: middle;
+  border-radius: 7px; color: var(--c-muted); font-size: 20px; font-weight: 700; line-height: 1;
+}
+.row-actions:hover::after, .cm-row > .row-actions::after { background: var(--c-hover); color: var(--c-ink); }
+/* administrators: a small dot on ⋯ while nobody has ticked the line as seen */
+.row-actions:has(button.seen-eye:not(.on))::before {
+  content: ""; position: absolute; top: calc(50% - 12px); right: 2px; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--c-brand2, #f5b229); pointer-events: none;
+}
+tbody tr.cm-row > td { background: var(--c-hover); }
+.cm {
+  position: fixed; z-index: 95; min-width: 210px; max-width: 340px; padding: 5px;
+  border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); color: var(--c-ink);
+  box-shadow: var(--c-shadow-pop); outline: none; font-size: 13.5px; animation: cm-in .08s ease-out;
+}
+@keyframes cm-in { from { opacity: 0; transform: scale(.98); } }
+.cm-item {
+  display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 10px 7px 8px;
+  border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.cm-item.on { background: var(--c-hover); }
+.cm-item.main .cm-label { font-weight: 700; }
+.cm-item.danger { color: var(--c-bad); }
+.cm-item:disabled { opacity: .5; cursor: default; }
+.cm-icon { display: inline-grid; width: 18px; flex: none; place-items: center; color: var(--c-muted); }
+.cm-icon svg { width: 16px; height: 16px; }
+.cm-item.danger .cm-icon { color: inherit; }
+.cm-label { flex: 1; white-space: nowrap; }
+.cm-hint { max-width: 160px; overflow: hidden; color: var(--c-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.cm-more { color: var(--c-muted); font-size: 16px; line-height: 1; }
+.cm-line { height: 1px; margin: 4px 6px; background: var(--c-line); }
+@media (hover: none) { .cm-item { padding-block: 10px; } }
+
+/* ---------------------------------------------------------------- Manufacturing: threads between products and inputs */
+svg.threads { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 5; }
+svg.threads .thread { fill: none; stroke: var(--c-brand); stroke-width: 2; opacity: .55; transition: opacity .15s, stroke-width .15s; }
+svg.threads .thread.on { opacity: 1; stroke-width: 3; }
+svg.threads .thread.off { opacity: .12; }
+svg.threads .thread-dot { fill: var(--c-brand); stroke: var(--c-surface); stroke-width: 2; }
+svg.threads .thread-dot.off { opacity: .25; }
+td.thread-grip { width: 22px; padding-right: 0 !important; color: var(--c-faint); cursor: grab; user-select: none; touch-action: none; font-size: 15px; }
+td.thread-grip:hover { color: var(--c-ink); }
+tr.thread-drag { opacity: .85; background: var(--c-hover); }
+tr.thread-drag td.thread-grip { cursor: grabbing; }
+tr.thread-lit > td { background: var(--c-brand-soft, var(--c-hover)); }
+/* room for the threads between the two cards, when they sit side by side */
+@media (min-width: 768px) {
+  section[data-threads="inputs"] { margin-right: 24px; }
+  section[data-threads="outputs"] { margin-left: 24px; }
+}
+
+/* Live pages (app.js): "Something changed. Refresh" while someone is typing or has a window open */
+.live-bar {
+  position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 95;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
+  padding: 8px 8px 8px 16px; border-radius: 12px; background: var(--c-tip); color: var(--c-tip-ink);
+  font-size: 13px; font-weight: 600; box-shadow: 0 8px 28px rgb(0 0 0 / .22);
+}
+.live-bar[hidden] { display: none; }
+.live-bar button {
+  border-radius: 8px; padding: 6px 12px; background: var(--c-brand); color: #fff; font-weight: 700; cursor: pointer;
+}
+.live-bar button:hover { filter: brightness(1.08); }
+
+/* ⋮ › Chat: the line as a coloured card in a message, and lit up on its page (#find=) */
+.cw-pick { display: inline-flex; cursor: pointer; }
+.cw-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.cw-pick span { display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 11px; border: 1px solid var(--c-line); border-radius: 999px;
+  font-size: 13px; font-weight: 600; transition: background .12s, border-color .12s; }
+.cw-pick small { font-size: 11px; font-weight: 500; color: var(--c-muted); }
+.cw-pick:hover span { background: var(--c-hover); }
+.cw-pick input:checked + span { border-color: var(--c-brand); background: var(--c-brand-soft); color: var(--c-brand); }
+.cw-pick input:checked + span small { color: var(--c-brand); }
+.cw-pick input:focus-visible + span { outline: 2px solid var(--c-brand); outline-offset: 2px; }
+.cw-ref-card { display: grid; gap: 2px; padding: 9px 12px; border-left: 4px solid #f5b229; border-radius: 10px;
+  background: rgb(245 178 41 / .12); font-size: 13px; }
+.cw-ref-card span { font-size: 11px; color: var(--c-muted); }
+.cw-ref-link { display: grid; gap: 1px; margin-top: 8px; padding: 8px 12px; border-left: 4px solid #f5b229; border-radius: 10px;
+  background: rgb(245 178 41 / .2); color: inherit !important; text-decoration: none !important; white-space: normal; }
+.cw-ref-link b { font-size: 13px; overflow-wrap: anywhere; }
+.cw-ref-k { font-size: 10.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #b7791f; }
+[data-theme="dark"] .cw-ref-k { color: #f5b229; }
+.cw-ref-link:hover { background: rgb(245 178 41 / .32); }
+/* in my own messages (coloured bubble, white words): a light card, so "Open" reads on any bubble colour */
+.rounded-br-md.text-white .cw-ref-link { border-left-color: rgb(255 255 255 / .8); background: rgb(255 255 255 / .16); }
+.rounded-br-md.text-white .cw-ref-link:hover { background: rgb(255 255 255 / .26); }
+.rounded-br-md.text-white .cw-ref-k { color: rgb(255 255 255 / .85); }
+.cw-found, .cw-found > td { background: rgb(245 178 41 / .28) !important; transition: background 1.2s; }
+/* ⋮ › Chat → To: chips of who is chosen, then a box to type a name; the matches open under it */
+.cw-to { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 42px; padding: 6px 8px;
+  border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); cursor: text; }
+.cw-to:focus-within { border-color: var(--c-brand); box-shadow: 0 0 0 3px var(--c-brand-soft); }
+.cw-to-input { flex: 1; min-width: 120px; padding: 4px 2px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 14px; }
+.cw-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px;
+  background: var(--c-brand-soft); color: var(--c-brand); font-size: 13px; font-weight: 600; }
+.cw-chip button { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: 14px; line-height: 1; cursor: pointer; }
+.cw-chip button:hover { background: rgb(0 0 0 / .1); }
+.cw-to-list { position: absolute; left: -1px; right: -1px; top: calc(100% + 4px); z-index: 5; max-height: 260px; overflow-y: auto; padding: 4px;
+  border: 1px solid var(--c-line); border-radius: 10px; background: var(--c-surface); box-shadow: 0 12px 30px -10px rgb(0 0 0 / .35); }
+.cw-to-opt { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; width: 100%; padding: 8px 10px; border-radius: 7px;
+  font-size: 13.5px; text-align: left; cursor: pointer; }
+.cw-to-opt small { font-size: 11.5px; color: var(--c-muted); }
+.cw-to-opt.on, .cw-to-opt:hover { background: var(--c-hover); }
+.cw-to-none { padding: 8px 10px; font-size: 13px; color: var(--c-muted); }

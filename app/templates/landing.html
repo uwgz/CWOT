@@ -1,0 +1,225 @@
+{# The public front page: products (/product/<key>), prices and stories. Every picture is CountWell One itself
+   (day and night where a -dark twin exists) and every word describes the app. Styles: css/home.css ("hm-"). #}
+{% extends "site/_base.html" %}
+{% from "site/_macros.html" import pic %}
+{% block title %}Your business and personal accountant. For you, with you, for your success.{% endblock %}
+{% block share_title %}Your business and personal accountant. For you, with you, for your success.{% endblock %}
+{% block body_class %}lp home{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">{% endblock %}
+
+{% macro start_buttons() -%}
+  <div class="hm-cta">
+    <a href="{{ mail_start }}" class="hm-btn">{{ _('Start your free month') }} <span aria-hidden="true">→</span></a>
+    <a href="{{ url_for('site.pricing') }}" class="hm-btn ghost">{{ _('See the prices') }}</a>
+  </div>
+  <p class="hm-cta-note">{{ _('One month free. We set it up with you.') }}</p>
+{%- endmacro %}
+
+{% block trusted %}{% endblock %}
+
+{% block page %}
+  {# ================= The opening: one message, then a day with CountWell One ================= #}
+  <section class="hm-hero" aria-label="CountWell One">
+    <div class="hm-hero-in">
+      <h1 class="hm-motto">
+        <span class="hm-motto-mid">{{ _('Your business and personal') }}</span>
+        <span class="hm-motto-big">{{ _('Accountant.') }}</span>
+        <span class="hm-motto-small">{{ _('For you, with you, for your success.') }}</span>
+      </h1>
+      <p class="hm-lead">{{ _('Orders, stock, money and your team in one place, and your own money at home. Every figure adds up by itself.') }}</p>
+      {{ start_buttons() }}
+    </div>
+
+    <div class="hm-frame" data-reveal="0">
+      {% for time, title, shot, alt in [
+          ('8:00 AM', 'Your team clocks in, from their phones', 'd-punch', 'Clock in and out: who is at work today'),
+          ('10:00 AM', 'Every order, from received to delivered', 'd-sales', 'The Orders page: every order with its number, its step and what is still owed'),
+          ('11:45 AM', 'A question about an order? Send it into the chat', 'd-orders-chat', 'Chat about this: an order sent to a colleague, with a link back to it'),
+          ('3:00 PM', 'Make what you sell, at its real cost', 'd-manufacture', 'The Manufacture page: recipes with their cost, what was made and spoiled'),
+          ('6:00 PM', 'What to do next, worked out from your numbers', 'd-insights', 'AI suggests: reorder, prices to test and stock to sell off, worked out from the business records'),
+          ('9:00 PM', 'At home, your own money: when you reach your goal', 'personal-ai', 'CountWell Personal AI suggests: when you reach your goal, and what to cut to get there sooner')] %}
+      <figure class="hm-panel{% if loop.first %} on{% endif %}">
+        <figcaption><span class="hm-time">{{ icon('clock') }}{{ _(time) }}</span><b>{{ _(title) }}</b></figcaption>
+        <div class="hm-shot">{{ pic(shot, alt) }}</div>
+      </figure>
+      {% endfor %}
+    </div>
+  </section>
+
+  {# ================= Why ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <h2 class="hm-h" data-reveal="0">{{ _('Know your') }} <em>{{ _('business') }}</em> {{ _('without standing behind the counter all day.') }}</h2>
+      <div class="hm-why">
+        <div class="hm-why-text" data-reveal="1">
+          <p><b>{{ _('Your team already does the work.') }}</b> {{ _('They sell at the counter, receive goods in the store room and pay suppliers, often while you are somewhere else.') }}</p>
+          <p>{{ _("But a notebook, a WhatsApp group and your memory don't add up. At the end of the month nobody knows the real profit, what is left in stock or who still owes you.") }}</p>
+          <p><b>{{ _('That is what CountWell One is for.') }}</b> {{ _('Each record is made once, where it happens, with its own number (S-INV-12 is one order, for good). The profit, the stock and the money owed then add up by themselves.') }}</p>
+          <p>{{ _('And at home, CountWell Personal does the same for your own money: accounts, loans, property and your financial goal.') }}</p>
+        </div>
+        <ul class="hm-steps" data-reveal="2">
+          {% for title, text in [
+              ('Your team records as they work.', 'Orders, purchases, expenses, clock in and daily reports, from any phone. Each person only sees what their role allows.'),
+              ('You see it as it happens.', 'The dashboard, low-stock alerts and messages, on your phone or computer, from wherever you are.'),
+              ('You decide.', 'Prices, who can do what, which branch each person works in. Audits and surveys check things for you while you are away.')] %}
+          <li><span aria-hidden="true">→</span><div><b>{{ _(title) }}</b><p>{{ _(text) }}</p></div></li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  {# ================= What to do next: AI suggests ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <div class="hm-title" data-reveal="0">
+        <span class="hm-tag">{{ _('AI suggests') }}</span>
+        <h2>{{ _('Not just the numbers.') }}<br>{{ _('What to do with them.') }}</h2>
+        <p>{{ _('What to reorder and when, which prices to test, which stock is holding your cash, and the sales you need to break even. Every figure is worked out from your own records, and checked against your Finance page.') }}</p>
+      </div>
+      <div class="hm-duo" data-reveal="1">
+        <figure class="hm-card-pic">
+          <div class="hm-shot">{{ pic('d-insights', 'AI suggests: what to do next, ranked by what it is worth each month') }}</div>
+          <figcaption><b>{{ _('Ranked by what each step is worth') }}</b><span>{{ _('Reorder before you run out, test a higher price, sell off what no longer sells.') }}</span></figcaption>
+        </figure>
+        <figure class="hm-card-pic">
+          <div class="hm-shot">{{ pic('d-analysis-products', 'The full analysis: every product, its margin, its stock and how many days are left') }}</div>
+          <figcaption><b>{{ _('Every number behind it, one click away') }}</b><span>{{ _('View full analysis: every product, the stock, the costs and the team, worked out that minute.') }}</span></figcaption>
+        </figure>
+      </div>
+      <p class="hm-more center"><a href="{{ url_for('site.product', key='ai') }}">{{ _('How AI suggests works') }} →</a></p>
+    </div>
+  </section>
+
+  {# ================= Works like the programs you know ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <div class="hm-title" data-reveal="0">
+        <span class="hm-tag">{{ _('Every page') }}</span>
+        <h2>{{ _('Right-click anything.') }}<br>{{ _('Ask about anything.') }}</h2>
+        <p>{{ _('Every list works like the programs on your computer: right-click a line, or press ⋮, and everything you can do with it is there.') }}</p>
+      </div>
+      <div class="hm-duo">
+        {% for shot, alt, title, text in [
+            ('d-orders-menu', 'Right-click an order: print the receipt, change its step, record a payment, proof, history and more', 'Right-click, like on a computer', 'Print the receipt, move the order to its next step, record a payment, return items or copy the line. On a phone, hold your finger on it.'),
+            ('d-orders-history', 'The History of an order: when, who and what changed', 'Every change, with who and when', 'History shows each step, payment and correction of an order or product, newest first, with the old and the new value.'),
+            ('d-orders-chat', 'Chat about this: an order sent to a colleague with a message', 'Send any line into the chat', 'An order, a product, a run: pick who should see it, write your question, and a link to that exact line goes with it.'),
+            ('d-messages', 'Messages: a conversation with orders and stock linked inside', 'Answered where the work is', 'Your colleague opens the line in one tap and replies. When someone else saves a change, your page tells you, and refreshes in one click.')] %}
+        <figure class="hm-card-pic" data-reveal="{{ loop.index0 % 2 }}">
+          <div class="hm-shot">{{ pic(shot, alt) }}</div>
+          <figcaption><b>{{ _(title) }}</b><span>{{ _(text) }}</span></figcaption>
+        </figure>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {# ================= Everything, one per product ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <div class="hm-title" data-reveal="0">
+        <h2>{{ _('Everything the business needs.') }}<br>{{ _('Your own money too.') }}</h2>
+        <p>{{ _('Built with shop owners, wholesalers and transport companies: the things they used to keep on paper, in WhatsApp groups or in their head.') }}</p>
+      </div>
+      <div class="hm-grid">
+        {% for p in products if p.key != 'phone' %}{# phone and web: the next section #}
+        <a href="{{ url_for('site.product', key=p.key) }}" class="hm-item" data-reveal="{{ loop.index0 % 3 }}" style="--c:{{ p.color }}">
+          <span class="hm-ico">{{ icon(p.icon) }}</span>
+          <b>{{ _(p.label) }}</b>
+          <p>{{ _(p.menu) }}</p>
+          <em>{{ _('See more') }} →</em>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {# ================= Every screen ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <div class="hm-title" data-reveal="0">
+        <span class="hm-tag">{{ _('Every screen') }}</span>
+        <h2>{{ _('On every screen you have.') }}</h2>
+        <p>{{ _('The same CountWell One everywhere: start an order on the phone, finish the books on the computer.') }}</p>
+      </div>
+      <div class="hm-grid">
+        {% for ico, title, text in [
+            ('phone', 'Phone', 'Any Android or iPhone, in the browser. Add it to your home screen like an app.'),
+            ('laptop', 'Computer', 'Chrome, Edge, Safari or Firefox, on Windows, Mac or Linux.'),
+            ('monitor', 'Windows app', 'Its own window, and it updates by itself.'),
+            ('globe', 'Offline in the Windows app', 'With Offline work, the Windows app keeps working without internet. The website needs the internet.'),
+            ('chat', 'English or French', 'Each person picks their language, from any page.'),
+            ('moon', 'Day or night', 'Light or dark, following your phone or your choice.')] %}
+        <div class="hm-item plain" data-reveal="{{ loop.index0 % 3 }}">
+          <span class="hm-ico dark">{{ icon(ico) }}</span>
+          <b>{{ _(title) }}</b>
+          <p>{{ _(text) }}</p>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {# ================= Safe ================= #}
+  <section class="hm-sec hm-soft">
+    <div class="hm-wrap hm-narrow">
+      <h2 class="hm-h" data-reveal="0">{{ _('Safe, because it is about money.') }}</h2>
+      <div class="hm-safe">
+        {% for ico, title, text in [
+            ('key', 'A code at every sign-in', 'After the password, a 6-digit code goes to your email. No code, no entry — not even with your password.'),
+            ('clock', 'Signed out when you leave', 'After 60 minutes without activity, and back on the same page after signing in.'),
+            ('lock', 'Separate and private', 'Each business and each person has their own space. Nobody else sees it.')] %}
+        <div data-reveal="{{ loop.index0 }}"><span class="hm-ico">{{ icon(ico) }}</span><b>{{ _(title) }}</b><p>{{ _(text) }}</p></div>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+
+  {# ================= Stories (only real ones, from the blog) ================= #}
+  {% if stories %}
+  <section class="hm-sec">
+    <div class="hm-wrap">
+      <div class="hm-title" data-reveal="0"><h2>{{ _('Businesses that use it') }}</h2></div>
+      {% include "site/_story_cards.html" %}
+      <p style="text-align:center;margin-top:24px"><a class="hm-btn ghost dark" href="{{ url_for('site.blog') }}">{{ _('All stories') }}</a></p>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ================= Questions ================= #}
+  <section class="hm-sec">
+    <div class="hm-wrap hm-narrow">
+      <h2 class="hm-h" data-reveal="0">{{ _('Questions, answered.') }}</h2>
+      <div class="hm-faq" data-reveal="1">
+        {% for q, a in [
+            ('Do I need to install anything?', 'No. CountWell One opens in the browser on any phone, tablet or computer, and you can add it to your home screen like an app. For Windows there is also an app, which you can add to your subscription.'),
+            ('Can my staff see my profit?', 'No. Staff record orders and see stock. Managers also see finance and record expenses, but cannot add income or change records. Only administrators see everything.'),
+            ('Does it work without internet?', 'Only in the Windows app, with Offline work: one person keeps working fully without internet, and everything is sent when it is back, while everyone else can still see everything. On the website (phone or computer), CountWell One needs the internet.'),
+            ('Why a code by email?', 'CountWell One is about money, so a password alone is not enough. Without the code nobody can sign in — not even with your password.'),
+            ('Can my business see my personal money?', 'No. CountWell Personal is separate, with its own sign-in.'),
+            ('What happens if I stop paying?', 'Your data is kept. If a month is not paid by the 5th, the business is paused until you pay, then everything comes back. The Windows app and Offline work simply switch off on their day — nothing is owed.')] %}
+        <details{% if loop.first %} open{% endif %}>
+          <summary>{{ _(q) }}<span aria-hidden="true">+</span></summary>
+          <p>{{ _(a) }}</p>
+        </details>
+        {% endfor %}
+      </div>
+      <p class="hm-more">{{ _('Something else?') }} <a href="{{ url_for('site.contact') }}">{{ _('Write to us') }}</a> · <a href="{{ url_for('site.pricing') }}#faq">{{ _('More questions') }}</a></p>
+    </div>
+  </section>
+
+  {# "Trusted by": the real counts, before the last word (the other pages have it above the footer) #}
+  {% include "site/_trusted.html" %}
+
+  {# ================= Last word ================= #}
+  <section class="hm-end">
+    <div class="hm-hero-in">
+      <h2 class="hm-motto">
+        <span class="hm-motto-mid">{{ _('Your business and personal') }}</span>
+        <span class="hm-motto-big">{{ _('Accountant.') }}</span>
+      </h2>
+      <p class="hm-lead">{{ _('Tell us your business name and what you sell. We set it up with you, your team signs in, and you see your real numbers from the first order.') }}</p>
+      {{ start_buttons() }}
+    </div>
+  </section>
+{% endblock %}

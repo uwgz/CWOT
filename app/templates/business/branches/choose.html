@@ -1,0 +1,21 @@
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import h1_cls, sub_cls %}
+{% set business = company %}
+{% block card %}
+<h1 class="{{ h1_cls }}">{{ _('Which branch?') }}</h1>
+<p class="{{ sub_cls }}">{{ _('You work in more than one branch of {name}. Choose where to work now; you can switch any time from your account menu.', name=company.name) }}</p>
+<div class="flex flex-col gap-2">
+  {% for place, row in places %}
+  <form method="post" action="{{ url_for('branches.go', slug=place.branch_key) }}" data-loading="Opening…">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+    <button type="submit" class="flex w-full items-center gap-3 rounded-xl border border-line px-3.5 py-3 text-left hover:border-brand hover:bg-brand-soft">
+      <span class="grid size-10 flex-none place-items-center rounded-lg bg-brand-soft text-brand [&_svg]:size-5">{{ icon('building') }}</span>
+      <span class="min-w-0 flex-1"><b class="block truncate text-[15px]">{{ place.branch_label }}</b>
+        <span class="block truncate text-xs text-muted">{% if row and row.role != 'admin' %}{{ _(row.role_label) }}{% else %}{{ _('Administrator') }}{% endif %}{% if place.contact_address %} · {{ place.contact_address }}{% endif %}</span></span>
+      <span class="text-muted [&_svg]:size-4">{{ icon('arrow') }}</span>
+    </button>
+  </form>
+  {% endfor %}
+</div>
+{% endblock %}

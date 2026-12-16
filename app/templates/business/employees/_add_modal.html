@@ -1,0 +1,22 @@
+{% from "_form.html" import field, modal, modal_head, fgrid %}
+{% call modal('employeeModal', open_modal == 'employeeModal', action=url_for('employees.create'), attrs='data-loading="Creating…"') %}
+  {{ form.hidden_tag() }}
+  {{ modal_head('Add team member', 'A username and temporary password are created for them', 'user_plus', '#a855f7') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(form.first_name, placeholder="e.g. Marie") }}
+      {{ field(form.last_name, placeholder="e.g. Uwera") }}
+      {{ field(form.email, type="email", placeholder="e.g. marie@gmail.com") }}
+      {{ field(form.phone, type="tel", placeholder="+250 7xx xxx xxx") }}
+      {{ field(form.job_title, placeholder="e.g. Cashier", list="jobList") }}
+      {{ field(form.start_date) }}
+      {{ field(form.salary, label="Monthly salary (" ~ current_business.currency ~ ")", min="0", step="1000", placeholder="e.g. 350000") }}
+      {{ field(form.access) }}
+    </div>
+    <datalist id="jobList">{% for j in (jobs|map('first')|list + ['Cashier', 'Sales Associate', 'Store Manager', 'Accountant', 'Driver', 'Security Officer'])|unique %}<option value="{{ j }}">{% endfor %}</datalist>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Create team member</button>
+  </div>
+{% endcall %}

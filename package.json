@@ -1,0 +1,13 @@
+{
+  "name": "countwell",
+  "private": true,
+  "description": "Builds the Tailwind CSS for the Flask app. Python does not need this to run; public/static/css/app.css is already built.",
+  "scripts": {
+    "build:css": "tailwindcss -i app/assets/tailwind.css -o public/static/css/app.css --minify && tailwindcss -i app/assets/personal.css -o public/static/css/personal.css --minify",
+    "watch:css": "tailwindcss -i app/assets/tailwind.css -o public/static/css/app.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

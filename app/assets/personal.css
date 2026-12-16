@@ -1,0 +1,18 @@
+/* CountWell Personal: the default Tailwind palette, keeping Tailwind 3 defaults where 4 changed them. */
+@import "tailwindcss" source(none);
+
+@source "../templates/personal";
+@source "../templates/_app_head.html";
+@source "../../public/static/js/tracker.js";
+
+@theme {
+  --shadow-sm: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  --radius-sm: 0.125rem;
+}
+
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button { border-color: var(--color-gray-200, currentColor); }
+  input::placeholder, textarea::placeholder { color: var(--color-gray-400); }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  dialog { margin: auto; }
+}

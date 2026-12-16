@@ -1,0 +1,293 @@
+{% from "_ui.html" import asks_first %}
+{# Accounts → the businesses you own a part of (linked to CountWell Business). Rules: app/utils/owners.py #}
+{% set input_cls = "w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all" %}
+{% set label_cls = "block text-xs font-semibold text-slate-700 mb-1.5" %}
+{% set own = s.accts|rejectattr('id', 'in', stake_ids)|list %}
+<section id="businesses" class="mt-8 scroll-mt-24">
+    <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
+        <div>
+            <h2 class="text-base font-bold text-slate-900">Your businesses</h2>
+            <p class="text-sm text-slate-500">Money between you and a business you own, recorded on both sides once both confirm.</p>
+        </div>
+    </div>
+
+    {% for row in biz_rows %}
+    {% set link = row.link %}
+    {% set b = link.business %}
+    <div class="mb-3 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="grid h-10 w-10 flex-none place-items-center rounded-xl bg-emerald-50 text-emerald-600"><i class="fa-solid fa-store"></i></span>
+            <div class="min-w-0">
+                <b class="block text-slate-900">{{ b.name }}</b>
+                <span class="text-xs text-slate-500">@{{ b.username }} · {{ b.currency }}</span>
+            </div>
+            {% if link.status == 'asked' %}
+                <span class="ml-auto rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700">Waiting for the business to approve</span>
+                <form method="post" action="{{ url_for('personal.accounts.end_link', code=link.code) }}">
+                    <button type="submit" class="text-sm font-medium text-slate-500 hover:text-red-600" {{ asks_first('Cancel the request?', 'Cancel request') }}>Cancel</button>
+                </form>
+            {% else %}
+                {% set acct = s.accts|selectattr('id', 'equalto', link.account_id)|first %}
+                <div class="text-sm text-slate-500 max-sm:w-full sm:ml-6">Your stake
+                    <b class="block text-lg text-slate-900">{{ acct.balance|compact(acct.currency, true) if acct else '—' }}</b></div>
+                <div class="ml-auto flex flex-wrap gap-2">
+                    <button type="button" class="js-biz rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+                            data-dialog="send-modal" data-action="{{ url_for('personal.accounts.send_money', code=link.code) }}"
+                            data-name="{{ b.name }}" data-currency="{{ b.currency }}">
+                        <i class="fa-solid fa-arrow-right mr-1.5"></i>Send money</button>
+                    <form method="post" action="{{ url_for('personal.accounts.end_link', code=link.code) }}">
+                        <button type="submit" class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50" {{ asks_first(_m('Remove the link with {business}?', business=b.name), 'Remove link', explain='Your account stays with everything in it. Transfers still waiting are cancelled. The business is told.', danger=true) }}>Remove link</button>
+                    </form>
+                </div>
+            {% endif %}
+        </div>
+
+        {% for t in row.waiting %}
+        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3.5 py-3 text-sm">
+            {% if t.direction == 'in' and t.status == 'waiting_person' %}
+                <span class="min-w-0 flex-1"><b class="text-slate-900">{{ _m('{business} received {amount} from you', business=b.name, amount=(t.business_amount|amount(b.currency)) ~ ' ' ~ b.currency) }}</b>
+                    <span class="block text-xs text-slate-500">{{ _('Owner investment') }} · {{ t.happened_on|beautifydate }}{{ ' · ' ~ t.note if t.note }} · {{ _('confirm the account it came from') }}</span></span>
+                <button type="button" class="js-biz rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+                        data-dialog="came-from-modal" data-action="{{ url_for('personal.accounts.confirm_money', code=t.code) }}"
+                        data-name="{{ b.name }}" data-currency="{{ b.currency }}" data-sent="{{ t.business_amount|major(b.currency) }}">{{ _('It was me') }}</button>
+                <form method="post" action="{{ url_for('personal.accounts.refuse_money', code=t.code) }}">
+                    <button type="submit" class="text-sm font-medium text-slate-600 hover:text-red-600" {{ asks_first(_('It wasn’t from you?'), _('Not from me'), explain=_m('Nothing is recorded, and {business} is told.', business=b.name)) }}>{{ _('Not from me') }}</button>
+                </form>
+            {% elif t.direction == 'in' %}
+                <span class="min-w-0 flex-1"><b class="text-slate-900">{{ _m('You are sending {amount}', amount=t.person_amount|compact(t.person_currency, true)) }}</b>
+                    <span class="block text-xs text-slate-500">{{ t.person_account.name if t.person_account else '' }}{{ ' · ' ~ t.note if t.note }} · {{ _m('waiting for {business} to confirm it arrived', business=b.name) }}</span></span>
+                <form method="post" action="{{ url_for('personal.accounts.refuse_money', code=t.code) }}">
+                    <button type="submit" class="text-sm font-medium text-slate-600 hover:text-red-600" {{ asks_first('Cancel this transfer?', 'Cancel transfer') }}>Cancel</button>
+                </form>
+            {% else %}
+                <span class="min-w-0 flex-1"><b class="text-slate-900">{{ _m('{business} is sending you {amount}', business=b.name, amount=(t.business_amount|amount(b.currency)) ~ ' ' ~ b.currency) }}</b>
+                    <span class="block text-xs text-slate-500">{{ _(out_kinds[t.kind]) }}{{ ' · ' ~ t.note if t.note }} · {{ _('confirm when it arrives') }}</span></span>
+                <button type="button" class="js-biz rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+                        data-dialog="arrived-modal" data-action="{{ url_for('personal.accounts.confirm_money', code=t.code) }}"
+                        data-name="{{ b.name }}" data-currency="{{ b.currency }}" data-sent="{{ t.business_amount|major(b.currency) }}">It arrived</button>
+                <form method="post" action="{{ url_for('personal.accounts.refuse_money', code=t.code) }}">
+                    <button type="submit" class="text-sm font-medium text-slate-600 hover:text-red-600" {{ asks_first("It didn't arrive?", "It didn't arrive", explain=_m('Nothing is recorded, and {business} is told.', business=b.name)) }}>It didn't arrive</button>
+                </form>
+            {% endif %}
+        </div>
+        {% endfor %}
+
+        {# the business asks to undo a recorded transfer: agree (removed on both sides) or keep it #}
+        {% for t in row.undo_asks if t.undo_asked_by == 'business' %}
+        <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3.5 py-3 text-sm">
+            <span class="min-w-0 flex-1"><b class="text-slate-900">{{ _m('{business} asks to undo {amount}', business=b.name, amount=(t.business_received or t.business_amount)|amount(b.currency) ~ ' ' ~ b.currency) }}</b>
+                <span class="block text-xs text-slate-500">{{ (t.happened_on)|beautifydate }}{{ ' · ' ~ t.undo_reason if t.undo_reason }} · {{ _('if you agree, it is removed from both sides') }}</span></span>
+            <form method="post" action="{{ url_for('personal.accounts.answer_undo', code=t.code, answer='agree') }}">
+                <button type="submit" class="rounded-lg bg-emerald-600 px-3.5 py-1.5 text-sm font-medium text-white hover:bg-emerald-700" {{ asks_first(_('Undo this transfer on both sides?'), _('Undo it')) }}>{{ _('Agree') }}</button></form>
+            <form method="post" action="{{ url_for('personal.accounts.answer_undo', code=t.code, answer='keep') }}">
+                <button type="submit" class="text-sm font-medium text-slate-600 hover:text-slate-900">{{ _('Keep it') }}</button></form>
+        </div>
+        {% endfor %}
+
+        {% if row.history %}
+        <details class="mt-3 text-sm" {{ 'open' if row.undo_asks }}>
+            <summary class="cursor-pointer text-xs font-semibold text-slate-500">Recent money</summary>
+            <ul class="mt-2 divide-y divide-slate-100">
+                {% for t in row.history %}
+                <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1.5">
+                    <span class="w-20 text-xs text-slate-400">{{ (t.happened_on or t.decided_at.date())|beautifydate }}</span>
+                    <span class="min-w-0 flex-1 text-slate-700">{{ _('You sent' if t.direction == 'in' else out_kinds[t.kind]) }}</span>
+                    <b class="text-slate-900">{{ (t.business_received or t.business_amount)|amount(b.currency) }} {{ b.currency }}</b>
+                    <span class="rounded-md px-2 py-0.5 text-[11px] font-semibold {{ 'bg-emerald-50 text-emerald-700' if t.status == 'done' else 'bg-slate-100 text-slate-500' }}">{{ _({'done': 'Recorded', 'declined': "Didn't arrive", 'cancelled': 'Cancelled', 'undone': 'Undone'}[t.status]) }}</span>
+                    {% if t.undo_waiting and t.undo_asked_by == 'person' %}
+                        <span class="text-[11px] text-amber-700">{{ _m('Undo asked · waiting for {business}', business=b.name) }}</span>
+                        <form method="post" action="{{ url_for('personal.accounts.answer_undo', code=t.code, answer='keep') }}">
+                            <button type="submit" class="text-xs font-medium text-slate-500 hover:text-slate-800">{{ _('Take back') }}</button></form>
+                    {% elif can_undo(t) %}
+                        <form method="post" action="{{ url_for('personal.accounts.undo_money', code=t.code) }}">
+                            <button type="submit" class="text-xs font-medium text-slate-500 hover:text-red-600" {{ asks_first(_m('Ask {business} to undo this?', business=b.name), _('Ask to undo'), explain=_('If they agree, it is removed from your accounts and from their Finance, bank fee included.')) }}><i class="fa-solid fa-rotate-left mr-1"></i>{{ _('Undo') }}</button></form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+    </div>
+    {% else %}
+    <div class="rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
+        <i class="fa-solid fa-store mb-2 block text-xl text-emerald-500"></i>
+        {{ _('Own a part of a business that uses CountWell Business? Link it: what you put in becomes an account here, and money between you is recorded on both sides once both confirm.') }}
+        <button type="button" class="mt-3 block mx-auto rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700" data-open="link-modal">{{ _('Link a business') }}</button>
+    </div>
+    {% endfor %}
+</section>
+
+<!-- Link a business -->
+<style>.pw-mask { -webkit-text-security: disc; text-security: disc; }</style>
+<dialog id="link-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-slate-900">Link a business</h2>
+            <button type="button" class="text-slate-400 hover:text-slate-600 p-1" data-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form method="post" action="{{ url_for('personal.accounts.link_business') }}" class="space-y-4" autocomplete="off">
+            <p class="text-sm text-slate-500">For a business you own a part of. You confirm with your password and a code sent to your email; then an administrator of the business approves it on their side.</p>
+            <div>
+                <label class="{{ label_cls }}">Business username</label>
+                <input name="biz_handle" placeholder="e.g. onetransport" inputmode="text" required autocomplete="off" autocapitalize="off" spellcheck="false"
+                       data-lpignore="true" data-1p-ignore data-form-type="other" class="{{ input_cls }}">
+                <p class="text-[11px] text-slate-400 mt-1.5">The word after countwell…/ in its link. Ask the business.</p>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">Your password</label>
+                {# not a "password" field, so browsers never fill it; shown as dots, cleared on close #}
+                <input name="secret_check" type="text" required autocomplete="off" autocapitalize="off" spellcheck="false"
+                       data-no-autofill data-lpignore="true" data-1p-ignore data-form-type="other" class="{{ input_cls }} pw-mask">
+            </div>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Send me a code</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<!-- Send money to a business -->
+<dialog id="send-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-slate-900">{{ _m('Send money to {business}', business=html('<span data-biz-name></span>')) }}</h2>
+            <button type="button" class="text-slate-400 hover:text-slate-600 p-1" data-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form method="post" action="#" class="space-y-4" data-biz-form>
+            <div>
+                <label class="{{ label_cls }}">From</label>
+                <select name="account_id" required class="{{ input_cls }}" data-biz-account>
+                    {% for a in own %}<option value="{{ a.id }}" data-currency="{{ a.currency }}">{{ a.name }} · {{ a.balance|compact(a.currency, true) }}</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">{{ _('Amount you send') }} (<span data-biz-from-cur></span>)</label>
+                <input name="amount" type="number" step="0.01" min="0.01" required class="{{ input_cls }}" data-biz-amount>
+            </div>
+            <div data-biz-convert hidden>
+                <label class="{{ label_cls }}">{{ _('The business receives') }} (<span data-biz-cur></span>)</label>
+                <input name="expected" type="number" step="0.01" min="0.01" class="{{ input_cls }}" data-biz-expected>
+                <p class="text-[11px] text-slate-400 mt-1.5">At today's rate. Change it if your bank gives a different rate. The business confirms what really arrived; any difference is recorded as a bank fee.</p>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">Note (optional)</label>
+                <input name="note" maxlength="200" class="{{ input_cls }}" placeholder="e.g. Capital for the new shop">
+            </div>
+            <p class="text-xs text-slate-500">Nothing is recorded until the business confirms it arrived. Then it is a transfer from this account to your stake.</p>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Send</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<!-- Money from a business arrived -->
+<dialog id="arrived-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-slate-900">{{ _m('Money from {business}', business=html('<span data-biz-name></span>')) }}</h2>
+            <button type="button" class="text-slate-400 hover:text-slate-600 p-1" data-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form method="post" action="#" class="space-y-4" data-biz-form>
+            <p class="text-sm text-slate-500">{{ _m('They sent {amount}.', amount=html('<b class="text-slate-900"><span data-biz-sent></span> <span data-biz-cur></span></b>')) }}</p>
+            <div>
+                <label class="{{ label_cls }}">It arrived in</label>
+                <select name="account_id" required class="{{ input_cls }}" data-biz-account>
+                    {% for a in own %}<option value="{{ a.id }}" data-currency="{{ a.currency }}">{{ a.name }} ({{ a.currency }})</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">{{ _('Amount that arrived') }} (<span data-biz-from-cur></span>)</label>
+                <input name="received" type="number" step="0.01" min="0.01" required class="{{ input_cls }}" data-biz-received>
+                <p class="text-[11px] text-slate-400 mt-1.5">Less than expected? The difference is recorded as a bank fee.</p>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">Day it arrived</label>
+                <input name="date" type="date" value="{{ today_iso }}" max="{{ today_iso }}" class="{{ input_cls }}">
+            </div>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Confirm and record</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<dialog id="came-from-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-lg font-bold text-slate-900">{{ _m('Money to {business}', business=html('<span data-biz-name></span>')) }}</h2>
+            <button type="button" class="text-slate-400 hover:text-slate-600 p-1" data-close><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <form method="post" action="#" class="space-y-4" data-biz-form>
+            <p class="text-sm text-slate-500">{{ _m('They received {amount}.', amount=html('<b class="text-slate-900"><span data-biz-sent></span> <span data-biz-cur></span></b>')) }}</p>
+            <div>
+                <label class="{{ label_cls }}">{{ _('It came from') }}</label>
+                <select name="account_id" required class="{{ input_cls }}" data-biz-account>
+                    {% for a in own %}<option value="{{ a.id }}" data-currency="{{ a.currency }}">{{ a.name }} ({{ a.currency }})</option>{% endfor %}
+                </select>
+            </div>
+            <div>
+                <label class="{{ label_cls }}">{{ _('Amount that left the account') }} (<span data-biz-from-cur></span>)</label>
+                <input name="received" type="number" step="0.01" min="0.01" required class="{{ input_cls }}" data-biz-received>
+                <p class="text-[11px] text-slate-400 mt-1.5">{{ _('More than they received? The difference is recorded as a bank fee.') }}</p>
+            </div>
+            <div class="flex items-center justify-end gap-3 pt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Confirm and record</button>
+            </div>
+        </form>
+    </div>
+</dialog>
+
+<script>
+(function () {
+    /* browsers that can't show dots in a plain box get a password box */
+    var dots = window.CSS && (CSS.supports('-webkit-text-security', 'disc') || CSS.supports('text-security', 'disc'));
+    document.querySelectorAll('[data-no-autofill]').forEach(function (box) {
+        if (!dots) { box.type = 'password'; box.autocomplete = 'new-password'; }
+        var d = box.closest('dialog');
+        if (d) d.addEventListener('close', function () { box.value = ''; });
+    });
+})();
+(function () {
+    /* Send money / It arrived: fill the pop-up for that business, and convert between currencies at CountWell's rates */
+    var RATES = {{ rates_cad|tojson }}, NO_CENTS = {{ no_cents|tojson }};
+    function estimate(v, from, to) { return from === to ? v : (RATES[from] && RATES[to] ? v * RATES[to] / RATES[from] : null); }
+    function round2(v) { return Math.round(v * 100) / 100; }
+    document.querySelectorAll('.js-biz').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            var d = document.getElementById(btn.dataset.dialog), form = d.querySelector('[data-biz-form]');
+            var cur = btn.dataset.currency, sent = parseFloat(btn.dataset.sent || '0');
+            form.action = btn.dataset.action;
+            d.querySelectorAll('[data-biz-name]').forEach(function (el) { el.textContent = btn.dataset.name; });
+            d.querySelectorAll('[data-biz-cur]').forEach(function (el) { el.textContent = cur; });
+            d.querySelectorAll('[data-biz-sent]').forEach(function (el) { el.textContent = sent.toLocaleString(); });
+            var acct = form.querySelector('[data-biz-account]'), amount = form.querySelector('[data-biz-amount]'),
+                expected = form.querySelector('[data-biz-expected]'), conv = form.querySelector('[data-biz-convert]'),
+                received = form.querySelector('[data-biz-received]');
+            var typedExpected = false;
+            function sync() {
+                var from = acct.selectedOptions[0] ? acct.selectedOptions[0].dataset.currency : cur;
+                form.querySelectorAll('[data-biz-from-cur]').forEach(function (el) { el.textContent = from; });
+                if (conv) {
+                    conv.hidden = from === cur;
+                    expected.required = from !== cur;
+                    var e = estimate(parseFloat(amount.value) || 0, from, cur);
+                    if (!typedExpected && e !== null) expected.value = amount.value ? (NO_CENTS.indexOf(cur) >= 0 ? Math.round(e) : round2(e)) : '';
+                }
+                if (received) { var r = estimate(sent, cur, from); received.value = r === null ? '' : round2(r); }
+            }
+            acct.onchange = function () { typedExpected = false; sync(); };
+            if (amount) amount.oninput = sync;
+            if (expected) expected.oninput = function () { typedExpected = true; };
+            if (amount) { amount.value = ''; }
+            if (expected) { expected.value = ''; }
+            sync();
+            d.showModal();
+        });
+    });
+})();
+</script>

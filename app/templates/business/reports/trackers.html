@@ -1,0 +1,33 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, hint %}
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{{ page_head('Trackers', 'Tables you fill in yourself, e.g. what each branch made (+) or lost (−) each month. Each column is added up.') }}
+
+{# ---- Trackers: tables entered by hand (items × periods, + and −, the total of every column) ---- #}
+<section class="card" id="trackers">
+  {% if trackers %}
+  <div class="mb-3 grid gap-2 sm:grid-cols-2 wide:grid-cols-3">
+    {% for tr in trackers %}
+    <a class="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:border-brand hover:bg-brand-soft"
+       href="{{ url_for('reports.tracker', code=tr.code) }}">
+      <span class="grid size-9 flex-none place-items-center rounded-lg bg-brand3-soft text-brand3-text [&_svg]:size-[18px]">{{ icon('chart') }}</span>
+      <span class="min-w-0 flex-1">
+        <b class="block truncate text-[14px]">{{ tr.title }}</b>
+        <span class="text-xs text-muted">{{ tr['items'] }} {{ 'item' if tr['items'] == 1 else 'items' }} · {{ tr.columns }} {{ 'column' if tr.columns == 1 else 'columns' }}</span>
+      </span>
+      {% if tr.last_title %}
+      <span class="text-right text-xs"><span class="block text-muted">{{ tr.last_title }}</span>
+        <b class="{{ 'text-bad' if tr.last_total < 0 else 'text-good' }}">{{ tr.last_total_text }} {{ current_business.currency }}</b></span>
+      {% endif %}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <form method="post" action="{{ url_for('reports.new_tracker') }}" class="flex flex-wrap items-center gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input name="title" class="input min-w-0 flex-1 basis-56" maxlength="80" required placeholder="e.g. Branches 2026" aria-label="Tracker name">
+    <button type="submit" class="btn btn-pri">{{ icon('plus') }}New tracker</button>
+  </form>
+</section>
+{% endblock %}

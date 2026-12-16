@@ -1,0 +1,39 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, hint %}
+{% block content %}
+{{ page_head('All branches', '') }}
+{% set cur = current_business.currency %}
+<div class="card">
+  {% call card_head(_('This month') ~ ' · ' ~ month_label) %}<span class="{{ hint }}">{{ _('Totals only. Open a branch to see its lists.') }}</span>{% endcall %}
+  <div class="tbl"><table>
+    <thead><tr><th>{{ _('Branch') }}</th><th class="num">{{ _('Orders') }} ({{ cur }})</th><th class="num">{{ _('Money in') }}</th><th class="num">{{ _('Money out') }}</th>
+      <th class="num">{{ _('Waiting for payment') }}</th><th class="num">{{ _('Stock value') }}</th><th class="num">{{ _('Below minimum') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><b>{{ r.branch.branch_label }}</b>{% if loop.first %} <span class="badge ml-1">{{ _('Main') }}</span>{% endif %}
+          <span class="block font-mono text-[11px] text-muted">{{ r.branch.branch_key }}</span></td>
+        <td class="num"><b>{{ r.sales|amount }}</b><span class="block text-[11px] text-muted">{{ _m('{n} orders', n=r.orders) }}</span></td>
+        <td class="num">{{ r.money_in|amount }}</td>
+        <td class="num">{{ r.money_out|amount }}</td>
+        <td class="num {{ 'text-warn' if r.owed }}">{{ r.owed|amount }}</td>
+        <td class="num">{{ r.stock|amount }}</td>
+        <td class="num {{ 'text-bad' if r.low }}">{{ r.low }}</td>
+        <td class="{{ 'row-actions' if not r.here }} text-right">
+          {% if r.here %}<span class="badge badge-good">{{ _('You are here') }}</span>
+          {% else %}
+          <form method="post" action="{{ url_for('branches.go', slug=r.branch.branch_key) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm" data-menu-main>{{ _('Open') }}</button></form>
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr class="font-bold">
+      <td>{{ _('Total') }}</td><td class="num">{{ total.sales|amount }}<span class="block text-[11px] font-normal text-muted">{{ _m('{n} orders', n=total.orders) }}</span></td>
+      <td class="num">{{ total.money_in|amount }}</td><td class="num">{{ total.money_out|amount }}</td><td class="num">{{ total.owed|amount }}</td>
+      <td class="num">{{ total.stock|amount }}</td><td class="num">{{ total.low }}</td><td></td></tr></tfoot>
+  </table></div>
+</div>
+{% endblock %}

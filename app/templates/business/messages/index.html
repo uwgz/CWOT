@@ -1,0 +1,432 @@
+{% extends "business/base.html" %}
+{# Messages: conversations on the left (phones: their own page), the open one on the right. #}
+{% block content %}
+{# computers: exactly the window's height; only the lists scroll #}
+<div class="grid min-h-[calc(100dvh-140px)] gap-4 lg:min-h-0 lg:grid-cols-[300px_1fr] lg:grid-rows-[minmax(0,1fr)]" id="msgGrid">
+  {# ---- the conversations ---- #}
+  <section class="card flex min-h-0 flex-col p-0! {{ 'max-lg:hidden' if peer is not none }}">
+    <div class="border-b border-line px-4 py-3">
+      <h2 class="text-[17px] font-semibold">{{ _('Messages') }}</h2>
+      <p class="text-xs text-muted">{{ _('Write to one person, or to everyone in the business.') }}</p>
+    </div>
+    <nav class="min-h-0 flex-1 overflow-y-auto p-1.5" aria-label="{{ _('Conversations') }}">
+      {% for c in convos %}
+      {% set here = peer is not none and c.peer == peer %}
+      <a href="{{ url_for('messages.conversation', peer=c.code) }}"
+         class="flex items-center gap-3 rounded-xl px-2.5 py-2.5 no-underline {{ 'bg-brand-soft' if here else 'hover:bg-hover' }}"
+         {% if here %}aria-current="page"{% endif %}>
+        {% if c.peer == 0 %}
+          <span class="grid size-10 flex-none place-items-center rounded-full bg-brand text-white [&_svg]:size-5">{{ icon('people') }}</span>
+        {% else %}
+          {{ user_avatar(c.user, 'size-10! text-xs!') }}
+        {% endif %}
+        <span class="min-w-0 flex-1">
+          <span class="flex items-baseline gap-2">
+            <b class="min-w-0 flex-1 truncate text-[14px] text-ink">{{ _('Everyone') if c.peer == 0 else c.name }}</b>
+            {% if c.last %}<small class="flex-none text-[11px] text-muted">{{ c.last.created_at|time_ago }}</small>{% endif %}
+          </span>
+          <span class="flex items-center gap-2">
+            <span class="min-w-0 flex-1 truncate text-[12.5px] {{ 'font-semibold text-ink' if c.unread else 'text-muted' }}">
+              {%- if c.last -%}
+                {%- if c.last.sender_id == current_user.id -%}{{ _('You') }}: {% elif c.peer == 0 %}{{ c.last.sender_name.split(' ')[0] }}: {% endif -%}
+                {% if c.last.deleted_at %}<i>{{ _('Message deleted') }}</i>{% else %}{{ c.last.body|plain_message|truncate(60) }}{% endif %}
+              {%- elif c.peer == 0 -%}{{ _('A message here goes to everyone') }}
+              {%- else -%}{{ c.user.role_label if c.user else '' }}{%- endif -%}
+            </span>
+            {% if c.unread %}<span class="grid h-5 min-w-5 flex-none place-items-center rounded-full bg-brand2 px-1.5 text-[11px] font-bold text-brand2-ink">{{ c.unread if c.unread < 100 else '99+' }}</span>{% endif %}
+          </span>
+        </span>
+      </a>
+      {% endfor %}
+    </nav>
+  </section>
+
+  {# ---- the open conversation ---- #}
+  {% if peer is none %}
+  <section class="card grid place-items-center text-center max-lg:hidden">
+    <div class="grid justify-items-center gap-2 text-muted">
+      <span class="grid size-14 place-items-center rounded-full bg-hover [&_svg]:size-7">{{ icon('chat') }}</span>
+      <b class="text-ink">{{ _('Choose a conversation') }}</b>
+      <span class="text-[13px]">{{ _('Everyone, or one person on the left.') }}</span>
+    </div>
+  </section>
+  {% else %}
+  {# phones and tablets: the conversation fills the screen, the writing box above the keyboard #}
+  <style>
+    /* the business's chat colours (an administrator picks them; empty = the app's own) */
+    #chat [data-their] { background: var(--their-day, var(--c-surface)); }
+    @media (max-width: 1023.98px) { #chat [data-acts] { display: none; } #chat .acts-on [data-acts] { display: flex; } }
+    #chat .flash > div:not([data-acts]) { animation: msgFlash 1.4s ease-out; }
+    @keyframes msgFlash { 0%, 30% { box-shadow: 0 0 0 3px var(--c-brand); } 100% { box-shadow: 0 0 0 0 transparent; } }
+    #chat #chatLog { background: var(--bg-day, var(--c-subtle)); }
+    [data-theme=dark] #chat [data-their] { background: var(--their-night, var(--c-surface)); }
+    [data-theme=dark] #chat #chatLog { background: var(--bg-night, var(--c-subtle)); }
+    #chat #chatLog { background-image: var(--chat-photo, none); background-size: cover; background-position: center; }
+    [data-theme=dark] #chat #chatLog { background-image: var(--chat-photo-night, none); }
+    @media (max-width: 1023.98px) {
+      #chat { position: fixed; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vvh, 100dvh); z-index: 60;
+              margin: 0; border: 0; border-radius: 0; box-shadow: none; }
+      #chat [data-chat-head] { padding-top: calc(10px + env(safe-area-inset-top)); }
+      #chat #chatForm { padding-bottom: calc(10px + var(--kb-gap, env(safe-area-inset-bottom))); }
+      html.chat-open, html.chat-open body { overflow: hidden; overscroll-behavior: none; }
+      #chatBody { font-size: 16px !important; }          /* 16px: the phone doesn't zoom the page in when you tap */
+    }
+  </style>
+  <section class="card flex min-h-0 flex-col p-0!" id="chat" data-peer="{{ code }}"
+           style="{{ chat_css }}{% if chat_photo %};--chat-photo:url('{{ chat_photo }}');--chat-photo-night:linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)),url('{{ chat_photo }}'){% endif %}"
+           data-last="{{ rows[-1].id if rows else 0 }}" data-poll="{{ poll }}"
+           data-new-url="{{ url_for('messages.newer', peer=code) }}"
+           data-failed="{{ _('Not sent. Check the internet and try again.') }}"
+           data-everyone="{{ '1' if peer == 0 else '' }}" data-delete-url="{{ url_for('messages.delete', peer=code) }}"
+           data-ask-title="{{ _('Delete this message?') }}" data-ask-text="{{ _('Everyone in the conversation sees “This message was deleted” instead. This can\'t be undone.') }}"
+           data-ask-ok="{{ _('Delete') }}" data-gone-text="{{ _('This message was deleted') }}" data-seen="{{ _('Seen') }}" data-seen-by="{{ _('Seen by') }}" data-sent="{{ _('Sent') }}">
+    <div class="flex flex-none items-center gap-3 border-b border-line bg-surface px-3 py-2.5" data-chat-head>
+      <a href="{{ url_for('messages.index') }}" class="grid size-9 flex-none place-items-center rounded-lg text-muted hover:bg-hover lg:hidden" aria-label="{{ _('All conversations') }}">{{ icon('back') }}</a>
+      {% if peer == 0 %}
+        <span class="grid size-10 flex-none place-items-center rounded-full bg-brand text-white [&_svg]:size-5">{{ icon('people') }}</span>
+      {% else %}{{ user_avatar(other, 'size-10! text-xs!') }}{% endif %}
+      <div class="min-w-0">
+        <b class="block truncate text-[15px]">{{ _('Everyone') if peer == 0 else title }}</b>
+        {# phones: just the role (the explanation only on bigger screens) #}
+        <small class="block truncate text-xs text-muted">{% if peer == 0 %}<span class="max-lg:hidden">{{ _('Everyone in the business sees these messages') }}</span>{% else %}{{ other.role_label }}<span class="max-lg:hidden"> · {{ _('only the two of you see these messages') }}</span>{% endif %}</small>
+      </div>
+      {# top right (administrators): the business's chat colours, for everyone: my bubbles, theirs, the background #}
+      {% if can_color %}
+      {% set b = current_business %}
+      {# (computers only: the picker needs room) #}
+      <details class="relative ml-auto flex-none max-lg:hidden" id="bubbleColor" data-url="{{ url_for('messages.color') }}"
+               data-photo-url="{{ url_for('messages.set_background') }}" data-failed="{{ _('That didn\'t work. Check the internet and try again.') }}">
+        <summary class="grid size-9 cursor-pointer list-none place-items-center rounded-lg hover:bg-hover [&::-webkit-details-marker]:hidden"
+                 aria-label="{{ _('Chat colours (for everyone)') }}">
+          <span class="size-6 rounded-full outline outline-1 outline-line" style="background: conic-gradient(var(--my-bubble, var(--c-brand)) 0 50%, var(--their-day, var(--c-surface)) 0)" data-swatch-now></span>
+        </summary>
+        {% set ring = 'ring-2 ring-ink' %}
+        {% set dot = 'size-7 rounded-full outline outline-1 outline-line ring-offset-2 ring-offset-surface' %}
+        <div class="absolute top-11 right-0 z-30 grid w-[272px] gap-3 rounded-xl border border-line bg-surface p-3 shadow-pop">
+          <b class="text-[13px]">{{ _('Chat colours') }} <small class="font-normal text-muted">· {{ _('for everyone') }}</small></b>
+          <div data-what="mine">
+            <span class="mb-1.5 block text-xs font-semibold text-muted">{{ _('My messages') }}</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-value="" aria-label="{{ _('Default') }}" class="{{ dot }} {{ ring if not b.chat_mine }}" style="background: var(--c-brand)"></button>
+              {% for c in mine_colors %}<button type="button" data-value="{{ c }}" aria-label="{{ c }}" class="{{ dot }} {{ ring if b.chat_mine == c }}" style="background: {{ c }}"></button>{% endfor %}
+            </div>
+          </div>
+          <div data-what="theirs">
+            <span class="mb-1.5 block text-xs font-semibold text-muted">{{ _('Their messages') }}</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-value="" aria-label="{{ _('Default') }}" class="{{ dot }} {{ ring if not b.chat_theirs }}" style="background: var(--c-surface)"></button>
+              {% for k, (day, night) in theirs_colors.items() %}<button type="button" data-value="{{ k }}" aria-label="{{ k }}" class="{{ dot }} {{ ring if b.chat_theirs == k }}" style="background: {{ day }}" data-night="{{ night }}"></button>{% endfor %}
+            </div>
+          </div>
+          <div data-what="bg">
+            <span class="mb-1.5 block text-xs font-semibold text-muted">{{ _('Background') }}</span>
+            <div class="flex flex-wrap gap-2">
+              <button type="button" data-value="" aria-label="{{ _('Default') }}" class="{{ dot }} {{ ring if not b.chat_bg }}" style="background: var(--c-subtle)"></button>
+              {% for k, (day, night) in bg_colors.items() %}<button type="button" data-value="{{ k }}" aria-label="{{ k }}" class="{{ dot }} {{ ring if b.chat_bg == k }}" style="background: {{ day }}" data-night="{{ night }}"></button>{% endfor %}
+            </div>
+          </div>
+          <div class="border-t border-line pt-3">
+            <span class="mb-1.5 block text-xs font-semibold text-muted">{{ _('Background photo') }}</span>
+            <div class="flex items-center gap-2">
+              <button type="button" class="btn btn-sm flex-1 justify-center" data-photo-pick>{{ icon('upload') }}{{ _('Choose a photo') }}</button>
+              <button type="button" class="btn btn-sm text-bad!" data-photo-remove {% if not chat_photo %}hidden{% endif %} aria-label="{{ _('Remove the photo') }}" data-tip="{{ _('Remove the photo') }}">{{ icon('trash') }}</button>
+            </div>
+            <input type="file" accept="image/*" class="hidden" data-photo-file>
+            <p class="mt-1.5 hidden text-xs font-semibold text-bad" data-photo-error></p>
+          </div>
+        </div>
+      </details>
+      {% endif %}
+    </div>
+    <div class="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain bg-subtle px-3 py-4" id="chatLog" aria-live="polite">
+      {% if not rows %}
+        <p class="m-auto max-w-[260px] text-center text-[13px] text-muted" id="chatEmpty">
+          {{ _('No messages yet. Write the first one below.') }}</p>
+      {% endif %}
+      {% set admin = can_color %}
+      {% include "business/messages/_bubbles.html" %}
+      {# like a message in the middle, sent by nobody: stays at the bottom while a message can still be deleted #}
+      <p class="sticky bottom-1 z-10 mt-1 flex w-fit items-center gap-1.5 self-center rounded-full border border-line bg-surface/95 px-3.5 py-1.5
+                text-center text-[12px] text-muted shadow-card backdrop-blur [&_svg]:size-3.5" id="chatUndo" hidden>
+        {{ icon('trash') }}{% if can_color %}{{ _('Made an error? Delete the message.') }}{% else %}{{ _m('Made an error? Delete the message - You have {n} minutes.', n=delete_minutes) }}{% endif %}
+      </p>
+    </div>
+    <form method="post" action="{{ url_for('messages.post', peer=code) }}" id="chatForm"
+          class="flex flex-none flex-col gap-2 border-t border-line bg-surface p-2.5">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="reply_to" id="chatReplyTo" value="">
+      {# replying to a message: which one, with ✕ to stop #}
+      <div class="flex items-center gap-2.5 rounded-xl border-l-[3px] border-brand bg-subtle px-3 py-1.5" id="chatReplying" hidden>
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="flex-none text-brand" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+        <div class="min-w-0 flex-1 text-[12.5px] leading-snug">
+          <b class="block truncate text-brand"><span>{{ _('Reply to') }}</span> <span id="chatReplyName"></span></b>
+          <span class="block truncate text-muted" id="chatReplyText"></span>
+        </div>
+        <button type="button" class="grid size-7 flex-none place-items-center rounded-full text-muted hover:bg-hover hover:text-ink [&_svg]:size-4"
+                id="chatReplyCancel" aria-label="{{ _('Cancel the reply') }}">{{ icon('x') }}</button>
+      </div>
+      {# the send button sits inside the writing box, at its bottom right (like Telegram) #}
+      <div class="relative flex min-w-0 flex-1 items-end rounded-[24px] border border-line bg-subtle transition
+                  focus-within:border-brand focus-within:ring-3 focus-within:ring-brand-soft">
+        <textarea name="body" rows="1" maxlength="{{ most }}" required
+                  class="block min-h-12 w-full min-w-0 flex-1 resize-none border-0 bg-transparent py-3 pr-14 pl-4 leading-snug text-ink outline-none placeholder:text-muted"
+                  placeholder="{{ _('Write to everyone…') if peer == 0 else _m('Write to {name}…', name=other.first_name) }}" id="chatBody"></textarea>
+        {# only shown once something is written (it pops in; the text keeps its room, so nothing moves) #}
+        <button type="submit" id="chatSend" style="background: var(--my-bubble, var(--c-brand))" class="absolute right-1.5 bottom-1.5 grid size-9 scale-50 place-items-center rounded-full text-white opacity-0 shadow-sm transition duration-150
+                       pointer-events-none hover:brightness-110 disabled:opacity-60 [&.on]:pointer-events-auto [&.on]:scale-100 [&.on]:opacity-100" tabindex="-1"
+                aria-label="{{ _('Send') }}" data-tip="{{ _('Send') }}">
+          <svg viewBox="0 0 24 24" width="22" height="22" style="width:22px;height:22px" fill="currentColor" aria-hidden="true"><path d="M21.3 2.7 2.9 10.1c-.8.3-.8 1.5 0 1.8l6.3 2.6 9.3-9.3-7.6 10.6 2.6 6.4c.3.8 1.5.8 1.8 0Z"/></svg>
+        </button>
+      </div>
+    </form>
+    <p class="hidden px-3 pb-2 text-[13px] font-semibold text-bad" id="chatError" role="alert"></p>
+  </section>
+  <script>
+  (function () {
+    const box = document.getElementById('chat'); if (!box || box.dataset.ready) return;
+    box.dataset.ready = '1';
+    const log = document.getElementById('chatLog'), form = document.getElementById('chatForm'), body = document.getElementById('chatBody');
+    const err = document.getElementById('chatError');
+    const csrf = () => (document.querySelector('meta[name=csrf-token]') || {}).content || '';
+    const down = () => { log.scrollTop = log.scrollHeight; };
+    function add(html, last) {
+      if (!html) return;
+      const empty = document.getElementById('chatEmpty'); if (empty) empty.remove();
+      const t = document.createElement('template'); t.innerHTML = html;
+      const note = document.getElementById('chatUndo');          // (new messages go above the centred note)
+      t.content.querySelectorAll('[data-msg]').forEach(el => { if (!log.querySelector(`[data-msg="${el.dataset.msg}"]`)) log.insertBefore(el, note); });
+      if (last) box.dataset.last = Math.max(+box.dataset.last, +last);
+      if (typeof tidy === 'function') tidy();
+      down();
+    }
+    // Phones and tablets: the conversation is the screen. Its height follows what is really visible (the keyboard
+    // takes the rest), so the bar stays on top and the box sits right above the keyboard: no jumping.
+    const small = matchMedia('(max-width: 1023.98px)'), root = document.documentElement, vv = window.visualViewport;
+    const atEnd = () => log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    function fit() {
+      if (!box.isConnected) return;
+      const end = atEnd();
+      if (small.matches) {
+        root.classList.add('chat-open');
+        const h = vv ? vv.height : innerHeight, top = vv ? vv.offsetTop : 0;
+        root.style.setProperty('--vvh', h + 'px');
+        root.style.setProperty('--vv-top', top + 'px');
+        // keyboard open: no extra space under the box for the phone's home bar
+        root.style.setProperty('--kb-gap', h < innerHeight * 0.8 ? '0px' : 'env(safe-area-inset-bottom)');
+        if (window.scrollY) window.scrollTo(0, 0);
+      } else root.classList.remove('chat-open');
+      grow();
+      if (end) down();
+    }
+    // the box grows with the text, up to half of what is visible (a third on computers); the messages make room
+    function grow() {
+      const most = Math.round((vv ? vv.height : innerHeight) * (small.matches ? 0.5 : 0.33));
+      const end = atEnd();
+      body.style.height = 'auto';
+      body.style.height = Math.min(body.scrollHeight + 2, Math.max(120, most)) + 'px';
+      body.style.overflowY = body.scrollHeight + 2 > Math.max(120, most) ? 'auto' : 'hidden';
+      if (end) down();
+    }
+    fit();
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    addEventListener('resize', fit);
+    small.addEventListener('change', fit);
+    body.addEventListener('focus', () => setTimeout(fit, 60));
+    document.addEventListener('cw:leave', () => {                 // another page opened in place: give the page back
+      root.classList.remove('chat-open'); root.style.removeProperty('--vvh'); root.style.removeProperty('--vv-top');
+      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+      removeEventListener('resize', fit);
+    }, { once: true });
+    // A conversation opens at its newest messages (where you left off), not at the first one ever sent: now, after
+    // the page has settled (fonts, pictures, the boxes sized to the window), and whenever the messages grow, as long
+    // as you haven't scrolled up to read older ones.
+    let stick = true;
+    log.addEventListener('scroll', () => { stick = atEnd(); }, { passive: true });
+    const settle = () => { if (stick && log.isConnected) down(); };
+    if (window.ResizeObserver) {
+      const watch = new ResizeObserver(settle);
+      watch.observe(log); Array.from(log.children).forEach(x => watch.observe(x));
+      new MutationObserver(list => list.forEach(m => m.addedNodes.forEach(x => { if (x.nodeType === 1) watch.observe(x); })))
+        .observe(log, { childList: true });
+      document.addEventListener('cw:leave', () => watch.disconnect(), { once: true });
+    }
+    down(); requestAnimationFrame(settle); setTimeout(settle, 150);
+    if (document.readyState !== 'complete') addEventListener('load', settle, { once: true });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(settle);
+    // Enter sends on a computer (Shift+Enter: new line); a phone keeps Enter for new lines
+    // the chat colours (administrators): changes at once for this screen, then is saved for everyone
+    const pick = document.getElementById('bubbleColor');
+    if (pick) {
+      pick.querySelectorAll('[data-night]').forEach(x => { x.dataset.day = x.style.background; });
+      const night = () => document.documentElement.dataset.theme === 'dark';
+      const shade = () => pick.querySelectorAll('[data-night]').forEach(x => { x.style.background = night() ? x.dataset.night : x.dataset.day; });
+      shade(); new MutationObserver(shade).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      pick.addEventListener('click', async e => {
+        const b = e.target.closest('[data-value]'); if (!b) return;
+        const row = b.closest('[data-what]');
+        row.querySelectorAll('[data-value]').forEach(x => x.classList.toggle('ring-2', x === b));
+        row.querySelectorAll('[data-value]').forEach(x => x.classList.toggle('ring-ink', x === b));
+        const f = new FormData(); f.append('what', row.dataset.what); f.append('value', b.dataset.value);
+        try {
+          const res = await fetch(pick.dataset.url, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'fetch' } });
+          const out = await res.json();
+          if (out.ok) {          // the colours only (the photo keeps its own settings)
+            ['--my-bubble', '--their-day', '--their-night', '--bg-day', '--bg-night'].forEach(k => box.style.removeProperty(k));
+            (out.style || '').split(';').filter(Boolean).forEach(p => { const [k, v] = p.split(':'); box.style.setProperty(k, v); });
+          }
+        } catch (x) { /* offline: nothing changed */ }
+      });
+      // the background photo: chosen here, saved for everyone (the server makes it smaller)
+      const file = pick.querySelector('[data-photo-file]'), drop = pick.querySelector('[data-photo-remove]');
+      const perr = pick.querySelector('[data-photo-error]');
+      const showPhoto = url => {
+        if (url) { box.style.setProperty('--chat-photo', `url('${url}')`);
+                   box.style.setProperty('--chat-photo-night', `linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.4)),url('${url}')`); }
+        else { box.style.removeProperty('--chat-photo'); box.style.removeProperty('--chat-photo-night'); }
+        drop.hidden = !url;
+      };
+      async function sendPhoto(body) {
+        perr.classList.add('hidden');
+        try {
+          const res = await fetch(pick.dataset.photoUrl, { method: 'POST', body, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'fetch' } });
+          const out = await res.json();
+          if (!out.ok) throw new Error(out.error);
+          showPhoto(out.url);
+        } catch (x) { perr.textContent = x.message || pick.dataset.failed; perr.classList.remove('hidden'); }
+      }
+      pick.querySelector('[data-photo-pick]').addEventListener('click', () => { file.value = ''; file.click(); });
+      file.addEventListener('change', () => { if (!file.files[0]) return; const f = new FormData(); f.append('photo', file.files[0]); sendPhoto(f); });
+      drop.addEventListener('click', () => { const f = new FormData(); f.append('remove', '1'); sendPhoto(f); });
+      document.addEventListener('click', e => { if (pick.open && !pick.contains(e.target)) pick.open = false; });
+    }
+    const sendBtn = document.getElementById('chatSend');
+    const ready = () => { const on = !!body.value.trim(); sendBtn.classList.toggle('on', on); sendBtn.tabIndex = on ? 0 : -1; };
+    body.addEventListener('input', () => { grow(); ready(); });
+    ready();
+    body.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && matchMedia('(hover: hover)').matches) { e.preventDefault(); form.requestSubmit(); }
+    });
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const text = body.value.trim(); if (!text) return;
+      const btn = form.querySelector('[type=submit]');
+      if (form.dataset.sending) return;                  // (Enter pressed again while the first is on its way)
+      form.dataset.sending = '1'; btn.disabled = true; err.classList.add('hidden');
+      try {
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form), credentials: 'same-origin',
+                                               headers: { 'X-Requested-With': 'fetch', 'X-CSRFToken': csrf() } });
+        const out = await res.json();
+        if (!res.ok || !out.ok) throw new Error(out.error || box.dataset.failed);
+        add(out.html, out.last); body.value = ''; stopReply(); grow(); ready();
+      } catch (x) { err.textContent = x.message || box.dataset.failed; err.classList.remove('hidden'); }
+      finally { delete form.dataset.sending; btn.disabled = false; body.focus(); }
+    });
+    // new messages: every 25 seconds, only while this conversation is on screen (nothing when the tab is hidden)
+    // ✓ sent → ✓✓ seen on my messages, as the others read them (checked with the new messages, every 25 s)
+    const T = { seen: box.dataset.seen, seenBy: box.dataset.seenBy, sent: box.dataset.sent };
+    function seen(reads) {
+      log.querySelectorAll('[data-ticks]').forEach(t => {
+        const id = +t.closest('[data-msg]').dataset.msg;
+        const who = reads.filter(r => r[1] >= id).map(r => r[0]);
+        t.dataset.seen = who.length ? '1' : '';
+        t.querySelector('[data-second]').toggleAttribute('hidden', !who.length);
+        t.dataset.tip = !who.length ? T.sent : (box.dataset.everyone === '1' ? `${T.seenBy} ${who.join(', ')}` : T.seen);
+        t.setAttribute('aria-label', who.length ? T.seen : T.sent);
+      });
+    }
+    // deleting: the bin beside a message (own messages for 30 minutes, administrators any). Deleted ones become
+    // "This message was deleted" here at once, and for the others at their next look (every 25 s).
+    const hint = document.getElementById('chatUndo');
+    function gone(id) {
+      const row = log.querySelector(`[data-msg="${id}"]`); if (!row || row.querySelector('[data-gone]')) return;
+      const note = document.createElement('div');
+      note.dataset.gone = '1';
+      note.className = 'max-w-[78%] rounded-2xl border border-dashed border-line px-3.5 py-2 text-[13px] italic text-muted';
+      note.textContent = box.dataset.goneText;
+      row.querySelectorAll('[data-acts]').forEach(b => b.remove());
+      if (replyTo.value === String(id)) stopReply();
+      const bubble = row.querySelector('[data-their], [style*="--my-bubble"]'); if (bubble) bubble.replaceWith(note);
+      tidy();
+    }
+    function tidy() {                     // bins whose 30 minutes are over go away; the line shows while one is left
+      const now = Date.now();
+      log.querySelectorAll('[data-del]').forEach(b => { const u = +b.dataset.until; if (u && u < now) b.remove(); });
+      hint.hidden = !log.querySelector('[data-del]');
+    }
+    tidy(); setInterval(() => { if (box.isConnected) tidy(); }, 20000);
+    log.addEventListener('click', async e => {
+      const b = e.target.closest('[data-del]'); if (!b) return;
+      const ok = window.Countwell && window.Countwell.ask
+        ? await window.Countwell.ask({ title: box.dataset.askTitle, text: box.dataset.askText, ok: box.dataset.askOk, tone: 'danger' })
+        : confirm(box.dataset.askTitle);
+      if (!ok) return;
+      const id = b.closest('[data-msg]').dataset.msg, f = new FormData(); f.append('id', id);
+      b.disabled = true;
+      try {
+        const res = await fetch(box.dataset.deleteUrl, { method: 'POST', body: f, credentials: 'same-origin', headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'fetch' } });
+        const out = await res.json();
+        if (!out.ok) throw new Error(out.error);
+        gone(id);
+      } catch (x) { b.disabled = false; err.textContent = x.message || box.dataset.failed; err.classList.remove('hidden'); tidy(); }
+    });
+    // replying to one message: the bubble's arrow (computers: when pointing at it; phones: tap the message first)
+    const replyTo = document.getElementById('chatReplyTo'), replying = document.getElementById('chatReplying');
+    function stopReply() { replyTo.value = ''; replying.hidden = true; }
+    document.getElementById('chatReplyCancel').addEventListener('click', () => { stopReply(); body.focus(); });
+    log.addEventListener('click', e => {
+      const r = e.target.closest('[data-reply]');
+      if (r) {
+        replyTo.value = r.closest('[data-msg]').dataset.msg;
+        document.getElementById('chatReplyName').textContent = r.dataset.name;
+        document.getElementById('chatReplyText').textContent = r.dataset.snippet;
+        replying.hidden = false;
+        log.querySelectorAll('.acts-on').forEach(x => x.classList.remove('acts-on'));
+        body.focus(); grow(); return;
+      }
+      const j = e.target.closest('[data-jump]');
+      if (j) {                                    // the quoted message: go to it (if it's among the ones loaded)
+        const to = log.querySelector(`[data-msg="${j.dataset.jump}"]`);
+        if (to) { to.scrollIntoView({ block: 'center', behavior: 'smooth' }); to.classList.remove('flash'); void to.offsetWidth; to.classList.add('flash'); }
+        return;
+      }
+      if (e.target.closest('[data-acts], a')) return;
+      const row = e.target.closest('[data-msg]');   // phones: tap a message to show its Reply / Delete
+      log.querySelectorAll('.acts-on').forEach(x => { if (x !== row) x.classList.remove('acts-on'); });
+      if (row && !row.querySelector('[data-gone]')) row.classList.toggle('acts-on');
+    });
+    async function look() {
+      if (document.visibilityState !== 'visible' || !box.isConnected) return;
+      try {
+        const firstMsg = log.querySelector('[data-msg]');
+        const res = await fetch(`${box.dataset.newUrl}?after=${box.dataset.last}&first=${firstMsg ? firstMsg.dataset.msg : 0}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } });
+        if (res.ok) { const out = await res.json(); add(out.html, out.last); seen(out.reads || []); (out.deleted || []).forEach(gone); }
+      } catch (x) { /* offline: try again next time */ }
+    }
+    const timer = setInterval(() => { if (!box.isConnected) clearInterval(timer); else look(); }, (+box.dataset.poll || 25) * 1000);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') look(); });
+  })();
+  </script>
+  {% endif %}
+</div>
+<script>
+(function () {   // computers: the two boxes fill the window down to its bottom edge, and no further
+  const grid = document.getElementById('msgGrid'); if (!grid || grid.dataset.ready) return;
+  grid.dataset.ready = '1';
+  const big = matchMedia('(min-width: 1024px)');
+  const scroller = el => { for (let p = el.parentElement; p; p = p.parentElement) {
+    const o = getComputedStyle(p).overflowY; if ((o === 'auto' || o === 'scroll') && p.scrollHeight > p.clientHeight) return p; }
+    return document.scrollingElement; };
+  function fit() {
+    if (!grid.isConnected) { removeEventListener('resize', fit); return; }
+    if (!big.matches) { grid.style.height = ''; return; }
+    grid.style.height = Math.max(360, innerHeight - grid.getBoundingClientRect().top - 24) + 'px';
+    const s = scroller(grid), extra = s ? s.scrollHeight - s.clientHeight : 0;   // anything left over: take it off
+    if (extra > 0) grid.style.height = Math.max(360, grid.offsetHeight - extra) + 'px';
+    if (s) s.scrollTop = 0;
+    const log = document.getElementById('chatLog'); if (log) log.scrollTop = log.scrollHeight;   // newest in sight
+  }
+  fit(); addEventListener('resize', fit); big.addEventListener('change', fit);
+  document.addEventListener('cw:leave', () => removeEventListener('resize', fit), { once: true });
+})();
+</script>
+{% endblock %}

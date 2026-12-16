@@ -1,0 +1,7 @@
+{# ⋮ › History: a button with data-history="<url>" (and data-history-title) fills this pop-up (app.js) #}
+{% from "_form.html" import modal, modal_head %}
+{% call modal('historyModal', false, tag='div', size='narrow') %}
+  {{ modal_head('History', 'When, who and what changed', 'history', '#6366f1') }}
+  <div class="m-body max-h-[65vh] overflow-y-auto" data-history-body></div>
+  <div class="m-foot"><button type="button" class="btn" data-close>{{ _('Close') }}</button></div>
+{% endcall %}

@@ -1,0 +1,45 @@
+{# /blog/<slug>: one story #}
+{% extends "site/_base.html" %}
+{% block title %}{{ post.title }}{% endblock %}
+{% block share_title %}{{ post.title }}{% endblock %}
+{% block extra_head %}{% if cover_url(post) %}<meta property="og:image" content="{{ cover_url(post, True) }}">{% endif %}
+<meta property="og:description" content="{{ post.summary }}">{% endblock %}
+{% block page %}
+<article class="site-post">
+  <div class="lp-wrap site-post-head">
+    <nav class="site-crumb"><a href="{{ url_for('site.blog') }}">{{ _('Stories') }}</a>{{ icon('back') }}<span>{{ _(post.category) }}</span></nav>
+    <span class="site-badge">{{ _(post.category) }}</span>
+    <h1>{{ post.title }}</h1>
+    {% if post.summary %}<p class="site-post-sum">{{ post.summary }}</p>{% endif %}
+    <div class="site-post-meta">
+      <span class="site-avatar">{{ post.author_name|initials }}</span>
+      <div><b>{{ post.author_name }}</b>
+        <small>{% if post.author_role %}{{ post.author_role }} · {% endif %}{{ post.published_on.strftime('%d %B %Y') }} · {{ _m('{n} min read', n=post.minutes) }}</small></div>
+      <div class="site-share">
+        <a href="https://wa.me/?text={{ (post.title ~ ' ' ~ share_url)|urlencode }}" target="_blank" rel="noopener" aria-label="WhatsApp">{{ icon('chat') }}</a>
+        <a href="https://www.linkedin.com/sharing/share-offsite/?url={{ share_url|urlencode }}" target="_blank" rel="noopener" aria-label="LinkedIn"><b>in</b></a>
+        <a href="https://x.com/intent/post?url={{ share_url|urlencode }}&text={{ post.title|urlencode }}" target="_blank" rel="noopener" aria-label="X"><b>𝕏</b></a>
+        <button type="button" data-copy-link="{{ share_url }}" aria-label="{{ _('Copy the link') }}">{{ icon('copy') }}</button>
+      </div>
+    </div>
+  </div>
+  {% if cover_url(post) %}<div class="lp-wrap"><img class="site-post-cover" src="{{ cover_url(post) }}" alt="{{ post.business_name or '' }}"></div>{% endif %}
+  <div class="lp-wrap"><div class="site-post-body">{{ body }}</div></div>
+</article>
+{% if more %}
+<section class="lp-section">
+  <div class="lp-wrap">
+    <div class="lp-title"><h2>{{ _('More stories') }}</h2></div>
+    {% set stories = more %}{% include "site/_story_cards.html" %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}
+{% block scripts_site %}
+<script>
+document.addEventListener('click', function (e) {
+  var b = e.target.closest('[data-copy-link]'); if (!b) return;
+  navigator.clipboard && navigator.clipboard.writeText(b.dataset.copyLink).then(function () { b.classList.add('done'); setTimeout(function () { b.classList.remove('done'); }, 1500); });
+});
+</script>
+{% endblock %}

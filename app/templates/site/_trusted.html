@@ -1,0 +1,35 @@
+{# "Trusted by …": counted from the database (site.py trusted()); names only of businesses that agreed. #}
+{% if trusted %}
+<section class="lp-section site-trust" aria-label="{{ _('Businesses using CountWell One') }}">
+  <div class="lp-wrap">
+    <h2 class="site-trust-title" data-reveal="0">{{ _('Run and grow, with CountWell One.') }}</h2>
+    <div class="site-stats">
+      {% for value, label, text in [
+          (trusted.businesses, 'Businesses', 'Using CountWell One for their orders, stock and money.'),
+          (trusted.records, 'Records this month', 'Orders, purchases, expenses and production kept in CountWell One since the 1st.'),
+          (trusted.personal, 'Personal accounts', 'People keeping their own money in order with CountWell Personal.')] %}
+      <div class="site-stat" data-reveal="{{ loop.index0 }}">
+        <span>{{ _(label) }}</span>
+        <b>{{ value|money }}</b>
+        <p>{{ _(text) }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    {% if trusted.countries or trusted.logos %}
+    <div class="site-trusted" data-reveal="0">
+      <h3>{{ _m('Trusted by {n} businesses', n=trusted.businesses|money) if trusted.businesses != 1 else _('Trusted by businesses') }}{% if trusted.countries %} {{ _('in') }}{% endif %}</h3>
+      {% if trusted.countries %}
+      <div class="site-countries">{% for c in trusted.countries %}<span>{{ icon('globe') }}{{ _(c) }}</span>{% endfor %}</div>
+      {% endif %}
+      {% if trusted.logos %}
+      <div class="site-logos">
+        {% for b in trusted.logos %}
+        <span title="{{ b.name }}">{% if b.logo %}<img src="{{ b.logo }}" alt="{{ b.name }}" loading="lazy" decoding="async">{% else %}<b>{{ b.name }}</b>{% endif %}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}

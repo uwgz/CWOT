@@ -1,0 +1,284 @@
+{% extends "layout.html" %}
+{% from "_ui.html" import theme_toggle, lang_menu %}
+{# App shell: title bar, sidebar, breadcrumb, {% block content %}; routes pass page_title / page_detail. #}
+{# phones: the page scrolls; computers and tablets: the page area scrolls inside the frame #}
+{% block html_class %}md:h-full{% endblock %}
+{% block head %}
+  {# keep showing the page until the next one is ready, so the bar never blinks #}
+  <style>
+    @view-transition { navigation: auto; }
+    header[data-cw-top="bar"] { view-transition-name: cw-bar; }
+    #sidebar { view-transition-name: cw-side; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation-duration: 0s; }
+    /* phones: the bar covers the space under the clock and battery */
+    @media (max-width: 767.98px) { body { padding-top: 0 !important; } }
+    /* computers and tablets: the side menu can be hidden altogether (the button left of ☰; kept per browser) */
+    @media (min-width: 768px) { html.cw-side-off #sidebar { display: none !important; } }
+  </style>
+  <script>try { if (localStorage.getItem('countwell-sidebar-hidden') === '1') document.documentElement.classList.add('cw-side-off'); } catch (e) {}</script>
+  {# The business's own colours (Settings → Business colours), in place of CountWell One's; printing keeps the light ones #}
+  {% set own_colors = business_colors(current_business) if current_business else None %}
+  {% if own_colors %}
+  <style id="cwColors">
+    html:root { {{ own_colors[0] }} }
+    @media screen { html:root[data-theme=dark] { {{ own_colors[1] }} } }
+  </style>
+  {% endif %}
+{% endblock %}
+{% block theme_color %}{{ current_business.bar_color if current_business and current_business.bar_color else "#0a2a31" }}{% endblock %}
+{% block body_class %}flex min-h-dvh flex-col md:h-full{% endblock %}
+{% block body %}
+{% set tool_btn = "relative grid size-9 place-items-center rounded-lg text-white hover:bg-white/20" %}
+{% set menu_item = "flex w-full items-center gap-2.5 rounded-lg px-2 py-[9px] text-left text-ink no-underline hover:bg-hover [&_svg]:size-[18px] [&_svg]:text-muted" %}
+<div class="flex min-h-0 flex-1 flex-col" data-print-flat>
+  <header data-noprint data-cw-top="bar" class="relative z-40 flex h-[52px] flex-none items-center gap-3 bg-bar after:pointer-events-none after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[linear-gradient(90deg,var(--c-brand),var(--c-brand2),var(--c-brand3))] max-md:sticky max-md:top-0 max-md:h-[calc(52px+env(safe-area-inset-top))] max-md:pt-[env(safe-area-inset-top)] pr-3 pl-3.5 text-white max-md:gap-2 max-md:pl-1.5">
+    {# phones: the menu lives here, always in reach (the sidebar is hidden until this is tapped) #}
+    <button type="button" data-side-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open the menu"
+            class="grid size-10 flex-none place-items-center rounded-lg text-white hover:bg-white/20 md:hidden [&_svg]:size-[22px]">{{ icon('menu') }}</button>
+    {% set own_logo = logo_url(current_business) %}
+    <a class="flex items-center gap-2.5 text-[15px] font-bold text-inherit no-underline" href="{{ url_for('home') }}">
+      {% if own_logo %}{# the business's own logo replaces CountWell One's (Settings → Logo) #}
+        <img class="h-[34px] max-w-[120px] rounded-md bg-white object-contain p-0.5" src="{{ own_logo }}" alt="{{ current_business.name }}"
+             height="34" decoding="sync" fetchpriority="high">
+      {% else %}
+        <img class="size-[30px] rounded-lg ring-1 ring-white/40" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+        <span class="max-md:hidden">CountWell One</span>
+      {% endif %}
+    </a>
+    <span class="h-[22px] w-px flex-none bg-white/30 max-md:hidden"></span>
+    <div class="flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <span class="truncate">{{ current_business.name }}</span>
+      <em class="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap not-italic max-md:hidden" data-tip="Business username — type this to sign in">@{{ current_business.username }}</em>
+      {# the branch you are in: only for people who work in more than one (app/utils/branch_access.py) #}
+      {% set my_places = branch_places() %}
+      {% if my_places|length > 1 %}
+      <button type="button" data-open-modal="switchBranchModal" data-tip="{{ _('Branch: {name}. Tap to switch.', name=current_branch.branch_label) }}"
+              class="flex items-center gap-1.5 rounded-full bg-white/20 py-0.5 pr-2 pl-0.5 text-[11px] font-semibold whitespace-nowrap hover:bg-white/30">
+        <span class="grid size-[18px] place-items-center rounded-full bg-white text-[10px] font-extrabold text-bar">b</span>{{ current_branch.branch_key }}</button>
+      {% endif %}
+    </div>
+    {% set badge_cls = "absolute top-[3px] right-px grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-bar bg-brand2 px-1 text-[10px] font-bold text-brand2-ink" %}
+    {% set unread_total = (unread_notifications or 0) + (unread_messages or 0) %}
+    <div class="relative ml-auto flex items-center gap-0.5">
+      {# computers and tablets: every tool on the bar. Phones: only the picture; the rest is in its menu #}
+      <div class="flex items-center gap-0.5 max-md:hidden">
+        {{ lang_menu("flex h-9 items-center gap-1 rounded-lg px-2 text-white/90 hover:bg-white/15 [&_svg]:size-[18px]") }}
+        {{ theme_toggle(tool_btn) }}
+        {% if not current_user.is_auditor %}{# auditors: only Audit jobs and the bell #}
+        <a href="{{ url_for('messages.index') }}" class="{{ tool_btn }}" aria-label="{{ _('Messages') }}"
+           data-tip="{{ _m('{n} new messages', n=unread_messages or 0) }}">
+          {{ icon('chat') }}
+          <span data-msg-badge {% if not unread_messages %}hidden{% endif %} class="{{ badge_cls }}">{{ unread_messages }}</span>
+        </a>
+        {% endif %}
+        <a href="{{ url_for('notifications.index') }}" class="{{ tool_btn }}" aria-label="Notifications"
+           data-tip="{{ unread_notifications }} new notification{{ '' if unread_notifications == 1 else 's' }}">
+          {{ icon('bell') }}
+          <span data-bell-badge {% if not unread_notifications %}hidden{% endif %} class="{{ badge_cls }}">{{ unread_notifications }}</span>
+        </a>
+      </div>
+      <button type="button" id="avatarBtn" aria-label="Account menu" aria-haspopup="true"
+              class="relative ml-1.5 flex items-center gap-2 rounded-full py-[3px] pr-2.5 pl-[3px] text-white hover:bg-white/20 max-md:pr-[3px]">
+        {% if photo_url(current_user) %}<img class="size-[30px] rounded-full object-cover" src="{{ photo_url(current_user) }}" alt="">
+        {% else %}<span class="grid size-[30px] place-items-center rounded-full bg-[#cfe7e3] text-xs font-bold text-[#0a2a31]">{{ current_user.full_name|initials }}</span>{% endif %}
+        <span class="text-[13px] font-semibold max-md:hidden">{{ current_user.first_name }}</span>
+        {# phones: the number of new things waiting in the menu (notifications + messages) #}
+        <span data-total-badge {% if not unread_total %}hidden{% endif %} class="{{ badge_cls }} -top-0.5! -right-1! md:hidden">{{ unread_total if unread_total < 100 else '99+' }}</span>
+      </button>
+      <div id="menuPop" hidden class="absolute top-[46px] right-0 z-20 w-[260px] rounded-xl border border-line bg-surface p-2 text-ink shadow-pop">
+        <div class="mb-1.5 flex items-center gap-2.5 border-b border-line px-2 pt-2 pb-3">
+          {{ user_avatar(current_user, 'size-10! text-sm!') }}
+          <div><b class="block">{{ current_user.full_name }}</b><small class="text-xs text-muted">@{{ current_user.username }} · {{ current_user.role_label }}</small></div>
+        </div>
+        {# phones: what is on the bar on bigger screens #}
+        <div class="mb-1.5 border-b border-line pb-1.5 md:hidden">
+          {% if not current_user.is_auditor %}
+          <a class="{{ menu_item }}" href="{{ url_for('messages.index') }}">{{ icon('chat') }}<span class="flex-1">{{ _('Messages') }}</span>
+            <span data-msg-badge {% if not unread_messages %}hidden{% endif %} class="grid h-5 min-w-5 place-items-center rounded-full bg-brand2 px-1.5 text-[11px] font-bold text-brand2-ink">{{ unread_messages }}</span></a>
+          {% endif %}
+          <a class="{{ menu_item }}" href="{{ url_for('notifications.index') }}">{{ icon('bell') }}<span class="flex-1">{{ _('Notifications') }}</span>
+            <span data-note-badge {% if not unread_notifications %}hidden{% endif %} class="grid h-5 min-w-5 place-items-center rounded-full bg-brand2 px-1.5 text-[11px] font-bold text-brand2-ink">{{ unread_notifications }}</span></a>
+          <button type="button" data-theme-toggle class="{{ menu_item }}">
+            <span class="flex dark:hidden">{{ icon('moon') }}</span><span class="hidden dark:flex">{{ icon('sun') }}</span>
+            <span class="flex-1"><span class="dark:hidden">{{ _('Night mode') }}</span><span class="hidden dark:inline">{{ _('Day mode') }}</span></span>
+          </button>
+          {# language: each tap moves to the next one (EN → FR → RW → SW → EN) #}
+          {% set langs = (LANGUAGES or {'en': 'English'}).keys()|list %}
+          {% set code_now = current_language() if current_language is defined else 'en' %}
+          {% set code_next = langs[(langs.index(code_now) + 1) % langs|length] if code_now in langs else langs[0] %}
+          <form method="post" action="{{ url_for('i18n.set_language') }}">{# (back to the page it was tapped on) #}
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" name="lang" value="{{ code_next }}" class="{{ menu_item }}">{{ icon('globe') }}
+              <span class="flex-1">{{ LANGUAGES[code_now] if LANGUAGES and code_now in LANGUAGES else 'English' }}</span>
+              <span class="rounded-md bg-hover px-1.5 py-0.5 text-[11px] font-bold text-muted">{{ code_now|upper }} → {{ code_next|upper }}</span>
+            </button>
+          </form>
+        </div>
+        {# pop-ups on this page, like the desktop app (business/auth/_account_modals.html) #}
+        <a class="{{ menu_item }}" href="{{ url_for('auth.photo') }}" data-open-modal="profileModal" data-close-menu>{{ icon('user') }}Profile</a>
+        {# the desktop app: only for people their administrator gave a code, while it is paid (app/utils/desktop_seats.py) #}
+        {% if desktop_access(current_user) %}
+        <div class="hidden md:block"><a class="{{ menu_item }}" href="{{ url_for('downloads.page') }}" data-open-modal="downloadModal" data-close-menu>{{ icon('monitor') }}{{ _('Download for Windows') }}</a></div>
+        {% endif %}
+        <a class="{{ menu_item }}" href="{{ url_for('auth.change_password') }}" data-open-modal="passwordModal" data-close-menu>{{ icon('key') }}Change password</a>
+        {% if current_user.has_role('admin') and not current_branch.is_branch %}
+        <a class="{{ menu_item }}" href="{{ url_for('settings.index') }}#branches" data-open-modal="branchModal" data-close-menu>{{ icon('building') }}{{ _('Create branch') }}</a>
+        {% endif %}
+        {% if branch_places()|length > 1 %}
+        <a class="{{ menu_item }}" href="{{ url_for('branches.choose') }}" data-open-modal="switchBranchModal" data-close-menu>{{ icon('building') }}<span class="flex-1">{{ _('Switch branch') }}</span>
+          <span class="rounded-md bg-hover px-1.5 py-0.5 font-mono text-[11px] font-bold text-muted">{{ current_branch.branch_key }}</span></a>
+        {% endif %}
+        <form method="post" action="{{ url_for('auth.switch_business') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="{{ menu_item }}">{{ icon('switch') }}Switch business</button>
+        </form>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="{{ menu_item }} text-bad! [&_svg]:text-bad!">{{ icon('logout') }}Sign out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="relative flex min-h-0 flex-1" data-print-flat>
+    {# "collapsed" is toggled by app.js; labels fade out through the group-[.collapsed] variant #}
+    <nav id="sidebar" aria-label="Modules" data-noprint
+         class="group/side collapsed flex w-58 flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-line bg-canvas px-1.5 py-2 transition-[width] duration-300 [&.collapsed]:w-14
+                max-md:fixed max-md:top-[calc(52px+env(safe-area-inset-top))] max-md:bottom-0 max-md:left-0 max-md:z-30 max-md:w-72! max-md:max-w-[85vw] max-md:shadow-pop max-md:transition-[translate,visibility] max-md:[&.collapsed]:invisible max-md:[&.collapsed]:-translate-x-full">
+      {# phones: the open menu starts with the business and a close button #}
+      <div class="mb-1.5 flex flex-none items-center gap-2 border-b border-line px-2 pt-1 pb-2.5 md:hidden">
+        <div class="min-w-0 flex-1"><b class="block truncate text-[15px]">{{ current_business.name }}</b>
+          <small class="text-xs text-muted">@{{ current_business.username }}</small></div>
+        <button type="button" data-side-close aria-label="Close the menu" class="grid size-9 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink">{{ icon('x') }}</button>
+      </div>
+      {% for item in nav %}
+        {% if item.divider %}<div class="mx-2 my-1.5 h-px flex-none bg-line"></div>{% endif %}
+        {% set active = request.blueprint in item.blueprints %}
+        <a href="{{ url_for(item.endpoint) }}" data-nav-link data-tip="{{ _(item.label) }}" data-navtip="1"{% if active %} aria-current="page"{% endif %}
+           class="relative flex h-10 flex-none items-center gap-4 rounded-lg px-3 whitespace-nowrap no-underline transition-colors
+                  {{ 'bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand2' if active else 'text-muted hover:bg-hover hover:text-ink' }}">
+          {{ icon(item.icon) }}
+          <span class="flex-1 text-ink transition duration-300 group-[.collapsed]/side:pointer-events-none group-[.collapsed]/side:-translate-x-2 group-[.collapsed]/side:opacity-0">{{ _(item.label) }}</span>
+          {% set count = nav_badges.get(item.key, 0) %}
+          <span data-nav-badge="{{ item.key }}" data-count="{{ count }}" data-tip="Not seen by an administrator yet" {% if not count %}hidden{% endif %}
+                class="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand2 px-1 text-[10px] font-bold text-brand2-ink
+                       group-[.collapsed]/side:absolute group-[.collapsed]/side:top-1 group-[.collapsed]/side:left-[26px] group-[.collapsed]/side:border-2 group-[.collapsed]/side:border-canvas">{{ count if count < 100 else '99+' }}</span>
+        </a>
+      {% endfor %}
+    </nav>
+    {# Open the sidebar now if it was left open, before the page is drawn: no closed-then-open blink on every page #}
+    <script>
+      (function () {
+        var side = document.getElementById('sidebar'), open = false;
+        try { open = localStorage.getItem('countwell-sidebar') === 'open'; } catch (e) {}
+        if (!side || !open || matchMedia('(max-width: 767.98px)').matches) return;
+        var still = document.createElement('style');      /* no sliding or fading while it opens */
+        still.textContent = '#sidebar, #sidebar * { transition: none !important; }';
+        document.head.appendChild(still);
+        side.classList.remove('collapsed');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { still.remove(); }); });
+      })();
+    </script>
+    <script>
+      /* the button left of ☰ hides or shows the side menu (delegated) */
+      if (!window.cwSideHide) {
+        window.cwSideHide = true;
+        document.addEventListener('click', function (e) {
+          if (!e.target.closest('[data-side-hide]')) return;
+          var off = document.documentElement.classList.toggle('cw-side-off');
+          try { localStorage.setItem('countwell-sidebar-hidden', off ? '1' : '0'); } catch (err) {}
+        });
+      }
+    </script>
+    {% include "business/auth/_account_modals.html" %}
+    {% include "business/settings/_branch_modal.html" %}
+    {% include "business/branches/_switch_modal.html" %}
+    <script>
+      /* someone works offline: this page's changing buttons are off and say why (looked up on each page) */
+      if (!window.cwOfflineLock) {
+        window.cwOfflineLock = true;
+        const marker = () => document.querySelector('#cwMain [data-offline-page="locked"]');
+        const changes = el => {
+          const main = document.getElementById('cwMain'); if (!main || !main.contains(el)) return null;
+          const sub = el.closest('button[type=submit], button:not([type]), input[type=submit]');
+          if (sub && sub.form && (sub.form.getAttribute('method') || '').toLowerCase() === 'post' && !sub.form.hasAttribute('data-offline-open')) return sub;
+          const opener = el.closest('[data-open-modal]');
+          if (opener) {
+            const m = document.getElementById(opener.dataset.openModal);
+            if (m && m.querySelector('form[method="post"], form[method="POST"]')) return opener;
+          }
+          return el.closest('[data-seen-url], [data-offline-change]');
+        };
+        const mark = () => {
+          const on = !!marker();
+          document.querySelectorAll('#cwMain button, #cwMain [data-open-modal], #cwMain [data-seen-url]').forEach(b => {
+            const hit = on && changes(b) === b;
+            b.classList.toggle('opacity-50', hit); b.classList.toggle('cursor-not-allowed', hit);
+            if (hit) b.setAttribute('aria-disabled', 'true'); else if (b.getAttribute('aria-disabled') === 'true' && !b.disabled) b.removeAttribute('aria-disabled');
+          });
+        };
+        document.addEventListener('click', e => {
+          const m = marker(); if (!m) return;
+          const hit = changes(e.target); if (!hit) return;
+          e.preventDefault(); e.stopImmediatePropagation();
+          const text = m.dataset.offlineText;
+          if (window.Countwell && window.Countwell.ask) window.Countwell.ask({ title: {{ _('You can only view for now')|tojson }}, text, ok: 'OK' });
+          else alert(text);
+        }, true);
+        document.addEventListener('submit', e => { if (marker() && changes(e.submitter || e.target.querySelector('[type=submit]') || e.target)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+        mark();
+        new MutationObserver(() => { clearTimeout(window.cwOfflineMarkT); window.cwOfflineMarkT = setTimeout(mark, 50); })
+          .observe(document.getElementById('cwMain') || document.body, { childList: true, subtree: true });
+      }
+    </script>
+    <div id="sideScrim" hidden data-noprint data-side-close class="fixed inset-0 z-20 bg-black/40 md:hidden"></div>
+
+    {# id="cwMain": the part that changes when a sidebar page opens in place (app.js); the bar and sidebar stay #}
+    <main id="cwMain" tabindex="-1" class="flex min-w-0 flex-1 flex-col outline-none" data-print-flat>
+      <div data-noprint class="flex h-11 flex-none items-center gap-2 pr-3 pl-2">
+        <button type="button" data-side-hide class="grid size-8 flex-none place-items-center rounded-md hover:bg-hover max-md:hidden"
+                aria-label="Hide or show the side menu" data-tip="Hide or show the side menu">{{ icon('sidebar') }}</button>
+        <button type="button" id="toggle" data-side-toggle aria-controls="sidebar" class="grid size-8 flex-none place-items-center rounded-md hover:bg-hover max-md:hidden"
+                aria-label="Expand or collapse navigation" aria-expanded="false" data-tip="Expand / collapse navigation">{{ icon('menu') }}</button>
+        <div class="truncate text-[13px] text-muted">
+          <span class="max-md:hidden">{{ current_business.name }} &nbsp;›&nbsp; </span><b class="font-semibold text-ink">{{ _(page_title) }}</b>
+          {% if page_detail %}<span class="text-faint">— {{ _(page_detail) }}</span>{% endif %}
+        </div>
+        <span class="flex-1"></span>
+        <span class="text-xs whitespace-nowrap text-faint max-md:hidden">{{ None|pretty_date }}</span>
+      </div>
+      <div class="flex min-h-0 flex-1 px-2 pb-2" data-print-flat>
+        <section class="flex min-w-0 flex-1 flex-col overflow-x-clip rounded-xl bg-surface shadow-card md:overflow-hidden" data-print-flat>
+          <div id="pageView" data-print-flat class="flex-1 overflow-x-clip bg-subtle md:overflow-auto px-4 py-4 md:px-6 md:pt-[22px] md:pb-8">
+            {# someone works offline: the marker switches off this page's buttons that change things #}
+            {% if offline_lock %}
+              {% set open_page = request.blueprint in ('messages', 'notifications', 'documents') or request.endpoint in ('reports.punch',) %}
+              <div hidden data-offline-page="{{ 'open' if open_page or offline_lock.mine else 'locked' }}" data-offline-text="{{ offline_lock.message }}"></div>
+              <div data-noprint class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warn/40 bg-warn-soft/60 px-4 py-3 text-[13px] [&>svg]:size-[18px] [&>svg]:flex-none [&>svg]:text-warn" data-offline-banner>
+                {{ icon('globe') }}
+                <span class="min-w-0 flex-1">{{ offline_lock.message }}</span>
+                {% if current_user.has_role('admin') and not offline_lock.mine %}<a class="text-xs font-semibold text-brand no-underline hover:underline" href="{{ url_for('settings.index') }}#offline">{{ _('Working offline') }} →</a>{% endif %}
+              </div>
+            {% endif %}
+            {% if currency_pending and request.blueprint != 'settings' %}
+              <div data-noprint class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warn/40 bg-warn-soft/60 px-4 py-3 text-[13px] [&>svg]:size-[18px] [&>svg]:flex-none [&>svg]:text-warn" data-currency-reminder>
+                {{ icon('warn') }}
+                {% if current_user.has_role('admin') %}
+                  <span class="min-w-0 flex-1"><b>Confirm your currency: {{ current_business.currency }}.</b>
+                    <span class="text-muted">Keep it or change it in Settings before you record anything — after the first record it can't be changed.</span></span>
+                  <a href="{{ url_for('settings.index') }}#currency" class="btn btn-sm">Open Settings</a>
+                {% else %}
+                  <span class="min-w-0 flex-1"><b>The currency isn't confirmed yet.</b>
+                    <span class="text-muted">The first order, purchase or money entry fixes it as {{ current_business.currency }} for good. If that's wrong, ask your administrator to change it in Settings first.</span></span>
+                {% endif %}
+              </div>
+            {% endif %}
+            {% block content %}{% endblock %}</div>
+          {% include "business/_clock_reminder.html" %}
+          {% if not current_user.is_auditor %}{% include "business/_messages_tab.html" %}{% endif %}
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+{% endblock %}

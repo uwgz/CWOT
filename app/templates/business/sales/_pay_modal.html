@@ -1,0 +1,43 @@
+{# A customer pays what was left pending on a sale (staff and up). Filled from the Receive button's data-pay. #}
+{% from "_form.html" import field, modal, modal_head, fgrid %}
+{% set f = payment_form %}
+{% call modal('payModal', open_modal == 'payModal', action=(url_for('sales.payment', ref=pay_sale.ref) if pay_sale else '#'),
+              attrs='data-loading="Saving…" id="payForm"') %}
+  {{ f.csrf_token }}
+  {{ modal_head('Receive payment', 'Money a customer pays for an order that was part paid', 'cash', '#10b981') }}
+  <div class="m-body">
+    <p class="mb-3 rounded-lg bg-subtle px-3 py-2 text-[13px]" id="payWho">
+      {% if pay_sale %}<b>{{ pay_sale.customer_name }}</b> · {{ pay_sale.invoice_no }} · still to pay <b>{{ pay_sale.pending|amount }} {{ current_business.currency }}</b>{% endif %}
+    </p>
+    <div class="{{ fgrid }}">
+      {{ field(f.amount, label='Amount received (' ~ current_business.currency ~ ')', placeholder="0") }}
+      {{ field(f.paid_on) }}
+      {{ field(f.note, full=true, placeholder="e.g. MoMo or cash", required=true) }}
+    </div>
+    <p class="mt-2 text-xs text-faint">Profit doesn't change (the order already counted); the money goes into Finance as Sales income on this date.</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save payment</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('payForm'); if (!form) return;
+  const cur = {{ current_business.currency|tojson }};
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pay]'); if (!b) return;
+    const d = JSON.parse(b.dataset.pay);
+    form.action = d.action;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    document.getElementById('payWho').innerHTML = '';
+    const who = document.getElementById('payWho');
+    who.append(Object.assign(document.createElement('b'), { textContent: d.customer }),
+               ` · ${d.no} · ` + {{ _('still to pay')|tojson }} + ' ', Object.assign(document.createElement('b'), { textContent: d.pending_text + ' ' + cur }));
+    form.querySelector('[name="amount"]').value = d.pending;
+    const date = form.querySelector('[name="paid_on"]');
+    date.min = d.date; date.value = new Date().toLocaleDateString('en-CA');
+    form.querySelector('[name="note"]').value = '';
+  }, true);
+})();
+</script>

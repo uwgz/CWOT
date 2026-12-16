@@ -1,0 +1,10 @@
+app/node_modules/
+app/dist/
+app/.env
+host/bin/
+host/obj/
+host/app/
+out/
+out-win/
+out-offline/
+releases/

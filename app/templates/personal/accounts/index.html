@@ -1,0 +1,291 @@
+{% extends "personal/_base.html" %}
+{% block title %}Accounts - CountWell One{% endblock %}
+{% block title_short %}Accounts{% endblock %}
+{% block body %}
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <p class="text-slate-500 text-sm">Chequing, savings and credit accounts in every currency</p>
+        <div class="flex flex-wrap gap-2">
+            <button class="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap"
+                    data-open="link-modal">
+                <i class="fa-solid fa-store mr-1.5 text-emerald-600"></i>Link<span class="hidden sm:inline"> a business</span>
+            </button>
+            <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap"
+                    data-open="account-modal">
+                + Add<span class="hidden sm:inline"> account</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="sc4 grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Total balance</small>
+            <b class="text-2xl font-bold text-slate-900 block">{{ s.acct_total|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Net of credit cards</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Liquid assets</small>
+            <b class="text-2xl font-bold text-emerald-600 block">{{ s.liquid|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Chequing and savings</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Credit owed</small>
+            <b class="text-2xl font-bold text-red-500 block">{{ s.owed|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Outstanding card balances</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Accounts</small>
+            <b class="text-2xl font-bold text-slate-900 block">{{ s.accts|length }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">{{ s.by_cur|length }} currencies</span>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                <tr>
+                    <th class="px-6 py-4 font-medium hidden sm:table-cell">#</th>
+                    <th class="px-6 py-4 font-medium">Account</th>
+                    <th class="px-6 py-4 font-medium whitespace-nowrap"><span class="sm:hidden">A/C #</span><span class="hidden sm:inline">Account Number</span></th>
+                    <th class="px-6 py-4 font-medium hidden sm:table-cell">Type</th>
+                    <th class="px-6 py-4 font-medium text-right">Balance</th>
+                    <th class="px-6 py-4 font-medium text-right hidden sm:table-cell">In {{ base }}</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for a in s.accts %}
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-6 py-4 text-slate-400 hidden sm:table-cell">{{ loop.index }}</td>
+                        <td class="px-6 py-4 font-medium text-slate-900">{{ a.name }}{% if a.id in stake_ids %} <span class="ml-1 inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700"><i class="fa-solid fa-link text-[10px]"></i>Your business</span>{% endif %}</td>
+                        <td class="px-6 py-4 text-slate-500 font-mono tracking-wider">
+                            <span class="sm:hidden">●●●{{ a.last_four[-4:] }}</span>
+                            <span class="hidden sm:inline">{{ '●' * (a.last_four|length - 4) }}{{ a.last_four[-4:] }}</span>
+                        </td>
+                        <td class="px-6 py-4 hidden sm:table-cell"><span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium bg-teal-50 text-teal-800 capitalize">{{ a.type }}</span></td>
+                        <td class="px-6 py-4 text-right font-medium {{ 'text-red-500' if a.balance<0 else 'text-slate-900' }}">{{ a.balance|compact(a.currency, true) }}</td>
+                        <td class="px-6 py-4 text-right text-slate-500 hidden sm:table-cell">{{ a.base|compact(base, true) }}</td>
+                        <td class="px-3 sm:px-6 py-4 whitespace-nowrap hidden sm:table-cell">
+                            <button type="button"
+                                    class="js-edit-account text-slate-400 hover:text-teal-700 hover:bg-teal-50 p-2 rounded-lg transition-colors"
+                                    title="Edit account"
+                                    data-id="{{ a.id }}"
+                                    data-name="{{ a.name }}"
+                                    data-last-four="{{ a.last_four[-4:] }}"
+                                    data-type="{{ a.type }}"
+                                    data-currency="{{ a.currency }}"
+                                    data-balance="{{ a.opening }}">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            {% if a.id not in stake_ids %}
+                            <button type="button"
+                                    class="js-delete-account text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors"
+                                    title="Delete account"
+                                    data-name="{{ a.name }}"
+                                    data-action="{{ url_for('personal.accounts.delete', acct_id=a.id) }}">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="px-6 py-8 text-center text-slate-400">No accounts yet. Add one to start tracking.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    <div class="mt-4">{% include "personal/_rates.html" %}</div>
+
+    {% include "personal/accounts/_businesses.html" %}
+
+    <!-- Add Account Modal -->
+    <dialog id="account-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Add New Account</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{{ url_for('personal.accounts.create') }}" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Institution</label>
+                        <input name="name" placeholder="e.g. Wells Fargo" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Last 4 Digits</label>
+                        <input name="last_four" placeholder="e.g. 1234" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Account Type</label>
+                        <select name="type" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select type</option>
+                            {% for t in types %}
+                                <option value="{{ t }}">{{ t }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
+                        <select name="currency" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select currency</option>
+                            {% for c in currencies %}
+                                <option value="{{ c }}">{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Initial Balance</label>
+                    <input name="balance" type="number" step="0.01" value="0.00" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Add Account</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Edit Account Modal -->
+    <dialog id="edit-account-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Edit Account</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" id="edit-account-form" action="{{ url_for('personal.accounts.edit', acct_id=999999) }}" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Institution</label>
+                        <input name="name" placeholder="e.g. Wells Fargo" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Last 4 Digits</label>
+                        <input name="last_four" placeholder="e.g. 1234" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Account Type</label>
+                        <select name="type" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            {% for t in types %}
+                                <option value="{{ t }}">{{ t }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
+                        <select name="currency" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            {% for c in currencies %}
+                                <option value="{{ c }}">{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Opening Balance</label>
+                    <input name="balance" type="number" step="0.01" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    <p class="text-[11px] text-slate-400 mt-1.5">Changing this shifts the account balance by the same amount. The currency cannot be changed once the account has transactions.</p>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Delete Account Modal -->
+    <dialog id="delete-account-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete account?</h2>
+                    <p class="text-sm text-slate-500 mt-1">
+                        <span id="delete-account-name" class="font-medium text-slate-700"></span>
+                        will be permanently removed together with all of its transactions. If it was one side of a transfer, the other side stays and becomes plain income or expense. This cannot be undone.
+                    </p>
+                </div>
+            </div>
+
+            <form method="post" id="delete-account-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete Account</button>
+            </form>
+        </div>
+    </dialog>
+
+    <script>
+    (function () {
+        var EDIT_URL   = "{{ url_for('personal.accounts.edit', acct_id=999999) }}";
+        var editModal  = document.getElementById('edit-account-modal');
+        var editForm   = document.getElementById('edit-account-form');
+        var delModal   = document.getElementById('delete-account-modal');
+        var delForm    = document.getElementById('delete-account-form');
+        var delName    = document.getElementById('delete-account-name');
+
+        function setField(form, fieldName, value) {
+            var el = form.querySelector('[name="' + fieldName + '"]');
+            if (el) el.value = value;
+        }
+
+        document.querySelectorAll('.js-edit-account').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var d = btn.dataset;
+                editForm.action = EDIT_URL.replace('999999', d.id);
+                setField(editForm, 'name',       d.name);
+                setField(editForm, 'last_four',  d.lastFour);
+                setField(editForm, 'type',       d.type);
+                setField(editForm, 'currency',   d.currency);
+                setField(editForm, 'balance',    d.balance);
+                editModal.showModal();
+            });
+        });
+
+        document.querySelectorAll('.js-delete-account').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                delForm.action = btn.dataset.action;
+                delName.textContent = btn.dataset.name;
+                delModal.showModal();
+            });
+        });
+
+        document.addEventListener('click', function (e) {
+            var btn = e.target.closest('dialog [data-close]');
+            if (btn) btn.closest('dialog').close();
+        });
+
+        [editModal, delModal].forEach(function (dlg) {
+            dlg.addEventListener('click', function (e) {
+                if (e.target === dlg) dlg.close();
+            });
+        });
+    })();
+    </script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, kpis, empty_state %}
+{% block content %}
+{# off (what it is) · on but terms not agreed · the suggestions #}
+{% set level_style = {
+    'urgent': ('border-bad/40 bg-bad-soft/50', 'text-bad', 'warn', 'Do first'),
+    'goal':   ('border-line bg-surface', 'text-good', 'chart', 'More profit'),
+    'tip':    ('border-line bg-surface', 'text-warn', 'sparkle', 'Worth a look'),
+    'info':   ('border-line bg-subtle', 'text-muted', 'note', 'Good to know'),
+} %}
+
+{% if not state.on %}
+    {{ page_head('AI suggests', 'What to change to make more profit, from your own numbers') }}
+    {% call empty_state('sparkle', 'AI suggests is off', 'It shows what to change to make more profit: prices to test, stock that ties up cash, what to reorder and when, costs that grow faster than sales. Every number comes from your own sales, stock and expenses.') %}
+        <p class="text-[13px] text-muted">{{ state.fee|fee_text(fee_cur, ' a month', 'Ask us for the price') }} · {{ _('the first month is free') }}.
+            {{ _('Ask CountWell One to switch it on.') }}</p>
+        <a class="mt-2 inline-block text-xs font-semibold text-brand no-underline hover:underline" href="{{ url_for('site.ai_terms') }}" target="_blank" rel="noopener">{{ _('Read the terms') }}</a>
+    {% endcall %}
+
+{% elif not agreed %}
+    {{ page_head('AI suggests', 'Before the first suggestions') }}
+    <div class="card max-w-3xl">
+        <ul class="mb-5 list-disc space-y-2 pl-5 text-[13px] leading-relaxed text-muted">
+            <li>CountWell One works out every number from this business's own sales, stock, expenses and salaries, on our servers.</li>
+            <li>To word the suggestions, we may send those worked-out numbers to Google Gemini: never the names of the business, its people, customers, suppliers or products.</li>
+            <li>These are suggestions, not financial, tax or legal advice. You decide what to do.</li>
+            <li>Administrators see the suggestions of every branch they open; managers those of their own branch.</li>
+        </ul>
+        {% if is_admin %}
+        <form method="post" action="{{ url_for('insights.agree') }}" class="flex flex-col gap-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <label class="flex items-start gap-3 text-[13px]">
+                <input type="checkbox" name="agree" value="1" required class="mt-0.5 size-4 accent-brand">
+                <span>I have read and agree to the <a href="{{ url_for('site.ai_terms') }}" class="font-semibold text-brand" target="_blank" rel="noopener">AI suggests terms</a>, for the business and its branches.</span>
+            </label>
+            <div><button type="submit" class="btn btn-pri">Show the suggestions</button></div>
+        </form>
+        {% else %}
+        <p class="text-[13px] font-semibold">An administrator of the business needs to agree to its terms first.</p>
+        <a href="{{ url_for('site.ai_terms') }}" class="mt-1 inline-block text-xs font-semibold text-brand" target="_blank" rel="noopener">Read the terms</a>
+        {% endif %}
+    </div>
+
+{% else %}
+    {% set branch = current_business.branch_name or current_business.name %}
+    {% call page_head('AI suggests', _('Early days of {branch}', branch=branch) if p.level == 'starting' else _('Based on {n} days of {branch}', n=p.window_days or 0, branch=branch)) %}
+        <a href="{{ url_for('insights.analysis', code=analysis_code) }}" target="_blank" rel="noopener" class="btn btn-pri">View full analysis</a>
+        <form method="post" action="{{ url_for('insights.refresh') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn">{{ icon('refresh') }}Refresh</button>
+        </form>
+    {% endcall %}
+    {% if state.days_left is not none and state.days_left <= 3 %}
+        <p class="mb-3 text-[13px] text-warn">Switches off on {{ state.until|short_date }} unless renewed.</p>
+    {% endif %}
+
+    {% if p.level == 'none' %}
+        {% call empty_state('box', 'Nothing to work out yet', 'Record sales, stock and expenses: the first suggestions appear straight away, and they get sharper after 30 and 90 days.') %}{% endcall %}
+    {% else %}
+        {% if p.summary %}
+            <div class="card mb-4 bg-brand-soft [&_b]:font-semibold"><p class="text-[15px] leading-relaxed">{{ p.summary }}</p></div>
+        {% endif %}
+        {% if p.tiles %}
+            <div class="{{ kpis }}">
+                {% for t in p.tiles %}
+                    <div class="card flex min-w-0 flex-col gap-1.5">
+                        <div class="text-xs font-semibold text-muted">{{ _(t.label) }}</div>
+                        <div class="text-[22px] leading-none font-semibold tracking-[-0.02em] tabular-nums">{{ t.value }}</div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        <div class="flex max-w-4xl flex-col gap-3">
+            {% for c in p.cards %}
+                {% set box, color, icon_name, tag = level_style[c.level] %}
+                <article class="rounded-2xl border p-4 {{ box }}">
+                    <div class="flex items-start gap-3">
+                        <span class="mt-0.5 {{ color }} [&_svg]:size-[18px]">{{ icon(icon_name) }}</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="mb-0.5 text-[11px] font-semibold tracking-wide uppercase {{ color }}">{{ _(tag) }}</p>
+                            <h3 class="mb-1 text-[15px] font-semibold [&_b]:font-semibold">{{ c.title }}</h3>
+                            <p class="text-[13px] leading-relaxed text-muted [&_b]:font-semibold [&_b]:text-ink">{{ c.text }}</p>
+                            {% if c.kind == 'restock' and p.restock %}
+                                <form method="post" action="{{ url_for('insights.delivery') }}" class="mt-3 rounded-xl border border-line bg-subtle p-3">
+                                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                    <p class="mb-2 text-xs font-semibold">Supplier's delivery time, in days <span class="font-normal text-faint">(empty: 7 days)</span></p>
+                                    <div class="grid gap-2 sm:grid-cols-2">
+                                        {% for sku, name, lead in p.restock %}
+                                            <label class="flex items-center justify-between gap-2 text-[13px]">
+                                                <span class="truncate">{{ name }}</span>
+                                                <input class="input h-8 w-20 px-2 text-center" name="lead_{{ sku }}" type="number" min="0" max="365" step="1" value="{{ lead if lead is not none else '' }}" aria-label="Delivery days for {{ name }}">
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+                                    <button type="submit" class="btn btn-sm mt-3">Save delivery times</button>
+                                </form>
+                            {% endif %}
+                        </div>
+                    </div>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <p class="mt-8 max-w-3xl text-xs leading-relaxed text-faint">
+        Every number on this page is worked out by CountWell One from this branch's sales, stock, expenses and salaries, with the same formulas as the Finance page, each time it opens. “View full analysis” shows every number.
+        {% if p.ai_words %}The wording was written by Google Gemini, from those numbers only.{% else %}The wording is CountWell One's own.{% endif %}
+        Suggestions, not financial advice. <a href="{{ url_for('site.ai_terms') }}" class="underline" target="_blank" rel="noopener">AI suggests terms</a>
+    </p>
+{% endif %}
+{% endblock %}

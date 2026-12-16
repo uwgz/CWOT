@@ -1,0 +1,191 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, empty_state, hint, delete_with_confirmation %}
+{% from "_form.html" import field, modal, modal_head, label_cls, error_cls %}
+
+{# file kind -> (icon, colour) #}
+{% set KIND = {'pdf': ('file', '#ef4444'), 'image': ('eye', '#8b5cf6'), 'word': ('file', '#2563eb'),
+               'excel': ('chart', '#16a34a'), 'text': ('note', '#64748b'), 'file': ('file', '#64748b')} %}
+{% set TONE = {'all': 'badge-good', 'manager': 'badge-brand', 'admin': 'badge-bad', 'person': 'badge-purple'} %}
+
+{% macro size_text(n) -%}{{ (n / 1000)|round|int ~ ' KB' if n < 1000000 else '%.1f MB'|format(n / 1000000) }}{%- endmacro %}
+
+{% block content %}
+{% call page_head('Documentation', 'Payment details and documents, each shared only with the people who should see it') %}
+  {% if can_upload %}<button type="button" class="btn btn-pri" data-open-modal="documentModal" data-document="">{{ icon('upload') }}Upload document</button>{% endif %}
+{% endcall %}
+
+{% include "business/documents/_payment_details.html" %}
+{{ card_head('Documents') }}
+
+{% if total %}
+  {# filter chips: everything, or one kind of sharing #}
+  <div class="mb-3 flex flex-wrap gap-1.5 text-xs">
+    {% set chips = [('', 'All', total)] + [('all', 'Everyone', counts.all), ('manager', 'Managers', counts.manager)]
+                   + ([('admin', 'Administrators only', counts.admin)] if current_user.has_role('admin') else [])
+                   + [('person', 'For one person', counts.person)] %}
+    {% for value, label, n in chips if n or not value %}
+      <a href="{{ url_for('documents.index', show=value or none) }}"
+         class="rounded-full px-3 py-1 font-semibold no-underline {{ 'bg-brand text-white' if show == value else 'bg-surface text-muted ring-1 ring-line hover:text-ink' }}">{{ label }} <span class="opacity-70">{{ n }}</span></a>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    {% if docs %}
+    <div class="tbl"><table>
+      <thead><tr><th>Document</th><th>Who can see it</th><th class="hidden md:table-cell">Uploaded</th><th></th></tr></thead>
+      <tbody>
+      {% for d in docs %}
+        {% set k = KIND[d.kind] %}
+        <tr>
+          <td>
+            <a class="flex items-center gap-3 text-ink no-underline group" href="{{ url_for('documents.open_document', doc_id=d.id) }}" target="_blank" rel="noopener">
+              <span class="grid size-10 flex-none place-items-center rounded-xl [&_svg]:size-[18px]" style="background:{{ k[1] }}1f;color:{{ k[1] }}">{{ icon(k[0]) }}</span>
+              <span class="min-w-0"><b class="group-hover:text-brand group-hover:underline">{{ d.title }}</b>
+                <span class="block truncate text-xs text-muted">{{ d.filename }} · {{ size_text(d.size) }}{% if d.note %} · {{ d.note }}{% endif %}</span></span>
+            </a>
+          </td>
+          <td>
+            <span class="badge {{ TONE.get(d.visibility, '') }}"
+                  data-tip="{{ {'all': 'Everyone in ' ~ current_business.name,
+                                'manager': 'Managers and administrators',
+                                'admin': 'Administrators only',
+                                'person': (d.employee.full_name if d.employee else 'The person') ~ ', and everyone with a higher role'}[d.visibility] }}">
+              {{ d.visibility_label }}</span>
+          </td>
+          <td class="hidden md:table-cell"><span class="text-[13px]">{{ d.uploaded_by_name or '—' }}</span><br><span class="text-xs text-muted">{{ d.created_at|short_date }}</span></td>
+          <td class="row-actions"><div class="flex justify-end gap-1.5">
+            {% if d.mime in opens_in_browser %}
+              <a class="btn btn-sm" href="{{ url_for('documents.open_document', doc_id=d.id) }}" target="_blank" rel="noopener" aria-label="Open {{ d.title }}" data-menu-label="{{ _('Open') }}" data-menu-main>{{ icon('eye') }}</a>
+            {% endif %}
+            <a class="btn btn-sm" href="{{ url_for('documents.open_document', doc_id=d.id, download=1) }}" aria-label="Download {{ d.title }}" data-menu-label="{{ _('Download') }}">{{ icon('download') }}</a>
+            {% if d.id in changeable %}
+              <button type="button" class="btn btn-sm" data-open-modal="documentModal" aria-label="Edit {{ d.title }}" data-menu-label="{{ _('Edit') }}"
+                      data-document='{{ {"id": d.id, "action": url_for("documents.edit_document", doc_id=d.id), "title": d.title, "note": d.note or "",
+                                          "visibility": d.visibility, "employee_id": d.employee_id or ""}|tojson }}'>{{ icon('edit') }}</button>
+              {{ delete_with_confirmation(url_for('documents.delete_document', doc_id=d.id),
+                                          'Delete ' ~ d.title ~ '?',
+                                          explain="The file is removed for everyone. This can't be undone.",
+                                          name='Delete',
+                                          tip='Delete',
+                                          form_class=none) }}
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}
+      <p class="{{ hint }} py-6 text-center">No documents of this kind. <a class="text-brand" href="{{ url_for('documents.index') }}">Show all</a></p>
+    {% endif %}
+  </div>
+{% else %}
+  {{ empty_state('folder', 'No documents yet',
+                 'Upload contracts, licences, policies and other papers, and choose who can see each one.' if can_upload
+                 else 'Documents shared with you will appear here.') }}
+{% endif %}
+
+<p class="mt-3 {{ hint }}">Who sees what: <b>Everyone</b> — the whole team · <b>Managers</b> — managers and administrators ·
+  <b>Administrators only</b> · <b>One person</b> — that person and everyone with a higher role than theirs (someone without a sign-in counts as Staff).
+  Administrators see every document.</p>
+
+{# ---- Upload / edit pop-up ---- #}
+{% if can_upload %}
+{% set editing = form.document_id.data %}
+{% call modal('documentModal', open_modal == 'documentModal',
+              action=(url_for('documents.edit_document', doc_id=form.document_id.data|int) if editing else url_for('documents.upload_document')),
+              attrs='enctype="multipart/form-data" data-loading="Uploading…" id="documentForm"') %}
+  {{ form.hidden_tag() }}
+  {{ modal_head('Upload document' if not editing else 'Edit document', 'Up to ' ~ max_mb ~ ' MB · PDF, pictures, Word, Excel, CSV or text', 'folder', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-3.5">
+    <div data-file-row {% if editing %}hidden{% endif %}>
+      <div class="flex flex-col gap-[5px] {{ '[&_.input]:border-bad' if form.file.errors }}" data-field>
+        <label for="docFile" class="{{ label_cls }}">File</label>
+        <input id="docFile" type="file" name="file" accept="{{ accept }}" class="input py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand">
+        {% if form.file.errors %}<div class="{{ error_cls }}" data-error>{{ form.file.errors|last }}</div>{% endif %}
+      </div>
+    </div>
+    {{ field(form.title, placeholder="e.g. Employment contract — Marie Uwera", maxlength="120") }}
+
+    <fieldset>
+      <legend class="{{ label_cls }} mb-1.5">Who can see it</legend>
+      <div class="grid gap-2 sm:grid-cols-2">
+        {% for value, label, sub in visibility_choices %}
+          <label class="flex cursor-pointer items-start gap-2.5 rounded-xl border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/50">
+            <input type="radio" name="visibility" value="{{ value }}" class="mt-0.5 accent-brand" {% if (form.visibility.data or 'all') == value %}checked{% endif %}>
+            <span><b class="block text-[13px]">{{ label }}</b><span class="text-xs text-muted">{{ sub }}</span></span>
+          </label>
+        {% endfor %}
+      </div>
+      {% if form.visibility.errors %}<div class="{{ error_cls }} mt-1">{{ form.visibility.errors|last }}</div>{% endif %}
+    </fieldset>
+
+    <div data-person-row {% if form.visibility.data != 'person' %}hidden{% endif %} class="flex flex-col gap-[5px]">
+      <label for="docPerson" class="{{ label_cls }}">For which person</label>
+      <select id="docPerson" name="employee_id" class="input">
+        <option value="">Choose a team member…</option>
+        {% for p in people %}
+          <option value="{{ p.id }}" data-role="{{ p.role }}" {% if form.employee_id.data|string == p.id|string %}selected{% endif %}>{{ p.name }}{% if p.job %} · {{ p.job }}{% endif %}</option>
+        {% endfor %}
+      </select>
+      <div class="text-[11px] text-faint" data-person-hint>They see it, and so does everyone with a higher role than theirs.</div>
+      {% if form.employee_id.errors %}<div class="{{ error_cls }}">{{ form.employee_id.errors|last }}</div>{% endif %}
+    </div>
+
+    {{ field(form.note, placeholder="e.g. signed on 3 Nov 2026, valid one year", maxlength="300", required=true) }}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri" data-doc-submit>{{ icon('upload') if not editing else icon('check') }}{{ _('Upload' if not editing else 'Save') }}</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('documentForm'); if (!form) return;
+  const fileRow = form.querySelector('[data-file-row]'), personRow = form.querySelector('[data-person-row]');
+  const person = form.querySelector('#docPerson'), hintEl = form.querySelector('[data-person-hint]');
+  const submit = form.querySelector('[data-doc-submit]'), uploadUrl = {{ url_for('documents.upload_document')|tojson }};
+  const title = form.querySelector('[name=title]'), note = form.querySelector('[name=note]'), docId = form.querySelector('[name=document_id]');
+  const file = form.querySelector('#docFile');
+  const ABOVE = {'View only': 'staff, managers and administrators', 'Staff': 'managers and administrators',
+                 'No sign-in (counts as Staff)': 'managers and administrators', 'Manager': 'administrators', 'Administrator': 'other administrators'};
+  function sync() {
+    const v = (form.querySelector('[name=visibility]:checked') || {}).value;
+    personRow.hidden = v !== 'person';
+    const opt = person.selectedOptions[0], role = opt && opt.dataset.role;
+    hintEl.textContent = role ? 'Visible to ' + opt.textContent.split(' · ')[0] + ' (' + role + ') and ' + (ABOVE[role] || 'higher roles') + '.'
+                              : 'They see it, and so does everyone with a higher role than theirs.';
+  }
+  // A new title from the file name, until the person types their own
+  file.addEventListener('change', () => {
+    if (file.files[0] && !title.dataset.typed) title.value = file.files[0].name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ');
+  });
+  title.addEventListener('input', () => { title.dataset.typed = '1'; });
+  // Upload button (data-document="") or a row's Edit button (data-document='{...}') fills the pop-up
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-open-modal="documentModal"][data-document]'); if (!b) return;
+    const d = b.dataset.document ? JSON.parse(b.dataset.document) : null;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    form.action = d ? d.action : uploadUrl;
+    docId.value = d ? d.id : '';
+    fileRow.hidden = !!d; file.value = '';
+    title.value = d ? d.title : ''; delete title.dataset.typed;
+    note.value = d ? d.note : '';
+    const v = d ? d.visibility : 'all';
+    const radio = form.querySelector('[name=visibility][value="' + v + '"]'); if (radio) radio.checked = true;
+    person.value = d ? String(d.employee_id || '') : '';
+    form.closest('.modal-bg').querySelector('h3').textContent = d ? 'Edit document' : 'Upload document';
+    submit.lastChild.textContent = d ? 'Save' : 'Upload';
+    sync();
+  }, true);
+  form.addEventListener('change', sync);
+  // Don't send a "one person" document without the person, or an upload without a file
+  form.addEventListener('submit', e => {
+    const v = (form.querySelector('[name=visibility]:checked') || {}).value;
+    if (v === 'person' && !person.value) { e.preventDefault(); e.stopImmediatePropagation(); person.focus(); return; }
+    if (!docId.value && !file.files.length) { e.preventDefault(); e.stopImmediatePropagation(); file.focus(); }
+  });
+  sync();
+})();
+</script>
+{% endif %}
+{% endblock %}

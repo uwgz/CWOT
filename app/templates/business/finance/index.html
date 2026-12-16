@@ -1,0 +1,213 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, searchbox, chip, seg, seg_item, hint, link, seen_eye, delete_with_confirmation %}
+{% block content %}
+{% set cur = current_business.currency %}
+{% call page_head('Finance', 'Income, expenses and salary payments for ' ~ current_business.name) %}
+  {# managers: record expenses and rental money only (no income, salaries, owners or edits) #}
+  {% if is_admin %}<button type="button" class="btn" data-open-modal="incomeModal"><span class="flex text-good">{{ icon('arrow_down') }}</span><span class="hidden wide:inline">Record income</span><span class="wide:hidden">Income</span></button>{% endif %}
+  <button type="button" class="btn" data-open-modal="expenseModal"><span class="flex text-bad">{{ icon('arrow_up') }}</span><span class="hidden wide:inline">Record expense</span><span class="wide:hidden">Expense</span></button>
+  <button type="button" class="btn" data-open-modal="rentalModal" {% if not rental_items %}disabled data-tip="Add rental items in Stock first"{% else %}data-tip="Rent received for a rental item, or money spent on it"{% endif %}><span class="flex text-good">{{ icon('key') }}</span>Rental</button>
+  {% if is_admin %}<button type="button" class="btn btn-pri" data-open-modal="salaryModal" {% if not salary_staff %}disabled data-tip="Add team members first"{% endif %}>{{ icon('wallet') }}<span class="hidden wide:inline">Pay salary</span><span class="wide:hidden">Salary</span></button>{% endif %}
+{% endcall %}
+
+{# The date range: the same choices as the Dashboard (the last 7 … 365 days, or all time) #}
+<div class="mb-3 flex items-center gap-2">
+  <details class="relative" data-range-menu>
+    <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('Date range') }}">
+      {{ icon('calendar') }}{{ _(period_name) }}
+      <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="absolute left-0 z-80 mt-2 w-44 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop">
+      {% for key, label in periods %}
+      <a href="{{ url_for('finance.index', period=key, kind=None if kind == 'all' else kind, q=query_text or None) }}"
+         class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] no-underline hover:bg-hover {{ 'font-bold text-brand' if period == key else 'text-ink' }}">
+        {{ _(label) }}{% if period == key %}{{ icon('check') }}{% endif %}</a>
+      {% endfor %}
+    </div>
+  </details>
+  <span class="text-xs text-muted">{{ _(period_text) }}</span>
+  <script>
+  (function () {      // the list closes on a tap outside it, or Esc
+    const menu = document.querySelector('[data-range-menu]'); if (!menu || menu.dataset.ready) return;
+    menu.dataset.ready = '1';
+    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.open = false; });
+  })();
+  </script>
+</div>
+
+<div class="{{ kpis }}">
+  {{ kpi('Income', 'arrow_down', totals.income.amount|short_amount, ' ' ~ cur, totals.income.count ~ ' entr' ~ ('y' if totals.income.count == 1 else 'ies'), 'good',
+         tip=period_text ~ ': ' ~ totals.income.amount|amount ~ ' ' ~ cur ~ ' (sales and other income — not owner money or loans)') }}
+  {{ kpi('Expenses', 'arrow_up', totals.expense.amount|short_amount, ' ' ~ cur, totals.expense.count ~ ' entr' ~ ('y' if totals.expense.count == 1 else 'ies'), 'flat',
+         tip=period_text ~ ': ' ~ totals.expense.amount|amount ~ ' ' ~ cur ~ ' (rent, bills, transport… — stock and property bought are not expenses)') }}
+  {{ kpi('Salaries paid', 'wallet', totals.salary.amount|short_amount, ' ' ~ cur, paid_this_month ~ ' of ' ~ employees_count ~ ' paid for ' ~ this_month_label,
+         'good' if employees_count and paid_this_month >= employees_count else 'flat', tip=period_text ~ ': ' ~ totals.salary.amount|amount ~ ' ' ~ cur) }}
+  {{ kpi('Net cash flow', 'chart', ('−' if net < 0 else '') ~ (net|abs)|short_amount, ' ' ~ cur, 'More in than out' if net >= 0 else 'More out than in', 'good' if net >= 0 else 'bad',
+         tip=_('Money in') ~ ' ' ~ money_in_total|amount ~ ' − ' ~ _('money out') ~ ' ' ~ money_out_total|amount ~ ' = ' ~ net|amount ~ ' ' ~ cur ~ ' · ' ~ _('Every kind counts here: stock, property, owner & loans and refunds are cash too, though none is income or an expense.')) }}
+</div>
+
+{% if is_admin %}{% include "business/finance/_owners.html" %}{% endif %}
+{% if is_admin and cap %}{% include "business/finance/_capacity.html" %}{% endif %}
+
+<div class="{{ grid }}">
+  {# Profit & loss: what the business earned, counting stock as a cost only when it is sold #}
+  {% set pl_row = "flex items-center justify-between gap-3 py-[7px] text-[13px]" %}
+  <div class="card {{ span.s6 }}">
+    {% call card_head('Profit & loss') %}<span class="{{ hint }}">{{ _(period_text) }} · <a class="{{ link }}" href="{{ url_for('notes.index') }}#profit">How this works</a></span>{% endcall %}
+    {% if pl.returns %}
+    <div class="{{ pl_row }} text-muted"><span>Sales before returns</span><span>{{ (pl.sales + pl.returns)|amount }}</span></div>
+    <div class="{{ pl_row }} text-muted"><span data-tip="What customers brought back was sold for">− Returned by customers</span><span>{{ pl.returns|amount }}</span></div>
+    {% endif %}
+    <div class="{{ pl_row }}"><span>Sales{% if pl.tax_inside %} <span class="text-faint" data-tip="Every price includes its tax: this part of the sales is collected for the tax office. Record it as an expense (Taxes & fees) when you pay it.">· {{ _('of which tax') }} {{ pl.tax_inside|amount }}</span>{% endif %}</span><b>{{ pl.sales|amount }}</b></div>
+    <div class="{{ pl_row }} text-muted"><span data-tip="What the items you sold cost you">− Cost of goods sold</span><span>{{ pl.cogs|amount }}</span></div>
+    <div class="{{ pl_row }} border-t border-line font-semibold">
+      <span>Gross profit{% if pl.gross_margin is not none %} <span class="font-normal text-muted">· {{ '%.1f'|format(pl.gross_margin) }}%</span>{% endif %}</span>
+      <span class="{{ 'text-good' if pl.gross >= 0 else 'text-bad' }}">{{ pl.gross|amount }}</span></div>
+    <div class="{{ pl_row }} text-muted" data-tip="{% for c, a in pl.other_income %}{{ c }}: {{ a|amount }}{{ ' · ' if not loop.last }}{% else %}None{% endfor %}"><span>+ Other income</span><span>{{ pl.other_income_total|amount }}</span></div>
+    <div class="{{ pl_row }} text-muted" data-tip="{% for c, a in pl.running %}{{ c }}: {{ a|amount }}{{ ' · ' if not loop.last }}{% else %}None{% endfor %}"><span>− Running costs <span class="text-faint">(rent, bills, transport…)</span></span><span>{{ pl.running_total|amount }}</span></div>
+    <div class="{{ pl_row }} text-muted"><span>− Salaries</span><span>{{ pl.salaries|amount }}</span></div>
+    <div class="mt-1 flex items-center justify-between gap-3 rounded-lg px-3 py-2.5 {{ 'bg-good-soft text-good' if pl.net >= 0 else 'bg-bad-soft text-bad' }}">
+      <b>Net {{ 'profit' if pl.net >= 0 else 'loss' }}{% if pl.net_margin is not none %} <span class="font-normal opacity-80">· {{ '%.1f'|format(pl.net_margin) }}%</span>{% endif %}</b>
+      <b class="text-lg">{{ '−' if pl.net < 0 }}{{ pl.net|abs|amount }} {{ cur }}</b></div>
+  </div>
+
+  <div class="card {{ span.s6 }}">
+    {% call card_head('Profit by product') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}
+    {% if product_profit %}
+    <div class="tbl"><table>
+      <thead><tr><th>Product</th><th class="num">Sold</th><th class="num">Sales</th><th class="num">Profit</th><th class="num">Margin</th></tr></thead>
+      <tbody>
+      {% for r in product_profit %}
+        <tr data-tip="{{ r.name }} · sales {{ r.revenue|amount }} − cost {{ r.cost|amount }} = {{ r.profit|amount }} {{ cur }}">
+          <td><b>{{ r.name }}</b></td><td class="num">{{ r.quantity|money }}</td><td class="num">{{ r.revenue|short_amount }}</td>
+          <td class="num"><b class="{{ 'text-good' if r.profit >= 0 else 'text-bad' }}">{{ r.profit|short_amount }}</b></td>
+          <td class="num">{{ '%.0f'|format(r.margin) ~ '%' if r.margin is not none else '—' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<p class="{{ hint }}">No orders in this period.</p>{% endif %}
+  </div>
+
+  <div class="card {{ span.s6 }}">
+    {% call card_head('Money out by category') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}
+    {% set top = money_out[0][1] if money_out else 1 %}
+    {% for name, amount in money_out %}
+      {{ bar_row(_(name), amount * 100 / top, ['#ef4444', '#f97316', '#a855f7', '#eab308', '#ec4899', '#64748b', '#0ea5e9'][loop.index0 % 7], amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur) }}
+    {% else %}<p class="{{ hint }}">Nothing spent in this period.</p>{% endfor %}
+  </div>
+  <div class="card {{ span.s6 }}">
+    {% call card_head('Money in by category') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}
+    {% set top = money_in[0][1] if money_in else 1 %}
+    {% for name, amount in money_in %}
+      {{ bar_row(_(name), amount * 100 / top, ['#10b981', '#14b8a6', '#3b82f6', '#0ea5e9', '#6366f1'][loop.index0 % 5], amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur) }}
+    {% else %}<p class="{{ hint }}">No income in this period.</p>{% endfor %}
+  </div>
+
+  <div class="card {{ span.s12 }}">
+    {% call card_head('Transactions') %}
+      <div class="flex flex-wrap gap-1.5">
+        {% for key, label in kinds %}
+          {% set n = counts[key] %}
+          {{ chip(url_for('finance.index', period=period, kind=None if key == 'all' else key, q=query_text or None), label, n, kind == key) }}
+        {% endfor %}
+      </div>
+      {{ searchbox(query_text, 'Search no., description, name…', 'Search transactions', {'period': period, 'kind': kind if kind != 'all' else none}) }}
+    {% endcall %}
+    {% if transactions %}
+    <div class="tbl"><table>
+      <thead><tr><th>Date</th><th>No.</th><th>Type</th><th>Category</th><th>Description</th><th>Paid to / from</th><th class="num">Amount ({{ cur }})</th><th></th></tr></thead>
+      <tbody>
+      {% for t in transactions %}
+        <tr data-tip="{{ t.description }}{% if t.created_by %} · recorded by {{ t.created_by.full_name }}{% endif %}">
+          <td>{{ t.occurred_on|short_date }}</td>
+          <td class="font-mono text-xs whitespace-nowrap text-muted">{{ t.txn_no or '—' }}</td>
+          <td>{{ badge(_(kind_labels[t.kind]), t.kind) }}</td>
+          <td>{{ _(t.category) }}</td>
+          <td><span class="inline-block max-w-[300px] truncate align-middle font-semibold">{{ t.description }}</span>{% if t.source in sources %}<span class="ml-1.5 text-[11px] font-semibold text-faint">{{ sources[t.source] }}</span>{% endif %}</td>
+          <td>{{ t.party or '—' }}</td>
+          {% set came_in = t.kind in ('income', 'fin_in', 'refund_in') %}
+          <td class="num"><b class="{{ 'text-good' if t.kind == 'income' else 'text-bad' if t.kind in ('expense', 'salary') else 'text-ink' }}">{{ '+' if came_in else '−' }}{{ t.amount|amount }}</b></td>
+          {% set key = tx_key(t) %}
+          <td class="row-actions"><div class="flex items-center justify-end gap-1">
+            {{ seen_eye(key[0], key[1], seen.get(key), is_admin, {'sale': 'sales', 'purchase': 'stock'}.get(key[0], '')) }}
+            <button type="button" class="icon-btn" data-open-modal="proofModal" data-menu-label="{{ _('Proof') }}"
+                    data-proof='{{ {"url": url_for("proofs.list_proofs", kind="transaction", record_id=t.id), "title": t.txn_no or t.description}|tojson }}'>{{ icon('proof') }}</button>
+            {% if not is_admin %}
+              {# managers see every entry but can't change any #}
+            {% elif t.source in (none, 'manual', 'rental') %}
+              <button type="button" class="icon-btn" data-open-modal="entryModal" aria-label="Edit" data-menu-label="{{ _('Edit') }}"
+                      data-entry='{{ {"action": url_for("finance.edit_entry", tx_id=t.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                      "delete": url_for("finance.delete_entry", tx_id=t.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                      "kind": 'income' if t.kind in ('income', 'fin_in') else 'expense', "amount": t.amount|major, "date": t.occurred_on.isoformat(), "category": t.category,
+                                      "party": t.party or "", "description": t.description,
+                                      "covers": t.useful_months or "",
+                                      "from": t.covers_from.strftime("%Y-%m") if t.covers_from else ""}|tojson }}'>{{ icon('edit') }}</button>
+              {{ delete_with_confirmation(url_for("finance.delete_entry", tx_id=t.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                          _('Delete this entry?'), explain="It is removed from Finance and from all the totals. This can't be undone.",
+                                          name='Delete', form_class=none, button_class='icon-btn') }}
+            {% elif t.source == 'salary_payment' and payments.get(t.source_id) %}
+              {% set p = payments[t.source_id] %}
+              <button type="button" class="icon-btn" data-open-modal="payEditModal" aria-label="Edit salary payment" data-menu-label="{{ _('Edit') }}"
+                      data-pay='{{ {"action": url_for("finance.edit_salary", payment_id=p.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                    "delete": url_for("finance.delete_salary_route", payment_id=p.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                    "label": p.employee_name ~ " · " ~ p.period_label ~ " · salary " ~ p.basic|amount ~ " " ~ cur,
+                                    "basic": p.basic|major, "bonus": p.bonus|major, "date": p.paid_on.isoformat()}|tojson }}'>{{ icon('edit') }}</button>
+              {{ delete_with_confirmation(url_for("finance.delete_salary_route", payment_id=p.id, period=period, kind=None if kind == "all" else kind, q=query_text or None),
+                                          _('Undo this salary payment?'), explain='It is removed from Finance, and this month can be paid again.',
+                                          ok='Undo payment', name='Undo payment', form_class=none, button_class='icon-btn') }}
+            {% elif t.source == 'owner' %}
+              <span class="icon-btn text-faint" data-tip="Confirmed by both sides: it can't be changed" aria-label="Confirmed by both sides">{{ icon('lock') }}</span>
+            {% else %}
+              {% set sp = source_pages.get(t.source, ('stock.index', 'Stock')) %}
+              <a class="icon-btn" href="{{ url_for(sp[0]) }}" data-tip="Change it in {{ sp[1] }}" aria-label="Open {{ sp[1] }}" data-menu-label="{{ _m('Open {page}', page=_(sp[1])) }}">{{ icon('arrow') }}</a>
+            {% endif %}
+          </div></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% if transactions|length == 200 %}<p class="{{ hint }} mt-2.5">Showing the latest 200. Narrow the period or search to see others.</p>{% endif %}
+    {% else %}
+      {{ empty_state('wallet', 'No matches' if query_text else 'No transactions in this period',
+                     'Orders, stock purchases and salary payments appear here automatically. Use the buttons above for anything else.', card=false, compact=true) }}
+    {% endif %}
+  </div>
+</div>
+
+{% if is_admin %}{% with mform=income_form, kind_name='income' %}{% include "business/finance/_money_modal.html" %}{% endwith %}{% endif %}
+{% with mform=expense_form, kind_name='expense' %}{% include "business/finance/_money_modal.html" %}{% endwith %}
+{% if is_admin %}{% with return_to='finance' %}{% include "business/finance/_salary_modal.html" %}{% endwith %}
+{% include "business/finance/_edit_modals.html" %}{% endif %}
+{% include "business/finance/_rental_modal.html" %}
+{% include "business/_proof_modal.html" %}
+<script>
+(() => {               // Owners: "It arrived" opens its pop-up for that transfer; the bank-fee choice shows when less arrived
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-owner-form]');
+    if (!b) return;
+    const form = document.getElementById(b.dataset.openModal).querySelector('form') || document.getElementById(b.dataset.openModal);
+    form.action = b.dataset.ownerForm;
+    form.querySelectorAll('[data-owner-name]').forEach(el => { el.textContent = b.dataset.ownerName || ''; });
+    if (b.dataset.ownerExpected) {
+      const exp = parseFloat(b.dataset.ownerExpected), box = document.getElementById('ownerReceived');
+      form.querySelector('[data-owner-expected-text]').textContent = exp.toLocaleString();
+      box.value = b.dataset.ownerExpected; box.dataset.expected = exp; box.dispatchEvent(new Event('input'));
+    }
+  }, true);
+  const pick = sel => {     // money in / out: what happens next depends on whether the owner has CountWell Personal
+    const personal = sel.selectedOptions[0]?.dataset.personal === '1', form = sel.closest('form');
+    form.querySelectorAll('[data-if-personal]').forEach(el => { el.hidden = !personal; });
+    form.querySelectorAll('[data-if-added]').forEach(el => { el.hidden = personal; });
+  };
+  document.querySelectorAll('[data-owner-pick]').forEach(sel => { sel.addEventListener('change', () => pick(sel)); pick(sel); });
+  const box = document.getElementById('ownerReceived');
+  if (box) box.addEventListener('input', () => {
+    const short = (parseFloat(box.dataset.expected) || 0) - (parseFloat(box.value.replace(/[ ,]/g, '')) || 0);
+    document.getElementById('ownerFee').hidden = !(short > 0);
+    document.getElementById('ownerShort').textContent = short > 0 ? short.toLocaleString() : '';
+  });
+})();
+</script>
+{% endblock %}

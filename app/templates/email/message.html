@@ -1,0 +1,87 @@
+{# Every CountWell One email uses this layout. Tables and inline styles only: that is what email apps (Gmail, Outlook) understand. #}
+{% set font = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif" %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>{{ title }}</title>
+</head>
+<body style="margin:0;padding:0;background:#eef2f7;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;">{{ intro or title }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#eef2f7;">
+  <tr><td align="center" style="padding:36px 14px 28px;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+      {# ---- Card #}
+      <tr><td style="background:#ffffff;border:1px solid #e3e8ef;border-radius:18px;padding:36px 36px 28px;font-family:{{ font }};">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+          {# A business's email: its own logo and name only (CountWell One is named once, at the very bottom); otherwise CountWell One's #}
+          {% if brand %}
+          {% if brand_logo %}
+          <tr><td align="center">
+            <img src="cid:{{ logo_cid }}" height="64" alt="{{ brand }}" style="display:block;height:64px;width:auto;max-width:200px;border:0;border-radius:12px;">
+          </td></tr>
+          {% endif %}
+          <tr><td align="center" style="padding-top:{{ '14px' if brand_logo else '0' }};font-size:24px;line-height:30px;font-weight:700;color:#0f172a;letter-spacing:-0.3px;">{{ brand }}</td></tr>
+          {% else %}
+          <tr><td align="center">
+            <img src="cid:{{ logo_cid }}" width="64" height="64" alt="CountWell One" style="display:block;width:64px;height:64px;border:0;border-radius:15px;">
+          </td></tr>
+          <tr><td align="center" style="padding-top:14px;font-size:24px;line-height:30px;font-weight:700;color:#0f172a;letter-spacing:-0.3px;">CountWell One</td></tr>
+          <tr><td align="center" style="padding-top:4px;font-size:12px;line-height:16px;letter-spacing:2px;color:#17606b;">BUILT AROUND YOUR SUCCESS</td></tr>
+          {% endif %}
+          <tr><td style="padding-top:30px;">
+            <span style="display:inline-block;padding:5px 12px;border-radius:999px;background:{{ badge_bg }};color:{{ badge_fg }};font-size:13px;line-height:16px;font-weight:600;">{{ badge }}</span>
+          </td></tr>
+          <tr><td style="padding-top:14px;font-size:22px;line-height:29px;font-weight:700;color:#0f172a;">{{ title }}</td></tr>
+          {% if intro %}<tr><td style="padding-top:10px;font-size:15px;line-height:24px;color:#334155;">{{ intro }}</td></tr>{% endif %}
+          {% for p in paragraphs %}<tr><td style="padding-top:10px;font-size:15px;line-height:24px;color:#334155;">{{ p }}</td></tr>{% endfor %}
+
+          {% if rows %}
+          <tr><td style="padding-top:20px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f8fb;border:1px solid #e3e8ef;border-radius:12px;">
+              {% for label, value, mono in rows %}
+              <tr>
+                <td style="padding:11px 16px;{{ 'border-top:1px dashed #dde3ea;' if not loop.first }}font-size:13px;line-height:18px;color:#64748b;">{{ label }}</td>
+                <td align="right" style="padding:11px 16px;{{ 'border-top:1px dashed #dde3ea;' if not loop.first }}font-size:{{ '15px' if mono else '14px' }};line-height:18px;color:#0f172a;font-weight:{{ 700 if mono else 600 }};{% if mono %}font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;letter-spacing:0.3px;{% endif %}">{{ value }}</td>
+              </tr>
+              {% endfor %}
+            </table>
+          </td></tr>
+          {% endif %}
+
+          {% if button %}
+          <tr><td align="center" style="padding-top:28px;">
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+              <td align="center" bgcolor="#17606b" style="border-radius:10px;">
+                <a href="{{ button[1] }}" target="_blank" style="display:inline-block;padding:14px 30px;font-family:{{ font }};font-size:16px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">{{ button[0] }}</a>
+              </td>
+            </tr></table>
+          </td></tr>
+          <tr><td align="center" style="padding-top:12px;font-size:12px;line-height:18px;color:#94a3b8;">Button not working? Open <a href="{{ button[1] }}" style="color:#17606b;text-decoration:none;word-break:break-all;">{{ button[1] }}</a></td></tr>
+          {% endif %}
+
+          <tr><td style="padding-top:28px;"><div style="border-top:1px solid #e3e8ef;line-height:1px;font-size:1px;">&nbsp;</div></td></tr>
+          <tr><td style="padding-top:16px;font-size:13px;line-height:20px;color:#94a3b8;">
+            {{ note or "You are receiving this because it also appears in your notifications." }}
+          </td></tr>
+        </table>
+      </td></tr>
+      {# ---- Quote of the day under the card (the business's own quote of the day; not under the quote-of-the-day email itself) #}
+      {% if quote %}
+      <tr><td align="center" style="padding:24px 24px 0;font-family:Georgia,'Times New Roman',serif;font-size:15px;line-height:23px;font-style:italic;color:#64748b;">
+        &ldquo;{{ quote[0] }}&rdquo;
+      </td></tr>
+{% if quote[1] %}
+      <tr><td align="center" style="padding:4px 24px 0;font-family:{{ font }};font-size:13px;line-height:20px;color:#64748b;">
+        &mdash; {% if quote[2] %}<a href="{{ quote[2] }}" style="color:#64748b;">{{ quote[1] }}</a>{% else %}{{ quote[1] }}{% endif %}
+      </td></tr>
+      {% endif %}
+      {% endif %}
+      <tr><td align="center" style="padding:22px 24px 0;font-family:{{ font }};font-size:11px;line-height:16px;color:#a3afbf;">{% if brand %}Sent by {{ brand }} through <a href="{{ home_url }}" style="color:#7b8798;text-decoration:underline;">CountWell One</a>{% else %}CountWell One &middot; Your business accountant{% endif %}</td></tr>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>

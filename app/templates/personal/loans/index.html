@@ -1,0 +1,311 @@
+{% extends "personal/_base.html" %}
+{% block title %}Loans - CountWell One{% endblock %}
+{% block title_short %}Loans{% endblock %}
+{% block body %}
+    <div class="ph flex flex-wrap justify-between items-center gap-3 mb-6">
+        <p class="text-slate-500 text-sm">Money you lent and money you borrowed</p>
+        <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap" data-open="loan-modal">+ Add<span class="hidden sm:inline"> loan</span></button>
+    </div>
+
+    <div class="sc4 grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Receivable</small>
+            <b class="text-2xl font-bold text-emerald-600 block">{{ lent|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Owed to you</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Payable</small>
+            <b class="text-2xl font-bold text-red-500 block">{{ owed|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">You owe</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Net position</small>
+            <b class="text-2xl font-bold block {{ 'text-emerald-600' if lent>=owed else 'text-red-500' }}">{{ (lent-owed)|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Counted in your net worth</span>
+        </div>
+    </div>
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                <tr>
+                    <th class="px-6 py-4 font-medium">Person</th>
+                    <th class="px-6 py-4 font-medium hidden sm:table-cell">Type</th>
+                    <th class="px-6 py-4 font-medium text-right">Amount</th>
+                    <th class="px-6 py-4 font-medium text-right hidden sm:table-cell">Rate</th>
+                    <th class="px-6 py-4 font-medium">Due</th>
+                    <th class="px-6 py-4 font-medium hidden sm:table-cell">Status</th>
+                    <th class="px-3 sm:px-6 py-4 font-medium"><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for l in rows %}
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-6 py-4 font-medium text-slate-900">{{ l.person }}</td>
+                        <td class="px-6 py-4 hidden sm:table-cell">
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium {{ 'bg-emerald-50 text-emerald-700' if l.direction=='lent' else 'bg-red-50 text-red-700' }}">
+                                {{ _('Lent' if l.direction=='lent' else 'Borrowed') }}
+                            </span>
+                        </td>
+                        <td class="px-6 py-4 text-right font-medium text-slate-900">
+                            {{ l.principal|compact(l.currency, true) }}
+                            {% if l.paid and not l.repaid %}
+                                <span class="block text-xs font-normal text-slate-500 whitespace-nowrap">{{ l.paid|compact(l.currency) }} paid · {{ l.left|compact(l.currency) }} left</span>
+                            {% elif l.paid %}
+                                <span class="block text-xs font-normal text-slate-500 whitespace-nowrap">{{ l.paid|compact(l.currency) }} repaid</span>
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 text-right text-slate-500 hidden sm:table-cell">{{ l.rate }}%</td>
+                        <td class="px-6 py-4 text-slate-500">{{ l.due_date|beautifydate }}, {{ l.due_date[:4] }}</td>
+                        <td class="px-6 py-4 hidden sm:table-cell">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium {{ {'settled': 'bg-slate-100 text-slate-600', 'overdue': 'bg-red-50 text-red-700'}.get(l.status, 'bg-teal-50 text-teal-800') }}">
+                                {{ _('Repaid' if l.repaid else ('Partly repaid' if l.paid and l.status == 'active' else l.status|capitalize)) }}
+                            </span>
+                        </td>
+                        <td class="px-3 sm:px-6 py-4 whitespace-nowrap hidden sm:table-cell">
+                            <div class="flex items-center justify-end gap-3">
+                                {% if not l.repaid %}
+                                    <button type="button" class="js-repay text-sm text-teal-700 hover:text-teal-900 font-medium transition-colors"
+                                            data-action="{{ url_for('personal.loans.repay', lid=l.id) }}"
+                                            data-person="{{ l.person }}"
+                                            data-direction="{{ l.direction }}"
+                                            data-left="{{ '%.2f'|format(l.left) }}"
+                                            data-paid="{{ '%.2f'|format(l.paid) }}"
+                                            data-due="{{ '%.2f'|format(l.total_due) }}"
+                                            data-currency="{{ l.currency }}">Record repayment</button>
+                                {% endif %}
+                                <button type="button" class="js-delete-loan text-sm text-red-500 hover:text-red-700 font-medium transition-colors"
+                                        data-action="{{ url_for('personal.loans.delete', lid=l.id) }}"
+                                        data-person="{{ l.person }}">Delete</button>
+                            </div>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="px-6 py-8 text-center text-slate-400">No loans yet. Add one to track what is owed to you or by you.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    <!-- Loan popup (styled like the Add Account modal) -->
+    <dialog id="loan-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Add Loan</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{{ url_for('personal.loans.create') }}" class="space-y-4">
+                <!-- Direction & Counterparty -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Direction</label>
+                        <select name="direction" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select direction</option>
+                            <option value="lent">I lent money</option>
+                            <option value="borrowed">I borrowed money</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Counterparty</label>
+                        <input name="person" required placeholder="Person or business" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <!-- Amount & Currency -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Amount</label>
+                        <input name="principal" type="number" step="0.01" min="0.01" placeholder="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
+                        <select name="currency" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select currency</option>
+                            {% for c in currencies %}
+                                <option>{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Start Date & Due Date -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Start Date</label>
+                        <input name="start_date" type="date" value="{{ today }}" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Due Date</label>
+                        <input name="due_date" type="date" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <!-- Interest Rate -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Interest % <span class="font-normal text-slate-400">(for the whole loan)</span></label>
+                    <input name="rate" type="number" step="0.01" min="0" required placeholder="0.0" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Record in account</label>
+                    <select name="account_id" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        <option value="" disabled selected>Select an account</option>
+                        {% for a in accts %}
+                            <option value="{{ a.id }}">{{ a.name }} ({{ a.currency }})</option>
+                        {% endfor %}
+                    </select>
+                    {% if not accts %}
+                        <p class="text-xs text-red-600 mt-1.5">You need an account first. Add one on the Accounts page.</p>
+                    {% endif %}
+                    <p class="text-xs text-slate-400 mt-1.5">A loan you lent takes the money out of this account on the start date; a loan you borrowed puts it in.</p>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed" {{ 'disabled' if not accts }}>Record Loan</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Record a repayment popup (all of it, or a part: repayments add up) -->
+    <dialog id="loan-repay-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 id="loan-repay-title" class="text-lg font-bold text-slate-900">Record repayment</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" id="loan-repay-form" action="" class="space-y-4">
+                <div>
+                    <label id="loan-repay-account-label" class="block text-xs font-semibold text-slate-700 mb-1.5">Account</label>
+                    <select name="account_id" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                        {% for a in accts %}
+                            <option value="{{ a.id }}">{{ a.name }} ({{ a.currency }})</option>
+                        {% endfor %}
+                    </select>
+                    {% if not accts %}
+                        <p class="text-xs text-red-600 mt-1.5">You need an account first. Add one on the Accounts page.</p>
+                    {% endif %}
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Date</label>
+                        <input name="date" type="date" value="{{ today }}" data-today="{{ today }}" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label id="loan-repay-amount-label" class="block text-xs font-semibold text-slate-700 mb-1.5">Amount</label>
+                        <input name="amount" type="number" step="0.01" min="0.01" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+                <div class="rounded-lg bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600">
+                    <span id="loan-repay-left"></span>
+                    <span id="loan-repay-paid" class="block text-xs text-slate-400"></span>
+                </div>
+                <label class="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="close" value="y" class="mt-0.5 h-4 w-4 rounded border-slate-300">
+                    <span>Close the loan with this payment<span id="loan-repay-close-help" class="block text-xs text-slate-400">Ticked by itself when this pays everything. Tick it to settle for less.</span></span>
+                </label>
+                <p class="text-xs text-slate-400">Pay all or part. Repayments add up and may exceed the loan (interest).</p>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed" {{ 'disabled' if not accts }}>Confirm</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Delete loan popup -->
+    <dialog id="loan-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete loan?</h2>
+                    <p class="text-sm text-slate-500 mt-1">
+                        <span id="loan-delete-name" class="font-medium text-slate-700"></span>
+                        will be removed from your net worth. Cash already recorded for it stays on your accounts. This cannot be undone.
+                    </p>
+                </div>
+            </div>
+
+            <form method="post" id="loan-delete-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete</button>
+            </form>
+        </div>
+    </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    // The due date cannot be before the start date
+    const start = document.querySelector('#loan-modal [name="start_date"]');
+    const due = document.querySelector('#loan-modal [name="due_date"]');
+    if (start && due) {
+        const limit = () => { due.min = start.value || ""; };
+        start.addEventListener("change", limit);
+        limit();
+    }
+
+    const modal = document.getElementById("loan-repay-modal");
+    if (modal) {
+        const form = document.getElementById("loan-repay-form");
+        form.elements.amount.addEventListener("input", () => {
+            const box = form.elements.close;
+            if (!box.dataset.touched) box.checked = (parseFloat(form.elements.amount.value) || 0) >= (parseFloat(box.dataset.left) || 0) - 0.005;
+        });
+        form.elements.close.addEventListener("change", e => { e.target.dataset.touched = "1"; });
+        document.querySelectorAll(".js-repay").forEach(btn => btn.addEventListener("click", () => {
+            const d = btn.dataset, lent = d.direction === "lent";
+            form.action = d.action;
+            document.getElementById("loan-repay-title").textContent = lent ? d.person + " repaid you" : "You repaid " + d.person;
+            document.getElementById("loan-repay-account-label").textContent = lent ? "Deposit into account" : "Pay from account";
+            document.getElementById("loan-repay-amount-label").textContent = "Amount (" + d.currency + ")";
+            const left = parseFloat(d.left) || 0, paid = parseFloat(d.paid) || 0;
+            const fmt = v => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + d.currency;
+            document.getElementById("loan-repay-left").textContent = (lent ? "Still to receive: " : "Still to pay: ") + fmt(left);
+            document.getElementById("loan-repay-paid").textContent = paid ? "Already repaid: " + fmt(paid) + " of " + fmt(parseFloat(d.due) || 0) : "Interest included";
+            form.elements.amount.value = left ? left.toFixed(2) : "";
+            form.elements.date.value = form.elements.date.dataset.today;
+            form.elements.account_id.selectedIndex = 0;
+            // the box follows the amount (paying everything closes the loan) until it is changed by hand
+            const box = form.elements.close;
+            box.dataset.left = left; box.dataset.touched = "";
+            box.checked = true;
+            modal.showModal();
+        }));
+    }
+
+    const delModal = document.getElementById("loan-delete-modal");
+    if (delModal) {
+        document.querySelectorAll(".js-delete-loan").forEach(btn => btn.addEventListener("click", () => {
+            document.getElementById("loan-delete-form").action = btn.dataset.action;
+            document.getElementById("loan-delete-name").textContent = "The loan with " + btn.dataset.person;
+            delModal.showModal();
+        }));
+    }
+})();
+</script>
+{% endblock %}

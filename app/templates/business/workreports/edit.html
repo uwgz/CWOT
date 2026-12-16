@@ -1,0 +1,167 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, hint, asks_first %}
+{% from "_form.html" import label_cls %}
+
+{% block content %}
+{% call page_head('Edit report' if form else 'New report', 'The questions, the days it is due and who fills it') %}
+  <a class="btn" href="{{ url_for('workreports.index') }}">{{ icon('back') }}Back</a>
+{% endcall %}
+
+{% set opt = "flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft" %}
+<form method="post" id="builder" class="mx-auto flex max-w-[760px] flex-col gap-3" novalidate autocomplete="off" data-loading="Saving…">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="questions" id="questionsField">
+
+  {% if error %}<div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert">{{ _(error) }}</div>{% endif %}
+  {% if sent %}<div class="rounded-xl bg-hover px-4 py-3 text-xs text-muted">Reports were already sent with these questions: they keep their answers when you change the wording.</div>{% endif %}
+
+  <div class="card flex flex-col gap-4">
+    <div class="flex flex-col gap-[5px]">
+      <label for="title" class="{{ label_cls }}">Name</label>
+      <input id="title" name="title" class="input" maxlength="120" required value="{{ v.title }}" placeholder="e.g. Daily report">
+    </div>
+
+    <div class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}">How often</span>
+      <div class="flex flex-wrap gap-2">
+        {% for key, label in frequencies.items() %}
+          <label class="{{ opt }}"><input type="radio" name="frequency" value="{{ key }}" class="accent-brand" {{ 'checked' if v.frequency == key }}> {{ _(label) }}</label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}" id="daysLabel" data-daily="{{ _('Days it is due') }}" data-weekly="{{ _('Day it is due (the reminder comes at 10 PM that day)') }}">{{ _('Days it is due') }}</span>
+      <div class="flex flex-wrap gap-2" id="days">
+        {% for name in weekdays %}
+          <label class="{{ opt }}"><input type="checkbox" name="days" value="{{ loop.index0 }}" class="accent-brand" {{ 'checked' if loop.index0 in v.days }}> {{ _(name) }}</label>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}">Who fills it</span>
+      <div class="flex flex-wrap gap-2">
+        <label class="{{ opt }}"><input type="radio" name="who" value="everyone" class="accent-brand" {{ 'checked' if v.everyone }}> {{ _('Everyone except administrators') }}</label>
+        <label class="{{ opt }}"><input type="radio" name="who" value="chosen" class="accent-brand" {{ 'checked' if not v.everyone }}> {{ _('The people I choose') }}</label>
+      </div>
+      <div id="people" class="mt-1 grid gap-1.5 sm:grid-cols-2 {{ 'hidden' if v.everyone }}">
+        {% for u in staff %}
+          <label class="{{ opt }}"><input type="checkbox" name="people" value="{{ u.id }}" class="accent-brand" {{ 'checked' if u.id in v.people }}>
+            <span class="min-w-0 truncate">{{ u.full_name }} <span class="text-xs text-muted">· {{ u.role_label }}</span></span></label>
+        {% else %}<p class="{{ hint }}">No team members who can sign in yet (administrators don't fill reports).</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div id="questions" class="flex flex-col gap-3"></div>
+  <button type="button" id="addQuestion" class="btn self-start">{{ icon('plus') }}Add question</button>
+
+  <div class="sticky bottom-0 z-10 -mx-1 flex flex-wrap justify-end gap-2 border-t border-line bg-page/95 px-1 py-3 backdrop-blur">
+    {% if form %}
+      <button type="submit" form="toggleForm" class="btn mr-auto">{{ icon('history' if not form.is_active else 'x') }}{{ _('Turn on again' if not form.is_active else 'Pause') }}</button>
+      <button type="submit" form="deleteForm" class="btn text-bad">{{ icon('trash') }}Delete</button>
+    {% endif %}
+    <a class="btn" href="{{ url_for('workreports.index') }}">Cancel</a>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save' if form else 'Create report') }}</button>
+  </div>
+</form>
+{% if form %}
+<form method="post" id="toggleForm" action="{{ url_for('workreports.toggle', code=form.code) }}" class="hidden"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+<form method="post" id="deleteForm" action="{{ url_for('workreports.delete', code=form.code) }}" class="hidden" {{ asks_first('Delete ' ~ form.title ~ '?', 'Delete', explain='Every report sent for it is deleted too. To stop it but keep the reports, use Pause.') }}>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>
+{% endif %}
+
+{% set kinds_tr = {} %}{% for k, l in kinds.items() %}{% set _ignored = kinds_tr.update({k: _(l)}) %}{% endfor %}
+<script type="application/json" id="builderData">{{ {
+  "questions": v.questions, "kinds": kinds_tr, "max": max_questions,
+  "words": {"question": _("Question"), "required": _("Must be answered"), "kind": _("Answer"), "choices": _("Choices, one per line"),
+            "up": _("Move up"), "down": _("Move down"), "remove": _("Remove"), "label": _("The question"),
+            "tooMany": _("That is the most for one report.")}
+}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('builderData').textContent);
+  const W = data.words, list = document.getElementById('questions'), form = document.getElementById('builder');
+  let qs = (data.questions || []).map(q => ({ ...q, options: q.options || [] }));
+  const rid = () => 'q' + Math.random().toString(36).slice(2, 8);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    kids.flat().forEach(k => k != null && e.append(k));
+    return e;
+  };
+  const SVG = {
+    up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  };
+  const iconBtn = (label, path, on, extra = '') => {
+    const b = el('button', { type: 'button', class: 'btn btn-sm ' + extra, 'aria-label': label, 'data-tip': label, onclick: on });
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+    return b;
+  };
+  function render() {
+    list.replaceChildren(...qs.map((q, i) => {
+      const card = el('div', { class: 'card flex flex-col gap-3' });
+      card.append(el('div', { class: 'flex items-center gap-2' },
+        el('span', { class: 'text-xs font-bold uppercase tracking-wide text-muted', text: `${W.question} ${i + 1}` }),
+        el('span', { class: 'ml-auto' }),
+        i > 0 ? iconBtn(W.up, SVG.up, () => { [qs[i - 1], qs[i]] = [qs[i], qs[i - 1]]; render(); }) : null,
+        i < qs.length - 1 ? iconBtn(W.down, SVG.down, () => { [qs[i + 1], qs[i]] = [qs[i], qs[i + 1]]; render(); }) : null,
+        qs.length > 1 ? iconBtn(W.remove, SVG.x, () => { qs.splice(i, 1); render(); }, 'text-bad') : null));
+      card.append(el('input', { class: 'input', maxlength: 200, placeholder: W.label, 'aria-label': W.label, value: q.label || '',
+                                oninput: e => { q.label = e.target.value; } }));
+      const kind = el('select', { class: 'input', onchange: e => { q.kind = e.target.value; render(); } });
+      for (const [k, label] of Object.entries(data.kinds)) kind.append(el('option', { value: k, text: label, selected: k === q.kind }));
+      card.append(el('div', { class: 'flex flex-wrap items-center gap-3' },
+        el('label', { class: 'flex min-w-[200px] flex-1 flex-col gap-[5px]' }, el('span', { class: 'text-xs font-semibold text-muted', text: W.kind }), kind),
+        el('label', { class: 'mt-5 flex cursor-pointer items-center gap-2 text-[13px]' },
+          el('input', { type: 'checkbox', class: 'size-4 accent-brand', checked: !!q.required, onchange: e => { q.required = e.target.checked; } }), W.required)));
+      if (q.kind === 'choice' || q.kind === 'choices') {
+        card.append(el('label', { class: 'flex flex-col gap-[5px]' },
+          el('span', { class: 'text-xs font-semibold text-muted', text: W.choices }),
+          el('textarea', { class: 'input h-24 resize-y py-2', oninput: e => { q.options = e.target.value.split('\n'); } }, (q.options || []).join('\n'))));
+      }
+      return card;
+    }));
+  }
+  document.getElementById('addQuestion').addEventListener('click', () => {
+    if (qs.length >= data.max) { if (window.Countwell) Countwell.toast(W.tooMany); return; }
+    qs.push({ id: rid(), kind: 'long', label: '', required: false, options: [] });
+    render();
+    list.lastElementChild.querySelector('input').focus();
+  });
+  form.addEventListener('submit', () => {
+    document.getElementById('questionsField').value = JSON.stringify(qs.map(q => ({
+      id: q.id, kind: q.kind, label: q.label, required: !!q.required,
+      options: (q.options || []).map(o => o.trim()).filter(Boolean),
+    })));
+  });
+
+  // Weekly: one day only. "The people I choose": show the list.
+  const daysBox = document.getElementById('days'), daysLabel = document.getElementById('daysLabel');
+  function frequency() {
+    const weekly = form.querySelector('[name=frequency]:checked')?.value === 'weekly';
+    daysBox.querySelectorAll('input').forEach(b => { b.type = weekly ? 'radio' : 'checkbox'; });
+    if (weekly && daysBox.querySelectorAll('input:checked').length > 1) {
+      const last = [...daysBox.querySelectorAll('input:checked')].pop();
+      daysBox.querySelectorAll('input').forEach(b => { b.checked = b === last; });
+    }
+    daysLabel.textContent = weekly ? daysLabel.dataset.weekly : daysLabel.dataset.daily;
+  }
+  form.querySelectorAll('[name=frequency]').forEach(r => r.addEventListener('change', frequency));
+  form.querySelectorAll('[name=who]').forEach(r => r.addEventListener('change', () => {
+    document.getElementById('people').classList.toggle('hidden', form.querySelector('[name=who]:checked').value !== 'chosen');
+  }));
+  frequency();
+  if (!qs.length) qs.push({ id: rid(), kind: 'long', label: '', required: false, options: [] });
+  render();
+})();
+</script>
+{% endblock %}

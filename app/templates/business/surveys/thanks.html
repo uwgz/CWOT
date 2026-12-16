@@ -1,0 +1,23 @@
+{% extends "layout.html" %}
+{# After Send: the answers are saved on the server, so the copy kept on the phone (fill.html) is cleared here. #}
+{% block title %}{{ survey.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block body %}
+<main class="flex min-h-dvh flex-col bg-page px-4 py-6 sm:py-10">{# business name at the top; the rest in the middle of the space under it #}
+  <div class="mx-auto flex w-full flex-1 max-w-[640px] flex-col gap-3">
+    {% include "business/surveys/_public_head.html" %}
+    <div class="my-auto flex flex-col gap-3 pt-6">
+    <div class="card flex flex-col items-center gap-2 py-10 text-center">
+      <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-good-soft text-good [&_svg]:size-[26px]">{{ icon('check') }}</div>
+      <h1 class="text-xl font-bold tracking-tight">Thank you!</h1>
+      <p class="max-w-[420px] text-[14px] text-muted">Your answers to “{{ survey.title }}” were sent to {{ business.name }}.</p>
+      {% if survey.accepting %}<a class="btn mt-3" href="{{ url_for('survey_public.fill', token=survey.token) }}">{{ icon('plus') }}Send more answers</a>{% endif %}
+    </div>
+    <p class="pb-4 text-center text-[11px] text-faint">Made with <a class="text-faint" href="{{ url_for('home') }}">CountWell One</a></p>
+    </div>
+  </div>
+</main>
+{% endblock %}
+{% block scripts %}
+<script>try { localStorage.removeItem({{ ('cw-survey:' ~ survey.token)|tojson }}); } catch (e) {}</script>
+{% endblock %}

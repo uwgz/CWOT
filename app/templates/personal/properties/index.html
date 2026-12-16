@@ -1,0 +1,384 @@
+{% extends "personal/_base.html" %}
+{% block title %}Properties - CountWell One{% endblock %}
+{% block title_short %}Properties{% endblock %}
+{% block body %}
+    <div class="ph flex justify-between items-center mb-6">
+        <div>
+            <p class="text-slate-500 text-sm mt-1">Real estate, vehicles and other assets, counted in your net worth</p>
+        </div>
+        <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap" data-open="prop-modal">+ Add<span class="hidden sm:inline"> property</span></button>
+    </div>
+
+    <div class="sc4 grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Current value</small>
+            <b class="text-2xl font-bold text-slate-900 block">{{ value|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">All properties</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Purchase cost</small>
+            <b class="text-2xl font-bold text-slate-900 block">{{ cost|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">What you paid</span>
+        </div>
+        <div class="sc bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+            <small class="text-slate-500 text-xs font-medium block mb-1">Gain or loss</small>
+            <b class="text-2xl font-bold block {{ 'text-emerald-600' if value>=cost else 'text-red-500' }}">{{ (value-cost)|compact }}</b>
+            <span class="text-xs text-slate-400 mt-1 block">Value minus cost</span>
+        </div>
+    </div>
+
+    <!-- Properties with no proof of purchase -->
+    {% set missing = rows|rejectattr('docs')|list|length %}
+    {% if missing %}
+    <div class="mb-4 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+        <i class="fa-solid fa-file-circle-exclamation mt-0.5"></i>
+        <span>{{ missing }} {{ 'property has' if missing == 1 else 'properties have' }} no proof of purchase uploaded.</span>
+    </div>
+    {% endif %}
+
+    <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+        <table class="w-full text-left text-sm">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500">
+                <tr>
+                    <th class="px-6 py-4 font-medium">Type</th>
+                    <th class="px-6 py-4 font-medium text-right">Purchase</th>
+                    <th class="px-6 py-4 font-medium text-right hidden sm:table-cell">Current value</th>
+                    <th class="px-6 py-4 font-medium text-right hidden sm:table-cell">In {{ base }}</th>
+                    <th class="px-3 sm:px-6 py-4 font-medium text-right hidden sm:table-cell"><span class="sr-only">Actions</span></th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100">
+                {% for p in rows %}
+                    <tr class="hover:bg-slate-50 transition-colors {{ 'bg-red-50/60' if not p.docs }}">
+                        <td class="px-6 py-4 font-medium text-slate-900">
+                            {{ p.kind|capitalize }}{% if p.location %}<small class="block text-xs font-normal text-slate-400">{{ p.location }}</small>{% endif %}
+                            {% if not p.docs %}
+                                <small class="block text-xs font-medium text-red-600"><i class="fa-solid fa-circle-exclamation"></i> No proof of purchase</small>
+                            {% endif %}
+                        </td>
+                        <td class="px-6 py-4 text-right text-slate-500">{{ p.purchase_value|compact(p.currency, true) }}</td>
+                        <td class="px-6 py-4 text-right font-medium text-slate-900 hidden sm:table-cell">{{ p.current_value|compact(p.currency, true) }}</td>
+                        <td class="px-6 py-4 text-right text-slate-500 hidden sm:table-cell">{{ p.base|compact(base, true) }}</td>
+                        <td class="px-3 sm:px-6 py-4 whitespace-nowrap hidden sm:table-cell">
+                            <button type="button" class="js-docs inline-flex items-center gap-1 p-2 rounded-lg transition-colors {{ 'text-slate-400 hover:text-teal-700 hover:bg-teal-50' if p.docs else 'text-red-600 bg-red-100 hover:bg-red-200' }}"
+                                    title="{{ _('Proof of purchase' if p.docs else 'Upload proof of purchase') }}" aria-label="Proof of purchase documents"
+                                    data-upload="{{ url_for('personal.properties.upload_documents', pid=p.id) }}"
+                                    data-name="{{ p.kind|capitalize }}{{ ' - ' ~ p.location if p.location }}"
+                                    data-docs='{{ p.docs|tojson }}'>
+                                <i class="fa-solid fa-paperclip"></i><span class="text-xs font-medium">{{ p.docs|length }}</span>
+                            </button>
+                            <button type="button" class="js-edit-prop text-slate-400 hover:text-teal-700 hover:bg-teal-50 p-2 rounded-lg transition-colors" title="Edit property" aria-label="Edit property"
+                                    data-action="{{ url_for('personal.properties.edit', pid=p.id) }}"
+                                    data-location="{{ p.location }}"
+                                    data-kind="{{ p.kind }}"
+                                    data-current="{{ p.current_value }}"
+                                    data-currency="{{ p.currency }}"
+                                    data-purchase="{{ p.purchase_value }}"
+                                    data-acquired="{{ p.acquired_on }}">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button type="button" class="js-delete-prop text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors" title="Delete property" aria-label="Delete property"
+                                    data-action="{{ url_for('personal.properties.delete', pid=p.id) }}"
+                                    data-name="{{ p.kind|capitalize }}{{ ' - ' ~ p.location if p.location }}">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </td>
+                    </tr>
+                {% else %}
+                    <tr>
+                        <td colspan="5" class="px-6 py-8 text-center text-slate-400">No properties yet. Add a house, car or other asset.</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    <!-- Add asset popup (styled like the Add Account modal) -->
+    <dialog id="prop-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <!-- Header -->
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Add Asset</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{{ url_for('personal.properties.create') }}" enctype="multipart/form-data" class="space-y-4">
+                <!-- Location & Type -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Location</label>
+                        <input name="location" required maxlength="160" pattern=".*\S.*" title="Please enter a location" placeholder="City, State" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Type</label>
+                        <select name="kind" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select type</option>
+                            {% for k in kinds %}
+                                <option value="{{ k }}">{{ k|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Current Value & Currency -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Current Value</label>
+                        <input name="current_value" type="number" step="0.01" min="0" placeholder="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
+                        <select name="currency" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select currency</option>
+                            {% for c in currencies %}
+                                <option>{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Purchase Price & Acquisition Date -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Purchase Price</label>
+                        <input name="purchase_value" type="number" step="0.01" min="0" placeholder="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Acquisition Date</label>
+                        <input name="acquisition_date" type="date" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <!-- Proof of purchase -->
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Proof of purchase <span class="font-normal text-slate-400">(PDF, optional, add more later)</span></label>
+                    <input name="documents" type="file" accept="application/pdf,.pdf" multiple
+                           class="w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                    <p class="text-xs text-slate-400 mt-1.5">PDF only, up to 3 MB each (4 MB per upload), 10 per property.</p>
+                </div>
+
+                <!-- Form Actions -->
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Track Asset</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Edit asset popup -->
+    <dialog id="prop-edit-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">Edit Asset</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" id="prop-edit-form" action="" class="space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Location</label>
+                        <input name="location" required maxlength="160" pattern=".*\S.*" title="Please enter a location" placeholder="City, State" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Type</label>
+                        <select name="kind" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            {% for k in kinds %}
+                                <option value="{{ k }}">{{ k|capitalize }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Current Value</label>
+                        <input name="current_value" type="number" step="0.01" min="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
+                        <select name="currency" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            <option value="" disabled selected>Select currency</option>
+                            {% for c in currencies %}
+                                <option value="{{ c }}">{{ c }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Purchase Price</label>
+                        <input name="purchase_value" type="number" step="0.01" min="0" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1.5">Acquisition Date</label>
+                        <input name="acquisition_date" type="date" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <!-- Proof of purchase documents popup -->
+    <dialog id="docs-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-1">
+                <h2 class="text-lg font-bold text-slate-900">Proof of purchase</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+            <p id="docs-name" class="text-sm text-slate-500 mb-4"></p>
+
+            <p id="docs-empty" class="hidden rounded-lg bg-red-50 text-red-700 text-sm px-3 py-2 mb-4">No proof of purchase uploaded yet.</p>
+            <ul id="docs-list" class="divide-y divide-slate-100 mb-4 max-h-64 overflow-y-auto"></ul>
+
+            <form id="docs-form" method="post" action="" enctype="multipart/form-data" class="space-y-3">
+                <input name="documents" type="file" accept="application/pdf,.pdf" multiple required
+                       class="w-full text-sm text-slate-600 file:mr-3 file:rounded-md file:border-0 file:bg-slate-100 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-slate-700 hover:file:bg-slate-200">
+                <p class="text-xs text-slate-400">PDF only, up to 3 MB each (4 MB per upload), 10 per property.</p>
+                <div class="flex items-center justify-end gap-3">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Close</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Upload</button>
+                </div>
+            </form>
+
+            <!-- Used by the trash buttons in the list above -->
+            <form id="doc-delete-form" method="post" action="" hidden></form>
+        </div>
+    </dialog>
+
+    <!-- Delete asset popup -->
+    <dialog id="prop-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete asset?</h2>
+                    <p class="text-sm text-slate-500 mt-1">
+                        <span id="prop-delete-name" class="font-medium text-slate-700"></span>
+                        and its uploaded documents will be removed from your net worth. This cannot be undone.
+                    </p>
+                </div>
+            </div>
+
+            <form method="post" id="prop-delete-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete</button>
+            </form>
+        </div>
+    </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const editModal = document.getElementById("prop-edit-modal");
+    const delModal = document.getElementById("prop-delete-modal");
+    const form = document.getElementById("prop-edit-form");
+
+    document.querySelectorAll(".js-edit-prop").forEach(btn => btn.addEventListener("click", () => {
+        const d = btn.dataset;
+        form.action = d.action;
+        form.elements.location.value = d.location;
+        form.elements.kind.value = d.kind;
+        form.elements.current_value.value = d.current;
+        form.elements.currency.value = d.currency;
+        form.elements.purchase_value.value = d.purchase;
+        form.elements.acquisition_date.value = d.acquired;
+        editModal.showModal();
+    }));
+
+    document.querySelectorAll(".js-delete-prop").forEach(btn => btn.addEventListener("click", () => {
+        document.getElementById("prop-delete-form").action = btn.dataset.action;
+        document.getElementById("prop-delete-name").textContent = btn.dataset.name;
+        delModal.showModal();
+    }));
+
+    // ---- Proof of purchase documents ----
+    const docsModal = document.getElementById("docs-modal");
+    const docsForm = document.getElementById("docs-form");
+    const docsList = document.getElementById("docs-list");
+    const docDelForm = document.getElementById("doc-delete-form");
+    const words = {{ {"deleteDoc": _("Delete “{name}”?"), "delete": _("Delete")}|tojson }};
+    const fmtSize = n => n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+
+    function link(href, text, extra) {
+        const a = document.createElement("a");
+        a.href = href;
+        a.textContent = text;
+        a.className = "text-sm font-medium text-teal-700 hover:text-teal-900";
+        if (extra) Object.assign(a, extra);
+        return a;
+    }
+
+    document.querySelectorAll(".js-docs").forEach(btn => btn.addEventListener("click", () => {
+        const docs = JSON.parse(btn.dataset.docs);
+        docsForm.action = btn.dataset.upload;
+        docsForm.reset();
+        document.getElementById("docs-name").textContent = btn.dataset.name;
+        document.getElementById("docs-empty").classList.toggle("hidden", docs.length > 0);
+        docsList.replaceChildren();
+
+        docs.forEach(d => {
+            const li = document.createElement("li");
+            li.className = "flex items-center gap-3 py-2.5";
+
+            const icon = document.createElement("i");
+            icon.className = "fa-regular fa-file-pdf text-red-500";
+
+            const info = document.createElement("div");
+            info.className = "min-w-0 flex-1";
+            const nm = document.createElement("span");
+            nm.className = "block text-sm font-medium text-slate-800 truncate";
+            nm.textContent = d.name;
+            const sz = document.createElement("small");
+            sz.className = "block text-xs text-slate-400";
+            sz.textContent = fmtSize(d.size);
+            info.append(nm, sz);
+
+            const del = document.createElement("button");
+            del.type = "button";
+            del.className = "text-slate-400 hover:text-red-600 p-1";
+            del.title = "Delete document";
+            del.setAttribute("aria-label", "Delete document");
+            del.innerHTML = '<i class="fa-solid fa-trash-can"></i>';
+            del.addEventListener("click", () => {
+                Countwell.ask({ title: words.deleteDoc.replace("{name}", d.name), ok: words.delete }).then(yes => {
+                    if (!yes) return;
+                    docDelForm.action = d.delete;
+                    docDelForm.requestSubmit();
+                });
+            });
+
+            li.append(icon, info,
+                      link(d.url, "View", { target: "_blank", rel: "noopener" }),
+                      link(d.url + "?download=1", "Download"),
+                      del);
+            docsList.appendChild(li);
+        });
+        docsModal.showModal();
+    }));
+})();
+</script>
+{% endblock %}

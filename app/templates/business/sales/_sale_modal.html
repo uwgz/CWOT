@@ -1,0 +1,234 @@
+{% from "_ui.html" import asks_first %}
+{% from "_form.html" import field, modal, modal_head, fgrid, error_cls, total_cls, label_cls %}
+{% set cur = current_business.currency %}
+{% call modal('saleModal', open_modal == 'saleModal', action=url_for('sales.create'), size='wide', attrs='data-loading="Saving…" id="saleForm"') %}
+  {{ form.hidden_tag() }}
+  {{ modal_head('Create order', 'Its items leave stock; it is added to Finance as income', 'cart', '#3b82f6') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {# Walk-in customer (pays in full now), or a saved partner (pays later, from the order's ⋮ menu; gets steps) #}
+      <div class="flex min-w-0 flex-col gap-[5px]" data-field>
+        <label for="partnerId" class="{{ label_cls }}">{{ _('Customer') }}</label>
+        <select name="partner_id" id="partnerId" class="input">
+          <option value="">{{ _('Walk-in customer') }}</option>
+          {% for p in partners_json %}<option value="{{ p.id }}" {{ 'selected' if form.partner_id.data|string == p.id|string }}>{{ p.name }}</option>{% endfor %}
+        </select>
+        <span id="partnerInfo" class="text-[11px] text-faint">{{ _('Pays in full now.') }}</span>
+      </div>
+      {{ field(form.sold_on) }}
+
+      <div class="sm:col-span-2">
+        <div class="mt-1 mb-2.5 text-[11px] font-bold tracking-wider text-muted uppercase">{{ _('Items') }}</div>
+        <div class="rounded-[10px] border border-line" id="lines"></div>
+        <div class="{{ error_cls }} mt-1.5 empty:hidden" id="lineErr">{{ line_error or '' }}</div>
+      </div>
+
+      {{ field(form.notes, full=true, placeholder="e.g. MoMo, call before coming", required=true) }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="saleTotal">Total<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri" id="saleSave">{{ _('Create order') }}</button>
+  </div>
+{% endcall %}
+
+<script type="application/json" id="saleProducts">{{ products_json|tojson }}</script>
+<script type="application/json" id="saleLines">{{ lines|tojson }}</script>
+<script type="application/json" id="saleEdit">{{ edit_sale|tojson }}</script>
+<script type="application/json" id="salePartners">{{ partners_json|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('saleForm'); if (!form) return;
+  const products = JSON.parse(document.getElementById('saleProducts').textContent);
+  const initial = JSON.parse(document.getElementById('saleLines').textContent);
+  const byId = Object.fromEntries(products.map(p => [String(p.id), p]));
+  const cur = {{ cur|tojson }};
+  const fmt = n => Math.round(n || 0).toLocaleString('en-US');        // quantities
+  const money = n => cwMoney(n);                                        // amounts (decimals when the currency has cents)
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  const box = document.getElementById('lines'), totalEl = document.getElementById('saleTotal');
+  const lineErr = document.getElementById('lineErr');
+  // Editing a sale: the items it already holds count as available again
+  let held = {};
+  const avail = p => p.qty + (held[String(p.id)] || 0);
+  const label = p => `${p.name} · ${p.sku} (${fmt(avail(p))} left)`;
+  // Row layout: product · qty · price · total · remove (total hidden on phones)
+  const ROW = 'relative grid grid-cols-[1fr_56px_86px_30px] items-center gap-2 border-b border-line px-2.5 py-2 sm:grid-cols-[1fr_70px_120px_100px_32px]';
+  const CTRL = 'input h-[34px]!';
+
+  /* ---------- Rows ---------- */
+  function rowHtml(l) {
+    const p = byId[String(l.product_id || '')];
+    return `<div class="${ROW}" data-line>
+      <div class="combo relative">
+        <input class="line-search ${CTRL}" type="text" value="${p ? esc(label(p)) : ''}" placeholder="{{ _('Type a name or SKU…') }}"
+               autocomplete="off" role="combobox" aria-expanded="false" aria-label="{{ _('Product') }}">
+        <input type="hidden" name="item_product" value="${p ? p.id : ''}">
+        <div class="combo-list min-w-[320px]" role="listbox" hidden></div>
+      </div>
+      <input class="${CTRL}" name="item_qty" type="number" min="1" step="1" value="${esc(l.quantity || 1)}" aria-label="{{ _('Quantity') }}">
+      <input class="${CTRL}" name="item_price" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" value="${esc(l.unit_price || '')}" aria-label="{{ _('Unit price') }}">
+      <span class="lt hidden text-right text-[13px] font-semibold tabular-nums sm:block"></span>
+      <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:opacity-35 [&_svg]:size-4" data-remove aria-label="Remove item">{{ icon('x') }}</button>
+      <div class="stock-warn col-span-full -mt-0.5 text-xs text-bad empty:hidden"></div></div>`;
+  }
+  function addRow(l, focus) {
+    box.querySelector('[data-add]').insertAdjacentHTML('beforebegin', rowHtml(l || {}));
+    const rows = box.querySelectorAll('[data-line]');
+    if (focus) rows[rows.length - 1].querySelector('.line-search').focus();
+  }
+  function update() {
+    const rows = [...box.querySelectorAll('[data-line]')];
+    let total = 0;
+    rows.forEach(r => {
+      const id = r.querySelector('[name=item_product]').value, p = byId[id];
+      const q = +r.querySelector('[name=item_qty]').value || 0, price = +r.querySelector('[name=item_price]').value || 0;
+      const line = id ? q * price : 0;
+      total += line;
+      r.querySelector('.lt').textContent = id ? money(line) : '—';
+      r.querySelector('.stock-warn').textContent = p && q > avail(p) ? `Only ${fmt(avail(p))} in stock` : '';
+      r.querySelector('[data-remove]').disabled = rows.length === 1;
+    });
+    totalEl.innerHTML = {{ _('Total')|tojson }} + '<b>' + money(total) + ' ' + cur + '</b>';
+    lastTotal = total;
+  }
+
+  /* ---------- Customer: Walk-in customer or a saved partner ---------- */
+  const partners = JSON.parse(document.getElementById('salePartners').textContent);
+  const pidBox = document.getElementById('partnerId'), info = document.getElementById('partnerInfo');
+  const WORDS = {{ {"walkin": _("Pays in full now."), "partner": _("Remember to receive and record payments")}|tojson }};
+  function customerUpdate() {
+    const p = partners.find(x => String(x.id) === pidBox.value);
+    info.textContent = p ? WORDS.partner : WORDS.walkin;
+    info.classList.toggle('text-bad', !!p); info.classList.toggle('font-semibold', !!p); info.classList.toggle('text-faint', !p);
+  }
+  pidBox.addEventListener('change', customerUpdate);
+  let laterPaid = 0, lastTotal = 0;                        // (kept for the edit window)
+
+  /* ---------- Search inside each row ---------- */
+  let openRow = null, shown = [], active = -1;
+  function listOf(row) { return row.querySelector('.combo-list'); }
+  function closeList() {
+    if (openRow) { listOf(openRow).hidden = true; openRow.querySelector('.line-search').setAttribute('aria-expanded', 'false'); }
+    openRow = null; active = -1;
+  }
+  function renderList(row) {
+    const input = row.querySelector('.line-search'), q = input.value.trim().toLowerCase(), list = listOf(row);
+    if (openRow && openRow !== row) closeList();
+    openRow = row;
+    if (!q) { closeList(); return; }                         // show products only once something is typed
+    const taken = takenIds(row);
+    shown = Countwell.find(products, q, p => [p.sku, p.name]);
+    list.innerHTML = shown.length
+      ? shown.map((p, i) => {
+          const used = taken.has(String(p.id));
+          const note = used ? {{ _('already in this order')|tojson }} : avail(p) > 0 ? fmt(avail(p)) + ' left · ' + money(p.price) + ' ' + cur : 'out of stock';
+          return `<div class="combo-opt${i === active ? ' on' : ''}${used || avail(p) <= 0 ? ' off' : ''}" role="option" data-i="${i}">` +
+                 `<b>${esc(p.name)}</b><span>${esc(p.sku)} · ${note}</span></div>`;
+        }).join('')
+      : '<div class="combo-empty">{{ _('No product matches that name or SKU.') }}</div>';
+    list.hidden = false; input.setAttribute('aria-expanded', 'true');
+  }
+  // Products already picked in the other rows (a product can only be on one row)
+  function takenIds(exceptRow) {
+    return new Set([...box.querySelectorAll('[data-line]')].filter(r => r !== exceptRow)
+      .map(r => r.querySelector('[name=item_product]').value).filter(Boolean));
+  }
+  function choose(row, p) {
+    if (!p) return;
+    if (takenIds(row).has(String(p.id))) { lineErr.textContent = p.name + {{ _(' is already in this order — change the quantity on its row instead.')|tojson }}; return; }
+    if (avail(p) <= 0) { lineErr.textContent = p.name + ' is out of stock.'; return; }
+    row.querySelector('[name=item_product]').value = p.id;
+    row.querySelector('.line-search').value = label(p);
+    row.querySelector('[name=item_price]').value = p.price;
+    const qty = row.querySelector('[name=item_qty]');
+    if (!(+qty.value > 0)) qty.value = 1;
+    closeList(); lineErr.textContent = ''; update();
+    qty.focus(); qty.select();
+  }
+
+  box.innerHTML = `<div class="${ROW} rounded-t-[10px] bg-subtle py-[7px]! text-[11px] font-semibold tracking-wide text-muted uppercase"><span>{{ _('Product') }}</span><span>{{ _('Qty') }}</span><span>{{ _('Unit price') }} (${cur})</span><span class="hidden text-right sm:block">{{ _('Total') }}</span><span></span></div>` +
+    `<button type="button" class="flex w-full items-center gap-1.5 rounded-b-[10px] px-3 py-2.5 text-[13px] font-semibold text-brand hover:bg-hover [&_svg]:size-4" data-add>{{ icon('plus') }} {{ _('Add another item') }}</button>`;
+  function setRows(lines) {
+    box.querySelectorAll('[data-line]').forEach(r => r.remove());
+    const start = (lines || []).filter(l => l.product_id);
+    (start.length ? start : [{}]).forEach(l => addRow(l));
+  }
+
+  /* ---------- New order or Edit order (administrators) ---------- */
+  const createUrl = form.action, title = form.querySelector('h3'), sub = title.nextElementSibling;
+  const del = document.getElementById('saleDelete'), save = document.getElementById('saleSave');
+  let mode = 'new';
+  function setMode(data, keepFields) {
+    held = data ? data.held : {};
+    form.action = data ? data.action : createUrl;
+    title.textContent = data ? {{ _('Edit order')|tojson }} + ' ' + data.no : {{ _('Create order')|tojson }};
+    sub.textContent = data ? {{ _('Items go back to stock, then the new list comes out')|tojson }} : {{ _('Its items leave stock; it is added to Finance as income')|tojson }};
+    save.textContent = data ? {{ _('Save changes')|tojson }} : {{ _('Create order')|tojson }};
+    if (del) { del.hidden = !data; if (data) del.formAction = data.delete; }
+    if (!keepFields && (data || mode === 'edit')) {          // switching: fill (or clear) the boxes
+      pidBox.value = data ? String(data.partner_id || '') : '';
+      document.getElementById('sold_on').value = data ? data.date : new Date().toLocaleDateString('en-CA');
+      document.getElementById('notes').value = data ? data.notes : '';
+      form.querySelectorAll('[data-error]').forEach(el => el.remove());
+      lineErr.textContent = '';
+      setRows(data ? data.lines : []);
+    }
+    laterPaid = data ? (data.later || 0) : 0;
+    mode = data ? 'edit' : 'new';
+    customerUpdate();
+    update();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-sale-edit], [data-sale-new]'); if (!b) return;
+    setMode(b.dataset.saleEdit ? JSON.parse(b.dataset.saleEdit) : null);
+  }, true);
+
+  setRows(initial);
+  const editing = JSON.parse(document.getElementById('saleEdit').textContent);
+  if (editing) setMode(editing, true);
+
+  box.addEventListener('input', e => {
+    if (e.target.classList.contains('line-search')) {
+      const row = e.target.closest('[data-line]');
+      row.querySelector('[name=item_product]').value = '';   // typing again means a new choice
+      active = -1; renderList(row);
+    }
+    update();
+  });
+  box.addEventListener('focusin', e => { if (e.target.classList.contains('line-search')) e.target.select(); });
+  box.addEventListener('focusout', e => { if (e.target.classList.contains('line-search')) setTimeout(() => { if (!box.contains(document.activeElement) || !document.activeElement.classList.contains('line-search')) closeList(); }, 120); });
+  box.addEventListener('keydown', e => {
+    if (!e.target.classList.contains('line-search')) return;
+    const row = e.target.closest('[data-line]');
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, shown.length - 1); renderList(row); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); renderList(row); e.preventDefault(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (openRow === row && shown.length) choose(row, shown[Math.max(active, 0)]); }
+    else if (e.key === 'Escape' && openRow) { e.preventDefault(); e.stopPropagation(); closeList(); }
+  });
+  box.addEventListener('mousedown', e => {
+    const o = e.target.closest('.combo-opt'); if (!o) return;
+    e.preventDefault(); choose(o.closest('[data-line]'), shown[+o.dataset.i]);
+  });
+  box.addEventListener('click', e => {
+    if (e.target.closest('[data-add]')) { addRow({}, true); update(); }
+    const rm = e.target.closest('[data-remove]');
+    if (rm && box.querySelectorAll('[data-line]').length > 1) { rm.closest('[data-line]').remove(); lineErr.textContent = ''; update(); }
+  });
+
+  // Before saving: every row with text must have a product picked from the list
+  form.addEventListener('submit', e => {
+    if (e.submitter && e.submitter.id === 'saleDelete') return;
+    const rows = [...box.querySelectorAll('[data-line]')];
+    const unpicked = rows.find(r => r.querySelector('.line-search').value.trim() && !r.querySelector('[name=item_product]').value);
+    const picked = rows.filter(r => r.querySelector('[name=item_product]').value);
+    let msg = '';
+    if (unpicked) msg = 'Pick the product from the list (type part of the name or SKU, then click it).';
+    else if (!picked.length) msg = {{ _('Search and add at least one item.')|tojson }};
+    if (msg) { e.preventDefault(); e.stopImmediatePropagation(); lineErr.textContent = msg; (unpicked || rows[0]).querySelector('.line-search').focus(); }
+  }, true);
+
+  update();
+})();
+</script>

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="{{ current_language() if current_language is defined else 'en' }}" class="{% block html_class %}h-full{% endblock %}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {# Signed in to a business: its name (and logo) in the browser tab, e.g. "Finance · One Transport LTD" #}
+  {% set tab_owner = current_business.name if current_business else "CountWell One" %}
+  {% set tab_logo = logo_url(current_business) if current_business and logo_url is defined else None %}
+  <title>{% block title %}{{ _(page_title) or tab_owner }}{% endblock %} · {{ tab_owner }}</title>
+  {# Light or dark before anything is drawn: the saved choice, otherwise the device setting #}
+  <script>
+    (function () {   /* Light or dark: the device setting, until the moon button; that choice is shared by every tab (localStorage)
+      and cleared when the device setting changes. Shared with personal/_base.html. */
+      var root = document.documentElement, chosen = null;
+      try {
+        chosen = localStorage.getItem('countwell-theme');
+      } catch (e) {}
+      var device = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : null;
+      root.dataset.theme = chosen === 'dark' || chosen === 'light' ? chosen : (device && device.matches ? 'dark' : 'light');
+      if (device && device.addEventListener) device.addEventListener('change', function (e) {
+        try { localStorage.removeItem('countwell-theme'); } catch (err) {}
+        root.dataset.theme = e.matches ? 'dark' : 'light';
+      });
+      window.addEventListener('storage', function (e) {   /* another tab pressed the moon (or the device switched) */
+        if (e.key !== 'countwell-theme' && e.key !== null) return;
+        var now = null; try { now = localStorage.getItem('countwell-theme'); } catch (err) {}
+        root.dataset.theme = now === 'dark' || now === 'light' ? now : (device && device.matches ? 'dark' : 'light');
+      });
+    })();
+  </script>
+  {# the phone's status bar takes the colour of the top of the page #}
+  <meta name="theme-color" id="themeColor" content="{% block theme_color %}#0a2a31{% endblock %}">
+  {# the status bar matches the top bar as shown, day or night #}
+  <script>(function () { var m = document.getElementById('themeColor'); if (!m) return; var surface = m.content === 'surface', page = m.content === 'page';
+    var paint = function () { var dark = document.documentElement.dataset.theme === 'dark';
+      if (surface) { m.content = dark ? '#26282c' : '#ffffff'; return; }
+      if (page) { m.content = dark ? '#111215' : '#eeeeee'; return; }   /* the front page's own background */
+      var bar = getComputedStyle(document.documentElement).getPropertyValue('--c-bar').trim(); if (bar) m.content = bar; };
+    paint(); document.addEventListener('DOMContentLoaded', paint);
+    new MutationObserver(paint).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); })();</script>
+  {% if tab_logo %}
+  <link rel="icon" type="image/png" href="{{ tab_logo }}">
+  {% else %}
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='img/favicon-32.png') }}">
+  {% endif %}
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/apple-touch-icon.png') }}">
+  {# link previews: an icon and a short description; business addresses give their own (business_share()) #}
+  {% set share_text = "Your business accountant. Your personal accountant. Orders, stock, audits. Personal accounts, financial goals. For you, with you." %}
+  {% if share is defined and share %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{ share.site }}">
+  <meta property="og:title" content="{{ share.title }}">
+  <meta property="og:description" content="{{ share.text }}">
+  <meta name="description" content="{{ share.text }}">
+  <meta property="og:url" content="{{ share.url }}">
+  <meta property="og:image" content="{{ share.image }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="600">
+  <meta property="og:image:alt" content="{{ share.alt }}">
+  <meta name="robots" content="noindex, nofollow">
+  {% else %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="CountWell One">
+  <meta property="og:title" content="{% block share_title %}CountWell One{% endblock %}">
+  <meta property="og:description" content="{{ share_text }}">
+  <meta property="og:url" content="{{ request.url_root }}">
+  <meta property="og:image" content="{{ url_for('static', filename='img/share.png', _external=True) }}">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="600">
+  <meta property="og:image:height" content="600">
+  <meta property="og:image:alt" content="CountWell One">
+  {% endif %}
+  <meta name="twitter:card" content="summary">
+  {# Business amounts in pop-ups and charts: cwMoney(12.5) -> "12.50" (USD) or "13" (RWF, no cents) #}
+  <script>window.CW_DECIMALS = {{ cur_decimals|default(0)|int }}; window.cwMoney = function (n) { var d = window.CW_DECIMALS, v = +n || 0; return (d ? v : Math.round(v)).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };</script>
+  {% if csrf_token is defined %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% include "_app_head.html" %}
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}flex h-full flex-col{% endblock %} font-sans pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]"{% if idle_watch %} data-idle-seconds="{{ idle_watch.seconds }}" data-idle-keepalive="{{ idle_watch.keepalive }}" data-idle-login="{{ idle_watch.login }}"{% endif %}{% if live_watch %} data-live-url="{{ live_watch.url }}" data-live-v="{{ live_watch.v }}" data-live-words='{{ {"changed": _("Something changed."), "refresh": _("Refresh")}|tojson }}' data-chat-share="{{ url_for('messages.share') }}" data-chat-people="{{ url_for('messages.people_list') }}" data-find-missing="{{ _('That line is not on this page any more.') }}"{% endif %}>
+  <div id="tip" role="tooltip"
+       class="pointer-events-none fixed z-[100] max-w-[290px] translate-y-1 rounded-lg bg-tip px-2.5 py-2 text-xs leading-normal text-tip-ink opacity-0 shadow-pop transition duration-100 [&.show]:translate-y-0 [&.show]:opacity-100"></div>
+  {% block body %}{% endblock %}
+  <div id="modalRoot"></div>
+  <div id="toast" role="status" aria-live="polite"
+       class="pointer-events-none fixed bottom-6 left-1/2 z-90 flex max-w-[calc(100vw-32px)] -translate-x-1/2 translate-y-4 items-center gap-2 rounded-[10px] bg-tip px-4 py-[11px] text-[13px] font-semibold text-tip-ink opacity-0 shadow-pop transition duration-200 [&.show]:translate-y-0 [&.show]:opacity-100 [&_svg]:size-[18px]"></div>
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}<script type="application/json" id="flashes">{{ messages|tr_flashes|tojson }}</script>{% endif %}
+  {% endwith %}
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/row-menu.js') }}"
+          data-words='{{ {"copy": _("Copy"), "line": _("Copy line"), "seen": _("Mark as seen"), "unseen": _("Mark as not seen"), "copied": _("Copied"),
+                          "chat": _("Chat"), "chat_title": _("Chat about this"), "to": _("To"), "message": _("Message"),
+                          "placeholder": _("e.g. Is this one paid?"), "linked": _("A link to this line goes with the message."),
+                          "send": _("Send"), "cancel": _("Cancel"), "sent": _("Sent."), "pick": _("Choose who gets it."),
+                          "write": _("Write a message first."), "failed": _("Something went wrong. Please try again."),
+                          "nobody": _("Nobody else is in this business yet."), "type_name": _("Type a name…"), "no_match": _("Nobody by that name.")}|tojson }}'></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

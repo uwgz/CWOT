@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 32 32" role="img" aria-label="CountWell One logo">
+  <defs>
+    <linearGradient id="cw" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#17606b"/>
+      <stop offset="1" stop-color="#0a2a31"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#cw)"/>
+  <rect x=".5" y=".5" width="31" height="31" rx="7.5" fill="none" stroke="#ffffff" stroke-opacity=".14"/>
+  <g fill="none" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <!-- C for Count: a ring left open on the right -->
+    <path d="M21.54 8.91A9 9 0 1 0 21.54 23.09" stroke="#ffffff"/>
+    <!-- the check for "well", in amber: counted right, reaching out through the open side of the C -->
+    <path d="M10.6 16.6l3.6 3.6 9.6-9" stroke="#f5b229"/>
+  </g>
+</svg>

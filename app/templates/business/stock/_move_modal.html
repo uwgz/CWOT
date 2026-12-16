@@ -1,0 +1,96 @@
+{# Move stock between locations (staff and up); opened with data-move-product (and data-move-from). #}
+{% from "_form.html" import field, modal, modal_head, fgrid, label_cls, error_cls %}
+{% set mf = move_form %}
+{% set err = (mf.product_id.errors|list + mf.from_location.errors|list + mf.to_location.errors|list + mf.new_location.errors|list + mf.quantity.errors|list) %}
+{% call modal('moveModal', open_modal == 'moveModal', action=url_for('stock.move'), size='narrow', attrs='data-loading="Moving…" id="moveForm"') %}
+  {{ mf.hidden_tag() }}
+  {{ modal_head('Move stock', 'The total stays the same; only where it is kept changes', 'arrow', '#3b82f6') }}
+  <div class="m-body">
+    <div class="mb-3 text-[13px] font-semibold" id="moveProduct">—</div>
+    <div class="grid gap-3">
+      <div class="flex flex-col gap-[5px]">
+        <label for="moveFrom" class="{{ label_cls }}">From</label>
+        <select id="moveFrom" class="input"></select>
+      </div>
+      <div class="flex flex-col gap-[5px]">
+        <label for="moveTo" class="{{ label_cls }}">To</label>
+        <select id="moveTo" class="input"></select>
+        <div class="text-[11px] text-faint" id="moveHint"></div>
+      </div>
+      <div id="moveNewWrap" hidden>{{ field(mf.new_location, placeholder="e.g. Shelf A, Back store, Fridge 2") }}</div>
+      {{ field(mf.quantity, min="1", step="1") }}
+    </div>
+    {% if err %}<div class="{{ error_cls }} mt-2" data-error>{{ err|last }}</div>{% endif %}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Move</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('moveForm'); if (!form) return;
+  const products = {{ products_json|tojson }};
+  // [id, name, how many different items (SKUs) are kept there now]
+  const all = [{% for loc, n_items, _m in places %}[{{ loc.id }}, {{ loc.name|tojson }}, {{ n_items }}]{% if not loop.last %}, {% endif %}{% endfor %}];
+  const W = {{ {"refill": _("refill: {n} of it here"), "one": _("already 1 SKU here"), "many": _("already {n} SKUs here"),
+                "empty": _("empty"), "others1": _("1 other SKU is kept here: they will share the place."),
+                "othersN": _("{n} other SKUs are kept here: they will share the place.")}|tojson }};
+  const num = n => n.toLocaleString('en-US');
+  const pid = form.querySelector('[name="move-product_id"]'), fromH = form.querySelector('[name="move-from_location"]'),
+        toH = form.querySelector('[name="move-to_location"]'), qty = form.querySelector('[name="move-quantity"]');
+  const from = document.getElementById('moveFrom'), to = document.getElementById('moveTo');
+  const label = document.getElementById('moveProduct'), hint = document.getElementById('moveHint'), newWrap = document.getElementById('moveNewWrap');
+  const opt = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; return o; };
+  let product = null;
+
+  function fillTo() {
+    const keep = toH.value; to.replaceChildren();
+    all.filter(([id]) => String(id) !== from.value).forEach(([id, name, kinds]) => {
+      const here = product && product.where.find(w => String(w[0]) === String(id));
+      const others = kinds - (here ? 1 : 0);                    // other items kept there (not this one)
+      let note = here ? W.refill.replace('{n}', num(here[2])) : '';
+      if (!here) note = others === 0 ? W.empty : others === 1 ? W.one : W.many.replace('{n}', num(others));
+      else if (others) note += ', ' + (others === 1 ? W.one : W.many.replace('{n}', num(others)));
+      to.append(opt(id, `${name} (${note})`));
+    });
+    to.append(opt('new', '+ New location…'));
+    if ([...to.options].some(o => o.value === keep)) to.value = keep;
+    sync();
+  }
+  function sync() {
+    fromH.value = from.value; toH.value = to.value;
+    newWrap.hidden = to.value !== 'new';
+    const w = product && product.where.find(x => String(x[0]) === from.value);
+    let text = '';
+    if (w) { qty.max = w[2]; text = `Up to ${num(w[2])} ${product.unit} can move from ${w[1]}.`; }
+    const dest = all.find(([id]) => String(id) === to.value);
+    if (dest) {
+      const others = dest[2] - (product && product.where.some(x => String(x[0]) === to.value) ? 1 : 0);
+      if (others > 0) text += (text ? ' ' : '') + (others === 1 ? W.others1 : W.othersN.replace('{n}', num(others)));
+    }
+    hint.textContent = text;
+  }
+  function load(id, fromId) {
+    product = products.find(p => String(p.id) === String(id)) || null;
+    pid.value = product ? product.id : '';
+    label.textContent = product ? `${product.name} · ${product.sku} · ${product.qty.toLocaleString('en-US')} ${product.unit} in stock` : '—';
+    from.replaceChildren();
+    (product ? product.where : []).forEach(([lid, name, n]) => from.append(opt(lid, `${name} — ${n.toLocaleString('en-US')}`)));
+    if (fromId && [...from.options].some(o => o.value === String(fromId))) from.value = String(fromId);
+    fillTo();
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-move-product]'); if (!b) return;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    toH.value = ''; qty.value = '';
+    load(b.dataset.moveProduct, b.dataset.moveFrom);
+    const w = product && product.where.find(x => String(x[0]) === from.value);
+    if (w && b.dataset.moveFrom) qty.value = w[2];       // from Bulk H/W: suggest moving everything
+  }, true);
+  from.addEventListener('change', fillTo);
+  to.addEventListener('change', sync);
+  // After a refused move the page comes back with the same choices
+  if (pid.value) { const keepFrom = fromH.value; load(pid.value, keepFrom); }
+})();
+</script>

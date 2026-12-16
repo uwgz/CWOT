@@ -1,0 +1,16 @@
+{# Home-screen app; included in the <head> of every page. #}
+{% set hs = home_screen() %}
+{% if hs.area == 'business' and current_business %}
+    <link rel="manifest" href="{{ url_for('pwa.business_manifest', username=current_business.username) }}">
+    <link rel="apple-touch-icon" href="{{ url_for('pwa.business_icon', username=current_business.username, size=192, v=current_business.logo_version) if current_business.logo_version else url_for('static', filename='img/icon-192.png') }}">
+{% elif hs.area == 'personal' %}
+    <link rel="manifest" href="{{ url_for('pwa.personal_manifest') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/icon-192.png') }}">
+{% elif hs.area == 'platform' %}
+    <link rel="manifest" href="{{ url_for('pwa.platform_manifest') }}">
+{% endif %}
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="{{ hs.name or 'CountWell One' }}">
+    <script src="{{ url_for('static', filename='js/submit-once.js') }}" defer></script>

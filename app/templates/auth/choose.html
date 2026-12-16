@@ -1,0 +1,19 @@
+{# "Sign in": Business or Personal. #}
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import h1_cls, sub_cls %}
+{% block card %}
+<h1 class="{{ h1_cls|replace('mb-1.5', 'mb-5') }}">Choose what you want to open.</h1>
+<div class="flex flex-col gap-2.5">
+  {% for href, icon_name, color, title, text in [
+      (url_for('auth.login'), 'building', '#0f766e', 'My business', 'Access your orders, stock, finance, your team and more.'),
+      (personal_url, 'wallet', '#10b981', 'My personal account', 'Access all your accounts, properties and loans, and set financial goals.')] %}
+  <a href="{{ href }}" class="group flex items-center gap-3.5 rounded-xl border border-line px-3.5 py-3 text-ink no-underline transition hover:border-brand hover:bg-brand-soft/40">
+    <span class="grid size-11 flex-none place-items-center rounded-xl [&_svg]:size-[22px]" style="background:{{ color }}1f;color:{{ color }}">{{ icon(icon_name) }}</span>
+    <span class="min-w-0 flex-1"><b class="block text-[15px]">{{ _(title) }}</b><span class="block text-xs leading-snug text-muted">{{ _(text) }}</span></span>
+    <span class="text-faint transition group-hover:translate-x-0.5 group-hover:text-brand [&_svg]:size-[18px]">{{ icon('arrow') }}</span>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block foot %}No account yet? <a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('site.signup') }}">Sign up</a>
+  <span class="mt-2 block">New to CountWell One? <a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('home') }}">See what it does</a></span>{% endblock %}

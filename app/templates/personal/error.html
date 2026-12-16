@@ -1,0 +1,18 @@
+{# An error page for a signed-in CountWell Personal user (inside the personal layout). Everyone else gets errors/…. #}
+{% extends "personal/_base.html" %}
+{% block title %}{{ code }} {{ title }} | CountWell Personal{% endblock %}
+{% set icons = {400: 'fa-triangle-exclamation', 401: 'fa-right-to-bracket', 403: 'fa-lock', 404: 'fa-compass', 405: 'fa-ban', 413: 'fa-file-circle-exclamation', 429: 'fa-gauge-high', 500: 'fa-screwdriver-wrench', 503: 'fa-screwdriver-wrench'} %}
+{% block body %}
+    <div class="max-w-md mx-auto text-center py-16 sm:py-24 px-4">
+        <div class="w-14 h-14 mx-auto mb-6 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center text-2xl">
+            <i class="fa-solid {{ icons.get(code, 'fa-circle-exclamation') }}"></i>
+        </div>
+        <p class="text-sm font-semibold tracking-widest text-teal-700">ERROR {{ code }}</p>
+        <h1 class="mt-2 text-3xl font-bold text-slate-900">{{ title }}</h1>
+        <p class="mt-3 text-slate-500">{{ text }}</p>
+        <div class="mt-8 flex flex-wrap items-center justify-center gap-3">
+            <a href="{{ url_for('personal.dashboard.index') }}" class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm">Back to dashboard</a>
+            <button type="button" onclick="history.back()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-5 py-2.5 rounded-lg text-sm font-medium transition-colors">Go back</button>
+        </div>
+    </div>
+{% endblock %}

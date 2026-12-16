@@ -1,0 +1,191 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, empty_state, asks_first %}
+{% block title %}Businesses · Platform{% endblock %}
+{% block page %}
+{% call page_head('Businesses', '') %}
+  <button type="button" class="btn" data-open-modal="paymentModal" data-pay-business="" {% if not businesses %}disabled{% endif %}>{{ icon('cash') }}Record payment</button>
+  {% if cannot_create.business %}<a class="btn" href="{{ url_for('platform.settings') }}" data-tip="{{ cannot_create.business }}">{{ icon('plus') }}Set the price first</a>{% else %}<button type="button" class="btn btn-pri" data-open-modal="businessModal">{{ icon('plus') }}New business</button>{% endif %}
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Businesses', 'building', stats.total, '', stats.active ~ ' active', 'good' if stats.active == stats.total else 'flat') }}
+  {{ kpi('Paid for ' ~ stats.next_label.split()[0], 'check', stats.paid_next, ' of ' ~ stats.active, 'Next month',
+         'good' if stats.paid_next >= stats.active else 'flat', tip='Active businesses that have already paid for ' ~ stats.next_label) }}
+  {{ kpi('Need to pay', 'warn', stats.unpaid, '', 'Due or unpaid' if stats.unpaid else 'Everyone is paid', 'bad' if stats.unpaid else 'good',
+         tip='Businesses that haven\'t paid for this month or next month') }}
+  {{ kpi('Collected', 'cash', stats.collected_month|short_amount(fee_cur), ' ' ~ fee_cur, 'This month', tip=stats.collected_month|amount(fee_cur) ~ ' ' ~ fee_cur ~ ' received this month: subscriptions and features of businesses, and personal accounts' ~ (' (' ~ stats.collected_month_also ~ ')' if stats.collected_month_also else '')) }}
+  {{ kpi('This year', 'chart', stats.collected_year|short_amount(fee_cur), ' ' ~ fee_cur, 'Subscriptions received', tip=stats.collected_year|amount(fee_cur) ~ ' ' ~ fee_cur ~ ' received this year' ~ (' (' ~ stats.collected_year_also ~ ')' if stats.collected_year_also else '')) }}
+</div>
+
+{% if businesses %}
+{# one row per business: who, what they pay, Administrator · Features · Activity (from the row's <template>), and ⋮ #}
+<div class="card p-0!">
+  <div class="tbl biz-table"><table>
+    <thead><tr><th>Business</th><th>Subscription</th><th>Details</th><th></th></tr></thead>
+    <tbody>
+    {% for b in businesses %}
+    {% set a, st, gl = admins.get(b.id), statuses[b.id], glimpse[b.id] %}
+    {% set tone = {'paid': 'good', 'due': 'warn', 'unpaid': 'bad', 'manual': 'bad'}[st.state] %}
+    {% set on_feats = feats[b.id]|selectattr('on')|list %}
+    {% set ending = feats[b.id]|selectattr('on')|selectattr('days_left', 'ne', none)|selectattr('days_left', 'le', 3)|list %}
+    {% set used = branch_counts.get(b.id, 1) %}{% set allowed = b.branch_limit or free_branches %}
+    <tr class="{{ 'opacity-75' if not b.is_active }}">
+      {# Business #}
+      <td class="align-top">
+        <span class="flex items-center gap-2.5">{{ avatar(b.name) }}
+          <span class="min-w-0"><b class="block text-[14px] leading-tight">{{ b.name }}</b>
+            <span class="font-mono text-xs text-muted">{{ b.username }}</span>
+            {% if b.on_site %}<span class="ml-1 inline-flex items-center gap-1 rounded-full bg-good-soft px-1.5 py-px text-[10px] font-semibold text-good [&_svg]:size-3" data-tip="Shown on the website (Trusted by){{ ' · no logo yet' if not b.logo_version }}">{{ icon('globe') }}Website</span>{% endif %}</span></span>
+      </td>
+      {# Subscription #}
+      <td class="align-top">
+        <span class="flex items-center gap-2">{{ badge('Active' if b.is_active else 'Switched off', 'active' if b.is_active else 'left') }}
+          <span class="text-[12px] font-semibold" data-tip="Monthly fee">{{ st.fee|fee_text(fee_cur, '/mo') }}</span></span>
+        <span class="mt-1 block text-[12px] leading-snug {{ {'good': 'text-good', 'warn': 'text-warn', 'bad': 'text-bad'}[tone] }}"
+              data-tip="{%- if st.state == 'paid' -%}Works until {{ st.runs_until|short_date }}
+                        {%- elif st.state == 'due' -%}Switched off on {{ st.next_short.split()[0] }} {{ grace_day }} if unpaid
+                        {%- elif st.state == 'unpaid' and b.is_active -%}Switched off on {{ today_month }} {{ grace_day }} if unpaid
+                        {%- elif st.state == 'unpaid' -%}Off until it pays
+                        {%- else -%}You switched it off{%- endif -%}"><b>{{ _(st.label) }}</b></span>
+      </td>
+      {# Details: three buttons, each opens its pop-up #}
+      <td class="align-top">
+        <div class="flex flex-wrap gap-1.5">
+          <button type="button" class="btn btn-sm" data-open-modal="bizInfoModal" data-biz-info="admin-{{ b.id }}" data-info-title="{{ b.name }}" data-info-sub="Administrator">
+            {{ icon('user') }}{{ a.first_name if a else 'No administrator' }}</button>
+          <button type="button" class="btn btn-sm {{ 'text-warn' if ending }}" data-open-modal="bizInfoModal" data-biz-info="feat-{{ b.id }}" data-info-title="{{ b.name }}" data-info-sub="Features">
+            {{ icon('sparkle') }}Features <span class="text-muted">{{ on_feats|length }}/{{ feats[b.id]|length }}</span></button>
+          <button type="button" class="btn btn-sm" data-open-modal="bizInfoModal" data-biz-info="act-{{ b.id }}" data-info-title="{{ b.name }}" data-info-sub="Activity">
+            {{ icon('chart') }}Activity</button>
+        </div>
+        {# — the three pop-ups' contents — #}
+        <template id="admin-{{ b.id }}">
+          {% if a %}
+          <div class="flex items-center gap-3">{{ avatar(a.full_name) }}<div><b class="block">{{ a.full_name }}</b><span class="text-xs text-muted">Administrator</span></div></div>
+          <dl class="mt-3 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-[13px]">
+            <dt class="text-muted">Email</dt><dd class="break-all">{% if a.email %}<a href="mailto:{{ a.email }}">{{ a.email }}</a>{% else %}—{% endif %}</dd>
+            <dt class="text-muted">Username</dt><dd class="font-mono text-xs">{{ a.username }}</dd>
+            {% if a.phone %}<dt class="text-muted">Phone</dt><dd>{{ a.phone }}</dd>{% endif %}
+            <dt class="text-muted">Business since</dt><dd>{{ b.created_at|short_date }}</dd>
+          </dl>
+          <form method="post" class="mt-4" action="{{ url_for('platform.reset_admin', ref=b.username) }}" {{ asks_first('Give ' ~ a.first_name ~ ' a new temporary password?', 'Reset password', explain=a.full_name ~ ', the administrator of ' ~ b.name ~ ', can no longer use their current password. The new one is emailed to them and shown to you once.') }}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm">{{ icon('key') }}Reset password</button>
+          </form>
+          {% else %}
+          <p class="text-sm text-muted">No administrator. Business since {{ b.created_at|short_date }}.</p>
+          {% endif %}
+        </template>
+        <template id="feat-{{ b.id }}">
+          <div class="flex flex-col divide-y divide-line">
+          {% for f in feats[b.id] %}
+          {% set blocked_by = f.needs and not (feats[b.id]|selectattr('key', 'equalto', f.needs)|first).paid %}
+          <div class="flex items-center gap-3 py-3 first:pt-0 [&_svg]:size-[18px]">
+            <span class="grid size-9 flex-none place-items-center rounded-[10px] {{ 'bg-good-soft text-good' if f.on else 'bg-subtle text-faint' }}">{{ icon(f.icon) }}</span>
+            <span class="min-w-0 flex-1 leading-snug"><b class="text-[13px]">{{ f.name }}</b><br>
+              <span class="text-[11px] {{ 'text-warn' if f.on and f.days_left is not none and f.days_left <= 3 else 'text-muted' }}">
+                {{ f.label }}{% if f.free_now %} · free month{% endif %}{% if f.key == 'desktop' and b.desktop_seats %} · {{ b.desktop_seats }} computer{{ 's' if b.desktop_seats != 1 }}{% endif %}
+                {%- if f.key == 'offline' and f.on %} · {{ 'on in its Settings' if b.offline_enabled else 'not on in its Settings yet' }}{% endif %}</span></span>
+            <span class="flex flex-none gap-1.5">
+            {% if f.free_left and not f.paid %}
+              {% if f.key == 'desktop' %}
+              <button type="button" class="btn btn-sm" data-open-modal="featureModal" data-close
+                      data-feature='{{ {"action": url_for("platform.business_feature", ref=b.username, key=f.key), "business": b.name, "name": f.name,
+                                        "key": f.key, "free": true, "fee": f.fee, "on": false, "until": None, "seats": b.desktop_seats or 1}|tojson }}'>Free month</button>
+              {% else %}
+              <form method="post" action="{{ url_for('platform.business_feature', ref=b.username, key=f.key) }}" {{ asks_first('Give ' ~ b.name ~ ' a free month of ' ~ f.name ~ '?', 'Start free month', explain='It works from today for one month. After that, it switches off unless they pay ' ~ f.fee|fee_text(fee_cur, ' a month', 'its monthly price') ~ '.') }}>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="free" value="1">
+                <button type="submit" class="btn btn-sm" {% if blocked_by %}disabled data-tip="Needs the {{ f.needs_name }} first"{% endif %}>Free month</button>
+              </form>
+              {% endif %}
+            {% endif %}
+              <button type="button" class="btn btn-sm {{ 'btn-pri' if f.on and f.days_left is not none and f.days_left <= 3 }}" data-open-modal="featureModal" data-close
+                      {% if blocked_by %}disabled data-tip="Needs the {{ f.needs_name }} first"{% endif %}
+                      data-feature='{{ {"action": url_for("platform.business_feature", ref=b.username, key=f.key), "business": b.name, "name": f.name,
+                                        "key": f.key, "fee": f.fee, "on": f.paid, "until": f.until.isoformat() if f.until else None, "ends": f.ends_for,
+                                        "seats": b.desktop_seats or 1}|tojson }}'>{{ 'Renew' if f.paid else 'Pay' }}</button>
+            </span>
+          </div>
+          {% endfor %}
+          {# Branches (app/utils/branches.py): main included; more than the free ones after they pay #}
+          <div class="flex items-center gap-3 py-3 last:pb-0 [&_svg]:size-[18px]">
+            <span class="grid size-9 flex-none place-items-center rounded-[10px] bg-brand-soft text-brand">{{ icon('building') }}</span>
+            <span class="min-w-0 flex-1 leading-snug"><b class="text-[13px]">Branches</b><br>
+              <span class="text-[11px] text-muted">{{ used }} of {{ allowed }} used{% if not b.branch_limit %} · {{ free_branches }} free{% endif %}</span></span>
+            <form method="post" action="{{ url_for('platform.business_branches', ref=b.username) }}" class="flex flex-none items-center gap-1.5">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <input type="number" name="limit" min="{{ used }}" max="99" value="{{ allowed }}" class="input h-8 w-14 px-1.5 text-center" aria-label="Branches allowed for {{ b.name }}">
+              <button type="submit" class="btn btn-sm">Save</button>
+            </form>
+          </div>
+          </div>
+        </template>
+        <template id="act-{{ b.id }}">
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl bg-subtle px-2 py-3"><b class="block text-lg">{{ gl.people }}</b><span class="text-[11px] text-muted">People</span></div>
+            <div class="rounded-xl bg-subtle px-2 py-3"><b class="block text-lg">{{ gl.sales_month }}</b><span class="text-[11px] text-muted">Orders this month</span></div>
+            <div class="rounded-xl bg-subtle px-2 py-3"><b class="block text-lg">{{ gl.products }}</b><span class="text-[11px] text-muted">Products</span></div>
+          </div>
+          <dl class="mt-3 grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 text-[13px]">
+            <dt class="text-muted">Last sign-in</dt><dd>{{ gl.last_sign_in|time_ago if gl.last_sign_in else 'Never' }}</dd>
+            <dt class="text-muted">Last order</dt><dd>{{ gl.last_sale|short_date if gl.last_sale else 'None yet' }}</dd>
+            <dt class="text-muted">On the website</dt><dd>{{ 'Shown' if b.on_site else 'Not shown' }}{% if b.on_site and not b.logo_version %} · no logo yet{% endif %}</dd>
+          </dl>
+        </template>
+      </td>
+      {# What you can do: ⋮ #}
+      <td class="row-actions align-top">
+        <div class="flex items-center justify-end gap-1.5">
+          <button type="button" class="btn btn-sm" data-open-modal="paymentModal" data-pay-business="{{ b.username }}" data-menu-main data-menu-label="Record payment">{{ icon('cash') }}</button>
+          <a class="btn btn-sm" href="{{ url_for('platform.subscriptions', business=b.username) }}" aria-label="Payments from {{ b.name }}" data-menu-label="Payments">{{ icon('history') }}</a>
+          <form method="post" action="{{ url_for('platform.business_on_site', ref=b.username) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="on" value="{{ '' if b.on_site else '1' }}">
+            <button type="submit" class="btn btn-sm" data-menu-label="{{ 'Hide from website' if b.on_site else 'Show on website…' }}">{{ icon('globe') }}</button>
+          </form>
+          <form method="post" action="{{ url_for('platform.toggle_business', ref=b.username) }}"
+                {% if b.is_active %}{{ asks_first('Switch off ' ~ b.name ~ '?', 'Switch off', danger=true,
+                                                  explain='Nobody at ' ~ b.name ~ ' can sign in until you switch it back on. Their data is kept, and their administrators are told by email.') }}
+                {% else %}{{ asks_first('Switch ' ~ b.name ~ ' back on?', 'Switch on', explain='Everyone at ' ~ b.name ~ ' can sign in again.') }}{% endif %}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm" data-menu-label="{{ 'Switch off' if b.is_active else 'Switch on' }}" {% if not b.is_active and not st.covers_this %}disabled data-tip="Record a payment for this month first — that switches it back on"{% endif %}>{{ icon('lock') }}</button>
+          </form>
+          <button type="button" class="btn btn-sm danger" data-open-modal="deleteBusinessModal" aria-label="Delete {{ b.name }}" data-menu-label="Delete…"
+                  data-delete-business='{{ {"action": url_for("platform.delete_business_route", ref=b.username), "username": b.username, "name": b.name}|tojson }}'>{{ icon('trash') }}</button>
+        </div>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{# One pop-up for the three buttons: its content is copied from the row's <template> #}
+{% from "_form.html" import modal as info_modal %}
+{% call info_modal('bizInfoModal', false, tag='div', size='narrow') %}
+  <div class="flex items-center gap-3 border-b border-line px-5 py-4">
+    <div><h3 class="text-base font-semibold" data-info-title></h3><p class="mt-0.5 text-xs text-muted" data-info-sub></p></div>
+    <button type="button" class="ml-auto grid size-8 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink" data-close aria-label="Close">{{ icon('x') }}</button>
+  </div>
+  <div class="m-body max-h-[70vh] overflow-y-auto" data-info-body></div>
+{% endcall %}
+<script>
+(function () {
+  const m = document.getElementById('bizInfoModal'); if (!m) return;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-biz-info]'); if (!b) return;
+    const tpl = document.getElementById(b.dataset.bizInfo); if (!tpl) return;
+    m.querySelector('[data-info-title]').textContent = b.dataset.infoTitle || '';
+    m.querySelector('[data-info-sub]').textContent = b.dataset.infoSub || '';
+    const body = m.querySelector('[data-info-body]');
+    body.replaceChildren(tpl.content.cloneNode(true));
+  }, true);
+})();
+</script>
+{% else %}
+  {% call empty_state('building', 'No businesses yet', 'Create the first business and its administrator. Its first month is free.') %}
+    {% if cannot_create.business %}<a class="btn" href="{{ url_for('platform.settings') }}" data-tip="{{ cannot_create.business }}">{{ icon('plus') }}Set the price first</a>{% else %}<button type="button" class="btn btn-pri" data-open-modal="businessModal">{{ icon('plus') }}New business</button>{% endif %}
+  {% endcall %}
+{% endif %}
+
+{% include "platform/_feature_modal.html" %}
+{% endblock %}

@@ -1,0 +1,167 @@
+{# Money with owners: what each put in and took out, money waiting for a decision, money in and out (app/utils/owners.py). #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% from "_ui.html" import card_head, hint, asks_first %}
+{% set cur = current_business.currency %}
+{% if owner_rows %}
+<section class="card mb-3" id="owners">
+  {% call card_head('Owners') %}
+    <button type="button" class="btn btn-sm" data-open-modal="ownerReceiveModal"><span class="flex text-good">{{ icon('arrow_down') }}</span>{{ _('Money from an owner') }}</button>
+    <button type="button" class="btn btn-sm" data-open-modal="ownerSendModal"><span class="flex text-brand3-text">{{ icon('arrow_up') }}</span>{{ _('Send money to an owner') }}</button>
+  {% endcall %}
+  <p class="-mt-1 mb-3 text-[13px] text-muted">{{ _('Money between the business and its owners. An owner with CountWell Personal confirms each transfer there; for the others it is recorded right away.') }}</p>
+  <div class="tbl"><table>
+    <thead><tr><th>{{ _('Owner') }}</th><th>{{ _('Owner since') }}</th><th>{{ _('Put in') }} ({{ cur }})</th><th>{{ _('Taken out') }} ({{ cur }})</th><th>{{ _('Net in the business') }} ({{ cur }})</th></tr></thead>
+    <tbody>
+    {% for row in owner_rows %}
+      {% set net = row.put_in - row.taken_out %}
+      <tr>
+        <td><span class="flex items-center gap-2.5">
+          <span class="grid size-8 flex-none place-items-center rounded-full bg-brand3-soft text-[12px] font-bold text-brand3-text">{{ row.link.person_name[:1]|upper }}</span>
+          <span><b class="block">{{ row.link.person_name }}</b>
+            <span class="text-xs text-muted">{{ _('CountWell Personal') if row.link.has_personal else _('Recorded by the business') }}</span></span></span></td>
+        <td class="text-muted">{{ row.link.decided_at|short_date if row.link.decided_at else '—' }}</td>
+        <td class="font-semibold text-good">{{ row.put_in|amount }}</td>
+        <td class="font-semibold text-bad">{{ row.taken_out|amount }}</td>
+        <td class="font-bold {{ 'text-bad' if net < 0 }}">{{ net|amount }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    {% if owner_rows|length > 1 %}
+    {% set put_in = owner_rows|sum(attribute='put_in') %}{% set taken_out = owner_rows|sum(attribute='taken_out') %}
+    <tfoot><tr class="bg-subtle font-bold"><td>{{ _('Total') }}</td><td></td><td>{{ put_in|amount }}</td><td>{{ taken_out|amount }}</td><td>{{ (put_in - taken_out)|amount }}</td></tr></tfoot>
+    {% endif %}
+  </table></div>
+
+  {# money waiting for a decision, and undo requests from an owner #}
+  {% for row in owner_rows %}{% set link = row.link %}
+    {% for t in row.waiting %}
+    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px]">
+      {% if t.direction == 'in' and t.status == 'waiting_person' %}
+        <span class="min-w-0 flex-1"><b>{{ _m('{amount} from {name}', name=link.person_name, amount=(t.business_amount|amount) ~ ' ' ~ cur) }}</b>
+          <span class="block text-xs text-muted">{{ _('Owner investment') }} · {{ t.happened_on|short_date }}{{ ' · ' ~ t.note if t.note }} · {{ _('waiting for them to confirm it came from them') }}</span></span>
+        <form method="post" action="{{ url_for('finance.owner_money_refuse', code=t.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm">Cancel</button></form>
+      {% elif t.direction == 'in' %}
+        <span class="min-w-0 flex-1"><b>{{ _m('{name} is sending {amount}', name=link.person_name, amount=(t.business_amount|amount) ~ ' ' ~ cur) }}</b>
+          {% if t.person_currency != cur %}<span class="text-muted">({{ '{:,.2f}'.format(t.person_amount).replace('.00', '') }} {{ t.person_currency }})</span>{% endif %}
+          <span class="block text-xs text-muted">{{ _('Owner investment') }}{{ ' · ' ~ t.note if t.note }} · {{ _('confirm when it arrives') }}</span></span>
+        <button type="button" class="btn btn-pri btn-sm" data-open-modal="ownerConfirmModal" data-owner-form="{{ url_for('finance.owner_money_confirm', code=t.code) }}"
+                data-owner-name="{{ link.person_name }}" data-owner-expected="{{ t.business_amount|major }}">{{ icon('check') }}It arrived</button>
+        <form method="post" action="{{ url_for('finance.owner_money_refuse', code=t.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm">It didn't arrive</button></form>
+      {% else %}
+        <span class="min-w-0 flex-1"><b>{{ _m('Sending {amount} to {name}', name=link.person_name, amount=(t.business_amount|amount) ~ ' ' ~ cur) }}</b>
+          <span class="block text-xs text-muted">{{ _(out_kinds[t.kind]) }}{{ ' · ' ~ t.note if t.note }} · {{ _('waiting for them to confirm it arrived') }}</span></span>
+        <form method="post" action="{{ url_for('finance.owner_money_refuse', code=t.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="btn btn-sm">Cancel</button></form>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% for t in row.undo_asks if t.undo_asked_by == 'person' %}
+    <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-warn-soft px-3 py-2.5 text-[13px]">
+      <span class="min-w-0 flex-1"><b>{{ _m('{name} asks to undo {amount}', name=link.person_name, amount=((t.business_received or t.business_amount)|amount) ~ ' ' ~ cur) }}</b>
+        <span class="block text-xs text-muted">{{ t.happened_on|short_date }}{{ ' · ' ~ t.undo_reason if t.undo_reason }} · {{ _('if you agree, it is removed from both sides') }}</span></span>
+      <form method="post" action="{{ url_for('finance.owner_money_undo_answer', code=t.code, answer='agree') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-pri btn-sm" {{ asks_first(_('Undo this transfer on both sides?'), _('Undo it'), explain=_('It is removed from Finance and from their accounts, bank fee included.')) }}>{{ icon('check') }}{{ _('Agree') }}</button></form>
+      <form method="post" action="{{ url_for('finance.owner_money_undo_answer', code=t.code, answer='keep') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="btn btn-sm">{{ _('Keep it') }}</button></form>
+    </div>
+    {% endfor %}
+  {% endfor %}
+
+  {# the latest transfers of every owner, newest first #}
+  {% if owner_recent %}
+  <details class="mt-3 text-[13px]">
+    <summary class="cursor-pointer text-xs font-semibold text-muted">{{ _('Recent money') }}</summary>
+    <div class="tbl mt-2"><table>
+      <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Owner') }}</th><th>{{ _('Type') }}</th><th>{{ _('Amount') }} ({{ cur }})</th><th></th></tr></thead>
+      <tbody>
+      {% for t, link in owner_recent %}
+        <tr>
+          <td>{{ t.happened_on|short_date }}</td>
+          <td>{{ link.person_name }}</td>
+          <td>{{ _('Owner investment' if t.direction == 'in' else out_kinds[t.kind]) }}</td>
+          <td class="font-semibold {{ 'text-good' if t.direction == 'in' else 'text-bad' }}">{{ (t.business_received or t.business_amount)|amount }}</td>
+          <td class="row-actions">
+          {% if t.undo_waiting and t.undo_asked_by == 'business' %}
+            <button type="button" disabled aria-current="true" data-menu-state data-menu-label="{{ _m('Undo asked · waiting for {name}', name=link.person_name) }}"></button>
+            <form method="post" action="{{ url_for('finance.owner_money_undo_answer', code=t.code, answer='keep') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm" data-menu-label="{{ _('Take back') }}">{{ _('Take back') }}</button></form>
+          {% elif can_undo(t) and t.person_id %}
+            <form method="post" action="{{ url_for('finance.owner_money_undo', code=t.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm" data-menu-label="{{ _('Undo') }}" {{ asks_first(_m('Ask {name} to undo this?', name=link.person_name), _('Ask to undo'), explain=_('If they agree, it is removed from Finance and from their accounts, bank fee included.')) }}>{{ icon('refresh') }}{{ _('Undo') }}</button></form>
+          {% elif can_undo(t) %}
+            <form method="post" action="{{ url_for('finance.owner_money_undo', code=t.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="btn btn-sm" data-menu-label="{{ _('Undo') }}" {{ asks_first(_('Undo this transfer?'), _('Undo it'), explain=_('It is removed from Finance.')) }}>{{ icon('refresh') }}{{ _('Undo') }}</button></form>
+          {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    <p class="mt-1.5 {{ hint }}">{{ _m('A transfer can be undone within {days} days; with CountWell Personal, when both sides agree.', days=undo_days) }}</p>
+  </details>
+  {% endif %}
+</section>
+{% endif %}
+
+{% call modal('ownerConfirmModal', false, action='#', size='narrow', attrs='data-loading="Recording…" data-owner-modal') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Money arrived', 'Enter what really arrived', 'check', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    <p class="text-[13px]">{{ _m('From {name}, expected {amount}.', name=html('<b data-owner-name></b>'), amount=html('<b><span data-owner-expected-text></span> {}</b>', cur)) }}</p>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Amount that arrived') }} ({{ cur }})</span>
+      <input type="text" inputmode="decimal" name="received" class="input" id="ownerReceived" required></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Day it arrived</span>
+      <input type="date" name="date" class="input" value="{{ today_iso }}" max="{{ today_iso }}"></label>
+    <fieldset class="flex flex-col gap-1.5 rounded-lg bg-subtle p-3 text-[13px]" id="ownerFee" hidden>
+      <legend class="sr-only">Who pays the bank fee</legend>
+      <span>{{ _m('Less arrived than expected: {amount}. Who pays that?', amount=html('<b id="ownerShort"></b> {}', cur)) }}</span>
+      <label class="flex items-center gap-2"><input type="radio" name="fee_payer" value="person" checked class="accent-brand"> The owner — their stake is what arrived</label>
+      <label class="flex items-center gap-2"><input type="radio" name="fee_payer" value="business" class="accent-brand"> The business — a bank fee in Finance, their stake is the full amount</label>
+    </fieldset>
+  </div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-pri">Confirm and record</button></div>
+{% endcall %}
+
+{% call modal('ownerReceiveModal', false, action=url_for('finance.owner_receive'), size='narrow', attrs='data-loading="Recording…" data-owner-modal') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Money from an owner', 'Money an owner put into the business', 'arrow', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owner') }}</span>
+      <select name="owner" class="input" required data-owner-pick>
+        {% for row in owner_rows %}<option value="{{ row.link.code }}" data-personal="{{ 1 if row.link.has_personal else 0 }}">{{ row.link.person_name }}</option>{% endfor %}
+      </select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Amount that arrived') }} ({{ cur }})</span>
+      <input type="text" inputmode="decimal" name="amount" class="input" required></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Day it arrived</span>
+      <input type="date" name="date" class="input" value="{{ today_iso }}" max="{{ today_iso }}" required></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Note</span>
+      <input type="text" name="note" class="input" maxlength="200" placeholder="e.g. Money for new equipment"></label>
+    <p class="{{ hint }}" data-if-personal>{{ _('They confirm in CountWell Personal which account it came from. Nothing is recorded until then.') }}</p>
+    <p class="{{ hint }}" data-if-added>{{ _('Recorded in Finance right away as Owner investment: it raises your cash, not your profit.') }}</p>
+  </div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-pri">Record</button></div>
+{% endcall %}
+
+{% call modal('ownerSendModal', false, action=url_for('finance.owner_send'), size='narrow', attrs='data-loading="Sending…" data-owner-modal') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Send money to an owner', 'Capital back or a share of profit', 'arrow', '#3b82f6') }}
+  <div class="m-body flex flex-col gap-3">
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owner') }}</span>
+      <select name="owner" class="input" required data-owner-pick>
+        {% for row in owner_rows %}<option value="{{ row.link.code }}" data-personal="{{ 1 if row.link.has_personal else 0 }}">{{ row.link.person_name }}</option>{% endfor %}
+      </select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Amount') }} ({{ cur }})</span>
+      <input type="text" inputmode="decimal" name="amount" class="input" required></label>
+    <label class="flex flex-col gap-[5px]" data-if-added><span class="{{ label_cls }}">{{ _('Day it was sent') }}</span>
+      <input type="date" name="date" class="input" value="{{ today_iso }}" max="{{ today_iso }}"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">What it is</span>
+      <select name="kind" class="input">{% for k, label in out_kinds.items() %}<option value="{{ k }}">{{ _(label) }}</option>{% endfor %}</select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Note</span>
+      <input type="text" name="note" class="input" maxlength="200" required placeholder="e.g. Profit for November"></label>
+    <p class="{{ hint }}" data-if-personal>{{ _('They confirm in CountWell Personal when it arrives. Then it is in Finance as Owner withdrawal: it lowers your cash, not your profit.') }}</p>
+    <p class="{{ hint }}" data-if-added>{{ _('Recorded in Finance right away as Owner withdrawal: it lowers your cash, not your profit.') }}</p>
+  </div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-pri">Send</button></div>
+{% endcall %}

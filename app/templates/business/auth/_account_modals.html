@@ -1,0 +1,169 @@
+{# Profile and Change password pop-ups from the account menu, saved with fetch. The pages stay for links and the
+   first temporary password. #}
+{% from "_form.html" import modal, modal_head, label_cls, error_cls %}
+
+{% call modal('profileModal', false, tag='div', attrs='data-account-modal') %}
+  {{ modal_head('Profile', current_user.full_name ~ ' · @' ~ current_user.username, 'user') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-4">
+      <span data-photo-preview>{{ user_avatar(current_user, 'size-20! text-2xl!') }}</span>
+      <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+        <b class="text-[13px]">Profile picture</b>
+        <p class="text-xs text-muted">Shown in the top bar, menus and lists of your business. PNG, JPEG or WebP, up to 4 MB.</p>
+        <div class="flex flex-wrap gap-2">
+          <label class="btn cursor-pointer">{{ icon('upload') }}{{ _('Change picture' if current_user.photo_version else 'Add a picture') }}
+            <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-photo-file></label>
+          {% if current_user.photo_version %}
+          <button type="button" class="btn text-bad! [&_svg]:text-bad!" data-photo-remove>{{ icon('trash') }}Remove</button>
+          {% endif %}
+        </div>
+        <div class="{{ error_cls }}" data-photo-error hidden></div>
+      </div>
+    </div>
+    <div class="flex flex-col gap-[5px] border-t border-line pt-4">
+      <label for="accountTz" class="{{ label_cls }}">Your time zone</label>
+      {% set biz_zone = (current_user.business.timezone or 'Africa/Kigali') %}
+      <select id="accountTz" class="input" data-tz data-own="{{ current_user.timezone or '' }}">
+        <option value="">{{ _('Same as the business') }} ({{ biz_zone|replace('_', ' ') }})</option>
+        {% if current_user.timezone %}<option value="{{ current_user.timezone }}" selected>{{ current_user.timezone|replace('_', ' ') }}</option>{% endif %}
+      </select>
+      <div class="text-[11px] text-faint">{{ _('Your day, and the 10 PM work-report reminder, are counted in it.') }}</div>
+      <div class="{{ error_cls }}" data-tz-error hidden></div>
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Close</button>
+    <button type="button" class="btn btn-pri" data-tz-save>{{ icon('check') }}Save time zone</button>
+  </div>
+{% endcall %}
+
+{# Download for Windows: only for people their administrator gave a code, while it is paid (app/utils/desktop_seats.py) #}
+{% if desktop_access(current_user) %}
+{% call modal('downloadModal', false, tag='div', size='narrow') %}
+  {{ modal_head('Download for Windows', 'CountWell One in its own window. It updates itself.', 'monitor') }}
+  <div class="m-body flex flex-col gap-3">
+    <a class="btn btn-pri w-full justify-center" href="{{ url_for('downloads.file', kind='setup') }}">{{ icon('download') }}{{ _('Download the installer') }}</a>
+    <p class="text-xs leading-normal text-muted">{{ _('Open it to install CountWell One. Keep the internet on while it installs: it adds what the computer is missing.') }}</p>
+    <p class="border-t border-line pt-3 text-xs leading-normal text-faint">{{ _('Windows 10 or 11. Windows may say "Windows protected your PC": choose More info, then Run anyway. Then sign in with your usual CountWell One username and password.') }}</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Close') }}</button>
+  </div>
+{% endcall %}
+{% endif %}
+
+{% call modal('passwordModal', false, action=url_for('auth.change_password'), size='narrow', attrs='data-password-form') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Change password', 'At least 8 characters, with a letter and a number.', 'key') }}
+  <div class="m-body flex flex-col gap-3">
+    {% for name, label, auto in [('current_password', 'Current password', 'current-password'),
+                                 ('new_password', 'New password', 'new-password'),
+                                 ('confirm_password', 'New password again', 'new-password')] %}
+    <div class="flex flex-col gap-[5px]" data-field>
+      <label for="acc_{{ name }}" class="{{ label_cls }}">{{ _(label) }}</label>
+      <input type="password" id="acc_{{ name }}" name="{{ name }}" class="input" autocomplete="{{ auto }}" required>
+      <div class="{{ error_cls }}" data-error-for="{{ name }}" hidden></div>
+    </div>
+    {% endfor %}
+    <label class="flex cursor-pointer items-center gap-2 text-[13px]"><input type="checkbox" class="size-4 accent-brand" data-show-passwords> {{ _('Show passwords') }}</label>
+    <div class="{{ error_cls }}" data-error-for="_" hidden></div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Change password</button>
+  </div>
+{% endcall %}
+
+<script>
+(function () {
+  if (window.cwAccountModals) return;
+  window.cwAccountModals = true;
+  const csrf = () => (document.querySelector('meta[name=csrf-token]') || {}).content
+    || ((document.querySelector('#passwordModal [name=csrf_token]') || {}).value) || '';
+  const send = async (url, body) => {
+    const res = await fetch(url, { method: 'POST', body, credentials: 'same-origin',
+                                   headers: { 'X-CSRFToken': csrf(), 'X-Requested-With': 'fetch', Accept: 'application/json' } });
+    let out = {};
+    try { out = await res.json(); } catch (e) { out = { ok: false, error: {{ _("That couldn't be saved. Try again.")|tojson }} }; }
+    return out;
+  };
+  const say = (el, text) => { if (!el) return; el.textContent = text || ''; el.hidden = !text; };
+  const toast = (text, kind) => window.Countwell && window.Countwell.toast(text, kind);
+  const URLS = {{ {'photo': url_for('auth.photo'), 'remove': url_for('auth.delete_photo'), 'tz': url_for('auth.set_timezone')}|tojson }};
+
+  // ---- Profile: the picture saves as soon as it is chosen; the time zone list is fetched the first time
+  let zonesLoaded = false;
+  document.addEventListener('click', async e => {
+    if (e.target.closest('[data-close-menu]')) { const pop = document.getElementById('menuPop'); if (pop) pop.hidden = true; }
+    if (e.target.closest('[data-open-modal="profileModal"]') && !zonesLoaded) {
+      zonesLoaded = true;
+      const box = document.querySelector('[data-tz]');
+      try {
+        const res = await fetch(URLS.photo, { headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' }, credentials: 'same-origin' });
+        const d = await res.json();
+        const own = box.dataset.own;
+        box.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
+        d.zones.forEach(([value, label]) => {
+          const o = document.createElement('option'); o.value = value; o.textContent = label; o.selected = own === value;
+          box.appendChild(o);
+        });
+      } catch (err) { zonesLoaded = false; }
+    }
+    const remove = e.target.closest('[data-photo-remove]');
+    if (remove) {
+      remove.disabled = true;
+      const f = new FormData(); f.append('csrf_token', csrf());
+      const out = await send(URLS.remove, f);
+      if (out.ok) location.reload(); else { remove.disabled = false; say(document.querySelector('[data-photo-error]'), out.error); }
+    }
+    const save = e.target.closest('[data-tz-save]');
+    if (save) {
+      save.disabled = true;
+      const f = new FormData(); f.append('csrf_token', csrf()); f.append('timezone', document.querySelector('[data-tz]').value);
+      const out = await send(URLS.tz, f);
+      save.disabled = false;
+      if (out.ok) { document.getElementById('profileModal').hidden = true; toast(out.message); }
+      else say(document.querySelector('[data-tz-error]'), out.error);
+    }
+  });
+  document.addEventListener('change', async e => {
+    const input = e.target.closest('[data-photo-file]');
+    if (input && input.files[0]) {
+      const err = document.querySelector('[data-photo-error]'); say(err, '');
+      const prev = document.querySelector('[data-photo-preview]');
+      const url = URL.createObjectURL(input.files[0]);
+      prev.innerHTML = `<img src="${url}" alt="" class="size-20 rounded-full object-cover">`;
+      const f = new FormData(); f.append('csrf_token', csrf()); f.append('photo', input.files[0]);
+      const out = await send(URLS.photo, f);
+      if (out.ok) location.reload();        // the new picture everywhere: top bar, menus, lists
+      else { say(err, out.error); input.value = ''; }
+    }
+    const show = e.target.closest('[data-show-passwords]');
+    if (show) document.querySelectorAll('#passwordModal input[name$="password"]').forEach(i => { i.type = show.checked ? 'text' : 'password'; });
+  });
+
+  // ---- Change password: checked by the website; the pop-up closes when it is saved
+  document.addEventListener('submit', async e => {
+    const form = e.target.closest('[data-password-form]'); if (!form) return;
+    e.preventDefault();
+    const btn = form.querySelector('[type=submit]');
+    if (btn.disabled) return;                            // already on its way
+    btn.disabled = true;
+    form.querySelectorAll('[data-error-for]').forEach(x => say(x, ''));
+    form.querySelectorAll('.input').forEach(x => x.classList.remove('border-bad'));
+    const out = await send(form.action, new FormData(form));
+    btn.disabled = false;
+    if (out.ok) {
+      form.reset(); document.getElementById('passwordModal').hidden = true; toast(out.message);
+      return;
+    }
+    const errors = out.errors || {};
+    Object.entries(errors).forEach(([name, msg]) => {
+      say(form.querySelector(`[data-error-for="${name}"]`) || form.querySelector('[data-error-for="_"]'), msg);
+      const box = form.querySelector(`[name="${name}"]`); if (box) box.classList.add('border-bad');
+    });
+    if (!Object.keys(errors).length) say(form.querySelector('[data-error-for="_"]'), out.error);
+    const first = form.querySelector('.border-bad'); if (first) first.focus();
+  }, true);
+})();
+</script>

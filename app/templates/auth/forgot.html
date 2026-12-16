@@ -1,0 +1,42 @@
+{# "Forgot password?" — for business users (username or email), CountWell Personal (email) and the platform administrator (email). #}
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% set back_url = url_for('platform.login') if platform else url_for('personal.auth.login') if personal else (url_for('workspace_login', biz=business.username) if business else url_for('auth.login')) %}
+{% block card %}
+{% if sent %}
+  <div class="text-center">
+    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-brand-soft text-brand [&_svg]:size-7">{{ icon('send') }}</div>
+    <h1 class="{{ h1_cls }}">Check your email</h1>
+    <p class="{{ sub_cls }} mb-4!">
+      {% if platform %}{{ _m("If {who} is the platform administrator's email, a link to choose a new password is on its way. It works for {minutes} minutes, once.", who=bold(form.who.data), minutes=config.PASSWORD_RESET_MINUTES) }}
+      {% elif personal %}{{ _m('If {who} has a CountWell Personal account, a link to choose a new password is on its way. It works for {minutes} minutes, once.', who=bold(form.who.data), minutes=config.PASSWORD_RESET_MINUTES) }}
+      {% else %}{{ _m('If {who} has an email address at {business}, a link to choose a new password is on its way. It works for {minutes} minutes, once.', who=bold(form.who.data), business=business.name, minutes=config.PASSWORD_RESET_MINUTES) }}
+      {% endif %}
+    </p>
+    <div class="mb-5 rounded-xl border border-line bg-subtle px-3.5 py-3 text-left text-xs leading-relaxed text-muted">
+      {{ _m('Nothing after a few minutes? Look in {spam} or {promotions}.', spam=bold(_('Spam')), promotions=bold(_('Promotions'))) }}
+      {% if not platform and not personal %}No email on your account? Ask your administrator to give you a new temporary password from the Team page.{% endif %}
+    </div>
+    <a class="{{ primary_cls }}" href="{{ back_url }}">Back to sign in</a>
+  </div>
+{% else %}
+<form method="post" novalidate autocomplete="off" data-loading="Sending…">
+  {{ form.hidden_tag() }}
+  <h1 class="{{ h1_cls }}">Forgot your password?</h1>
+  <p class="{{ sub_cls }}">{% if platform %}Enter the platform administrator's email.{% elif personal %}Enter the email you sign in with.{% else %}Enter your username or the email on your account at <b class="text-ink">{{ business.name }}</b>.{% endif %}
+    We'll email you a link to choose a new password.</p>
+  <div class="{{ field_cls }}">
+    {{ form.who.label }}
+    <div class="{{ inp_cls }}">{{ icon('user') }}{{ form.who(placeholder="you@example.com" if platform or personal else "e.g. jody.d or jody@gmail.com",
+                                                             spellcheck="false", autocapitalize="none", autofocus=true) }}</div>
+  </div>
+  <div class="{{ err_cls }}">{% if form.who.errors %}{{ form.who.errors[0] }}{% endif %}</div>
+  <button class="{{ primary_cls }}" type="submit">{{ icon('send', 18) }}Send reset link</button>
+  {% if platform and config.PLATFORM_ADMIN_FIRST_NAME and config.PLATFORM_ADMIN_LAST_NAME and config.PLATFORM_ADMIN_DOB and config.PLATFORM_ADMIN_FAV_COUNTRY and config.PLATFORM_ADMIN_NICKNAME %}
+  <p class="mt-4 text-center text-[13px] text-muted">No access to that email?
+    <a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('platform.recover') }}">Answer your security questions</a></p>
+  {% endif %}
+</form>
+{% endif %}
+{% endblock %}
+{% block foot %}<a class="font-semibold text-brand no-underline hover:underline" href="{{ back_url }}">← Back to sign in</a>{% endblock %}

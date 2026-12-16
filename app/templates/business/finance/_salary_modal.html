@@ -1,0 +1,144 @@
+{# Pay salary pop-up. Used on Finance and Employees (set return_to). Needs salary_form, salary_staff, salary_paid, salary_open. #}
+{% from "_form.html" import field, modal, modal_head, fgrid, label_cls, info_cls, error_cls, total_cls %}
+{% set f = salary_form %}
+{% set cur = current_business.currency %}
+{% call modal('salaryModal', salary_open, action=url_for('finance.pay'), attrs='data-loading="Saving…" id="salaryForm"') %}
+  {{ f.hidden_tag() }}
+  <input type="hidden" name="return_to" value="{{ return_to }}">
+  {{ modal_head('Pay salary', 'Added to Finance as a salary payment', 'wallet', '#a855f7') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if f.employee_id.errors }}" data-field>
+        <label for="employee_id" class="{{ label_cls }}">Team member</label>
+        <select id="employee_id" name="employee_id" class="input">
+          <option value="">Select team member</option>
+          {% for st in salary_staff %}<option value="{{ st.id }}" {{ 'selected' if f.employee_id.data == st.id }}>{{ st.name }} · {{ st.job }}</option>{% endfor %}
+        </select>
+        {% if f.employee_id.errors %}<div class="{{ error_cls }}" data-error>{{ f.employee_id.errors|last }}</div>{% endif %}
+      </div>
+      {# where the money goes: one of the employee's payment details (Documentation › Payment details), last digits only #}
+      <div class="flex min-w-0 flex-col gap-[5px]" data-field>
+        <label for="pay_to" class="{{ label_cls }}">{{ _('Paid to') }}</label>
+        <select id="pay_to" name="pay_to" class="input" disabled><option value="">{{ _('Select a team member') }}</option></select>
+      </div>
+      <div class="-mt-1 {{ info_cls }} sm:col-span-2" id="empInfo"></div>
+      {# this month so far: a bar and "50,000 of 100,000 paid · 50,000 left" #}
+      <div class="sm:col-span-2" id="paidSoFar" hidden>
+        <div class="mb-1 flex items-baseline justify-between gap-2 text-[13px]"><span id="paidText"></span><b class="tabular-nums" id="leftText"></b></div>
+        <div class="h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-good transition-all" id="paidBar" style="width:0"></div></div>
+      </div>
+      {{ field(f.period) }}
+      {{ field(f.paid_on) }}
+      {# What is paid now: all of what is left of the month's salary, or a part (half now, the rest later) #}
+      <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if f.amount.errors }}" data-field>
+        <label for="amount" class="{{ label_cls }}">{{ _('Salary paid now') }} ({{ cur }})</label>
+        <input id="amount" name="amount" type="number" min="0" step="any" inputmode="decimal" class="input"
+               value="{{ f.amount.raw_data[0] if f.amount.raw_data else '' }}" placeholder="{{ _('Select a team member') }}">
+        <div class="flex flex-wrap gap-1.5 text-xs" id="amountQuick" hidden>
+          <button type="button" class="rounded-full border border-line px-2 py-0.5 font-semibold hover:border-brand hover:text-brand" data-part="1">{{ _('All that is left') }}</button>
+          <button type="button" class="rounded-full border border-line px-2 py-0.5 font-semibold hover:border-brand hover:text-brand" data-part="0.5">{{ _('Half') }}</button>
+        </div>
+        <div class="{{ error_cls }}" id="amountOver" hidden></div>
+        {% if f.amount.errors %}<div class="{{ error_cls }}" data-error>{{ f.amount.errors|last }}</div>{% endif %}
+      </div>
+      {{ field(f.bonus, label='Bonus (' ~ cur ~ ')', min="0", step="1", help="Optional — anything paid on top of the salary") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="netTotal">Total<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri" id="payBtn">Record payment</button>
+  </div>
+{% endcall %}
+<script type="application/json" id="salaryStaff">{{ salary_staff|tojson }}</script>
+<script type="application/json" id="salaryPaid">{{ salary_paid|tojson }}</script>
+<script type="application/json" id="salaryPayTo">{{ (salary_payto or {})|tojson }}</script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const form = document.getElementById('salaryForm'); if (!form) return;
+  const staffList = JSON.parse(document.getElementById('salaryStaff').textContent);
+  const staff = Object.fromEntries(staffList.map(s => [String(s.id), s]));
+  const paid = JSON.parse(document.getElementById('salaryPaid').textContent);
+  const cur = {{ cur|tojson }}, fmt = n => cwMoney(n);
+  const $ = id => form.querySelector('#' + id);
+  const num = id => +($(id).value) || 0;
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+
+  const btn = $('payBtn'), T = {{ {'paid': _('{period}: {paid} of {salary} paid'), 'left': _('{left} left'),
+                                    'full': _('Fully paid ✓'), 'record': _('Record payment'), 'over': _('Only {left} is left. Anything more goes in Bonus.')}|tojson }};
+  const payTo = JSON.parse(document.getElementById('salaryPayTo').textContent);
+  const PT = {{ {'cash': _('Cash or other (not saved)'), 'pick': _('Select a team member'), 'none': _('No payment details saved: cash or other')}|tojson }};
+  let lastPayTo = null;
+  function fillPayTo() {
+    const id = $('employee_id').value, box = $('pay_to');
+    if (id === lastPayTo) return; lastPayTo = id;
+    const list = payTo[id] || [];
+    box.replaceChildren();
+    const first = document.createElement('option'); first.value = '';
+    first.textContent = !id ? PT.pick : list.length ? PT.cash : PT.none; box.appendChild(first);
+    list.forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; box.appendChild(o); });
+    if (list.length === 1) box.value = String(list[0][0]);              // their only one: chosen
+    box.disabled = !id || !list.length;
+  }
+  let lastKey = '';
+  function update() {
+    fillPayTo();
+    const s = staff[$('employee_id').value], period = $('period').value;
+    const row = s && (paid[$('employee_id').value] || {})[period];
+    const salary = s ? s.salary : 0, soFar = row ? row.so_far : 0, left = Math.max(0, salary - soFar);
+    // a new person or month: suggest all that is left
+    const key = $('employee_id').value + '|' + period;
+    if (key !== lastKey) { lastKey = key; if (s && !$('amount').dataset.typed) $('amount').value = left || ''; }
+    $('amount').max = left; $('amount').disabled = !s || left <= 0;
+    $('amountQuick').hidden = !s || left <= 0;
+    $('paidSoFar').hidden = !s;
+    if (s) {
+      $('paidText').textContent = T.paid.replace('{period}', $('period').selectedOptions[0].text).replace('{paid}', fmt(soFar)).replace('{salary}', fmt(salary) + ' ' + cur);
+      $('leftText').textContent = left ? T.left.replace('{left}', fmt(left)) : T.full;
+      $('leftText').className = 'tabular-nums ' + (left ? '' : 'text-good');
+      $('paidBar').style.width = (salary ? Math.min(100, soFar / salary * 100) : 0) + '%';
+    }
+    const now = Math.min(num('amount'), left);
+    const over = s && num('amount') > left;
+    $('netTotal').innerHTML = {{ _('Total')|tojson }} + '<b>' + fmt((over ? left : now) + num('bonus')) + ' ' + cur + '</b>';
+    btn.disabled = !s || left <= 0 || over || num('amount') <= 0;
+    btn.textContent = s && left <= 0 ? T.full : T.record;
+    if (over) btn.dataset.tip = T.over.replace('{left}', fmt(left) + ' ' + cur);
+    else if (s && left <= 0 && row) btn.dataset.tip = {{ _('Paid for')|tojson }} + ' ' + $('period').selectedOptions[0].text + ' · ' + row.last;
+    else delete btn.dataset.tip;
+    $('amount').classList.toggle('border-bad', !!over);
+    $('amountOver').hidden = !over;
+    if (over) $('amountOver').textContent = T.over.replace('{left}', fmt(left) + ' ' + cur);
+  }
+  $('amount').addEventListener('input', () => { $('amount').dataset.typed = '1'; });
+  $('amountQuick').addEventListener('click', e => {
+    const b = e.target.closest('[data-part]'); if (!b) return;
+    const s = staff[$('employee_id').value]; if (!s) return;
+    const row = (paid[$('employee_id').value] || {})[$('period').value];
+    const left = Math.max(0, s.salary - (row ? row.so_far : 0));
+    $('amount').value = b.dataset.part === '1' ? left : Math.round(left / 2 * 100) / 100;
+    $('amount').dataset.typed = '1'; update();
+  });
+  $('employee_id').addEventListener('change', () => { delete $('amount').dataset.typed; });
+  $('period').addEventListener('change', () => { delete $('amount').dataset.typed; });
+  function pick() {
+    const s = staff[$('employee_id').value];
+    $('empInfo').innerHTML = s ? esc(s.job) + ' · last paid: <b>' + esc(s.last) + '</b>' : '';
+    update();
+  }
+  $('employee_id').addEventListener('change', pick);
+  form.addEventListener('input', update);
+  form.addEventListener('change', update);
+  // "Pay" buttons on the Employees page open the pop-up for one person
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-pay-employee]'); if (!b) return;
+    $('employee_id').value = b.dataset.payEmployee;
+    pick();
+  });
+  pick();
+  // Pay before choosing anyone: ask for the employee instead of sending an empty form
+  form.addEventListener('submit', e => {
+    if (!staff[$('employee_id').value]) { e.preventDefault(); e.stopImmediatePropagation(); $('employee_id').focus(); $('empInfo').innerHTML = '<span class="text-bad">' + {{ _('Select a team member.')|tojson }} + '</span>'; }
+  }, true);
+});
+</script>

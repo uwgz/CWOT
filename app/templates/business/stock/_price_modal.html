@@ -1,0 +1,139 @@
+{# Selling price with a calculator: cost × (1 + transport %) × (1 + expenses % + keep %) (stock/pricing.py). #}
+{% from "_form.html" import modal, modal_head, label_cls, error_cls %}
+{% set cur = current_business.currency %}
+{% set pf = price_form %}
+{% set ep = edit_product %}
+{% call modal('priceModal', open_modal == 'priceModal', action=url_for('stock.set_price', ref=ep.ref) if ep else '',
+              attrs='data-loading="Saving…" id="priceForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Set selling price', 'A suggestion from your costs — change it if you need to', 'cash', '#3b82f6') }}
+  <div class="m-body flex flex-col gap-4">
+    <div class="rounded-xl bg-subtle px-3.5 py-2.5 text-[13px]" data-price-product>
+      <b data-p-name>{{ ep.name if ep }}</b> <span class="text-muted" data-p-sku>{{ ep.sku if ep }}</span>
+      <span class="mt-0.5 block text-xs text-muted">Cost per item <b class="text-ink" data-p-cost>{{ ep.unit_cost|amount if ep }}</b> {{ cur }}
+        · sells at <b class="text-ink" data-p-now>{{ ep.selling_price|amount if ep }}</b> {{ cur }} now</span>
+    </div>
+
+    <div>
+      <div class="mb-1.5 flex items-baseline justify-between gap-2">
+        <span class="{{ label_cls }}">Work out a price</span>
+        <span class="text-[11px] text-faint">Remembered for next time</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2">
+        {% for f, help in [(pf.transport_pct, 'Only if it is not already in the cost, and not recorded as a Transport & fuel expense (that is in Expenses %): leave 0 then'),
+                           (pf.expenses_pct, ('From your last 3 months: ' ~ pricing.expenses ~ '%') if pricing.expenses_known else 'Rent, salaries … — not enough records yet, enter your estimate'),
+                           (pf.keep_pct, 'What you want to keep after everything')] %}
+          <label class="flex flex-col gap-1">
+            <span class="text-xs font-semibold">{{ _(f.label.text) }}</span>
+            <span class="relative">
+              <input type="number" name="{{ f.name }}" min="0" max="1000" step="0.1" inputmode="decimal" class="input pr-7" data-pct="{{ f.name }}"
+                     value="{{ f.raw_data[0] if f.raw_data else '' }}">
+              <span class="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-xs text-muted">%</span>
+            </span>
+            <span class="text-[11px] leading-tight text-faint">{{ _(help) }}</span>
+            {% if f.errors %}<span class="{{ error_cls }}">{{ f.errors|last }}</span>{% endif %}
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# how the suggestion is made, line by line #}
+    <div class="rounded-xl border border-line px-3.5 py-2.5 text-[13px] [&>div]:flex [&>div]:justify-between [&>div]:py-0.5" data-breakdown>
+      <div><span class="text-muted">Cost per item</span><b data-b-cost>—</b></div>
+      <div><span class="text-muted">+ Transport</span><span data-b-transport>—</span></div>
+      <div><span class="text-muted">+ Expenses</span><span data-b-expenses>—</span></div>
+      <div><span class="text-muted">+ You keep</span><span data-b-keep>—</span></div>
+      <div class="mt-1 border-t border-line pt-1.5"><b>Suggested price</b><b class="text-brand" data-b-suggested>—</b></div>
+    </div>
+
+    <div class="flex flex-col gap-[5px] {{ '[&_.input]:border-bad' if pf.selling_price.errors }}">
+      <div class="flex items-baseline justify-between">
+        <label for="priceInput" class="{{ label_cls }}">Selling price ({{ cur }})</label>
+        <button type="button" class="text-xs font-semibold text-brand hover:underline" data-use-suggested hidden>Use the suggestion</button>
+      </div>
+      {{ pf.selling_price(id="priceInput", class_="input text-base font-semibold", min="0", **{'data-price-input': '1'}) }}
+      {% if pf.selling_price.errors %}<div class="{{ error_cls }}">{{ pf.selling_price.errors|last }}</div>{% endif %}
+      <div class="text-xs" data-price-check></div>
+      <div class="text-[11px] text-faint">Check nearby shops: if they sell it cheaper, lower it — but stay above cost + transport.</div>
+    </div>
+    {% if tax_rates %}
+    <label class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}">Tax inside this price</span>
+      <select name="tax_rate" class="input" data-tax-select>
+        {% set d = tax_rates|selectattr('is_default')|first %}
+        <option value="">{{ _('Default') }}{% if d %} ({{ d.label }}){% endif %}</option>
+        {% for r in tax_rates %}<option value="{{ r.id }}" {{ 'selected' if ep and ep.tax_rate_id == r.id }}>{{ r.label }}</option>{% endfor %}
+      </select>
+      <span class="text-[11px] text-faint">Printed on receipts (Settings → Receipts and tax).</span>
+    </label>
+    {% endif %}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save price</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('priceForm'); if (!form) return;
+  const DEC = window.CW_DECIMALS || 0, cur = {{ cur|tojson }};
+  const START = {{ {'transport': pricing.transport, 'expenses': pricing.expenses, 'keep': pricing.keep}|tojson }};
+  const money = n => cwMoney(n), $ = s => form.querySelector(s);
+  const input = $('[data-price-input]'), useBtn = $('[data-use-suggested]'), check = $('[data-price-check]');
+  const pct = name => Math.max(0, +($('[data-pct="' + name + '"]').value || 0));
+  let p = {{ ({'cost': ep.unit_cost|major, 'price': ep.selling_price|major, 'name': ep.name, 'sku': ep.sku} if ep else None)|tojson }};
+  let suggested = null, typed = {{ 'true' if pf.selling_price.raw_data else 'false' }};
+
+  // The same tidy rounding as the server (stock/pricing.py): RWF 46,013 -> 46,050 · USD 12.43 -> 12.50
+  function tidy(v) {
+    const minor = Math.round(v * Math.pow(10, DEC)); if (minor <= 0) return 0;
+    const step = DEC ? (minor >= 10000 ? 50 : minor >= 1000 ? 10 : 1) : (minor >= 1000 ? 50 : minor >= 100 ? 10 : 1);
+    return Math.ceil(minor / step) * step / Math.pow(10, DEC);
+  }
+  function calc() {
+    if (!p) return;
+    const t = pct('transport_pct'), e = pct('expenses_pct'), k = pct('keep_pct');
+    const landed = p.cost * (1 + t / 100), exp = landed * e / 100, keep = landed * k / 100;
+    suggested = tidy(landed + exp + keep);
+    $('[data-b-cost]').textContent = money(p.cost) + ' ' + cur;
+    $('[data-b-transport]').textContent = money(landed - p.cost) + (t ? ' (' + t + '%)' : '');
+    $('[data-b-expenses]').textContent = money(exp) + (e ? ' (' + e + '%)' : '');
+    $('[data-b-keep]').textContent = money(keep) + (k ? ' (' + k + '%)' : '');
+    $('[data-b-suggested]').textContent = money(suggested) + ' ' + cur;
+    if (!typed) input.value = suggested.toFixed(DEC);            // the suggestion goes where the price is typed
+    review(landed, exp);
+  }
+  function review(landed, exp) {
+    const price = +input.value || 0;
+    useBtn.hidden = !typed || Math.abs(price - suggested) < 1e-9;
+    if (!input.value) { check.textContent = ''; return; }
+    const left = price - landed - exp;
+    check.className = 'text-xs ' + (price < landed ? 'text-bad font-semibold' : left < 0 ? 'text-warn font-semibold' : 'text-good');
+    check.textContent = price < landed ? 'Below what the item costs you (' + money(landed) + ' ' + cur + ') — you lose money on every sale.'
+      : left < 0 ? 'Covers the item, but not its share of your expenses (' + money(landed + exp) + ' ' + cur + ').'
+      : 'You keep about ' + money(left) + ' ' + cur + ' per item after costs and expenses.';
+  }
+  function fill(start) {
+    for (const [name, key] of [['transport_pct', 'transport'], ['expenses_pct', 'expenses'], ['keep_pct', 'keep']]) {
+      const el = $('[data-pct="' + name + '"]'); el.value = start[key] == null ? '' : start[key];
+    }
+  }
+  // A product's Price button
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-open-modal="priceModal"][data-price]'); if (!b) return;
+    p = JSON.parse(b.dataset.price);
+    form.action = p.action;
+    $('[data-p-name]').textContent = p.name; $('[data-p-sku]').textContent = p.sku;
+    $('[data-p-cost]').textContent = money(p.cost); $('[data-p-now]').textContent = money(p.price);
+    const tax = $('[data-tax-select]'); if (tax) tax.value = String(p.tax || '');
+    form.querySelectorAll('.text-bad.text-xs, [data-error]').forEach(el => { if (!el.hasAttribute('data-price-check')) el.remove(); });
+    fill(START); typed = false; calc();
+  }, true);
+  form.addEventListener('input', e => {
+    if (e.target === input) { typed = true; const t = pct('transport_pct'), l = p ? p.cost * (1 + t / 100) : 0; review(l, l * pct('expenses_pct') / 100); }
+    else if (e.target.dataset.pct) calc();
+  });
+  useBtn.addEventListener('click', () => { typed = false; calc(); input.focus(); });
+  if (p) { if (!{{ 'true' if pf.transport_pct.raw_data else 'false' }}) fill(START); calc(); }   // re-opened after an error
+})();
+</script>

@@ -1,0 +1,54 @@
+{# Edit an employee (administrators). Filled from the row's data-employee by the script below. #}
+{% from "_form.html" import field, modal, modal_head, fgrid %}
+{% call modal('editEmployeeModal', open_modal == 'editEmployeeModal', action=editing.action if editing else '',
+              attrs='data-loading="Saving…" id="editEmployeeForm"') %}
+  {{ edit_form.hidden_tag() }}
+  {{ modal_head('Edit team member', editing.name if editing else '', 'edit', '#a855f7') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(edit_form.first_name) }}
+      {{ field(edit_form.last_name) }}
+      {{ field(edit_form.email, type="email") }}
+      {{ field(edit_form.phone, type="tel", placeholder="+250 7xx xxx xxx") }}
+      {{ field(edit_form.job_title, list="jobList") }}
+      {{ field(edit_form.start_date) }}
+      {{ field(edit_form.salary, label="Monthly salary (" ~ current_business.currency ~ ")", min="0", step="1000",
+               help="Used for the next salary payments. Past payments don't change.") }}
+      {{ field(edit_form.access, help="Can't be changed for yourself, or for someone with no sign-in account") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    {# Delete: in the employee's ⋮ menu #}
+    <span class="mr-auto"></span>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save changes</button>
+  </div>
+{% endcall %}
+<script type="application/json" id="editingEmployee">{{ editing|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('editEmployeeForm'); if (!form) return;
+  const $ = id => document.getElementById('edit-' + id);
+  function lockAccess(d) {
+    const locked = !d.has_login || d.self;
+    $('access').disabled = locked;
+    // a disabled select isn't sent, so send the current value in a hidden box instead
+    let keep = form.querySelector('input[name="edit-access"]');
+    if (locked && !keep) { keep = document.createElement('input'); keep.type = 'hidden'; keep.name = 'edit-access'; form.appendChild(keep); }
+    if (keep) { if (locked) keep.value = d.access || 'staff'; else keep.remove(); }
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-employee]'); if (!b) return;
+    const d = JSON.parse(b.dataset.employee);
+    form.action = d.action;
+    form.querySelector('h3').nextElementSibling.textContent = d.name;
+    ['first_name', 'last_name', 'email', 'phone', 'job_title', 'start_date', 'salary'].forEach(k => { $(k).value = d[k]; });
+    $('access').value = d.access || 'staff';
+    lockAccess(d);
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    form.querySelectorAll('[data-field]').forEach(el => el.classList.remove('[&_.input]:border-bad'));
+  }, true);
+  const editing = JSON.parse(document.getElementById('editingEmployee').textContent);
+  if (editing) lockAccess(editing);
+})();
+</script>

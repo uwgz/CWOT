@@ -1,0 +1,37 @@
+{# The page a "choose a password" email link opens (business users, CountWell Personal and the platform administrator). #}
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, eye_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% block card %}
+{% if account is none %}
+  <div class="text-center">
+    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-bad-soft text-bad [&_svg]:size-7">{{ icon('clock') }}</div>
+    <h1 class="{{ h1_cls }}">This link doesn't work any more</h1>
+    {% if personal %}
+    <p class="{{ sub_cls }}">Reset links work for {{ config.PASSWORD_RESET_MINUTES }} minutes and links for a new account for
+      {{ invite_days }} days, each only once. Ask for a new one with “Forgot password?” on the sign-in page.</p>
+    {% else %}
+    <p class="{{ sub_cls }}">Reset links work for {{ config.PASSWORD_RESET_MINUTES }} minutes and only once. Ask for a new one —
+      {% if platform %}from the platform sign-in page{% else %}enter your business username, then click “Forgot password?”{% endif %}.</p>
+    {% endif %}
+    <a class="{{ primary_cls }}" href="{{ again_url }}">Ask for a new link</a>
+  </div>
+{% else %}
+<form method="post" novalidate autocomplete="off" data-loading="Saving…">
+  {{ form.hidden_tag() }}
+  <h1 class="{{ h1_cls }}">Choose a new password</h1>
+  <p class="{{ sub_cls }}">{% if name %}Hi {{ name }}, pick{% else %}Pick{% endif %} a password you don't use anywhere else.
+    At least 8 characters, with a letter and a number.</p>
+  {% for f in (form.new_password, form.confirm_password) %}
+  <div class="{{ field_cls }}">
+    {{ f.label }}
+    <div class="{{ inp_cls }}">{{ icon('lock') }}{{ f(placeholder="••••••••", autocomplete="new-password", autofocus=loop.first) }}
+      <button type="button" class="{{ eye_cls }}" data-eye="{{ f.id }}" aria-label="Show or hide password">{{ icon('eye') }}</button>
+    </div>
+  </div>
+  {% endfor %}
+  <div class="{{ err_cls }}">{% set errs = form.new_password.errors|list + form.confirm_password.errors|list %}{% if errs %}{{ errs[0] }}{% endif %}</div>
+  <button class="{{ primary_cls }}" type="submit">Save new password</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block foot %}<a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('platform.login') if platform else url_for('personal.auth.login') if personal else url_for('auth.login') }}">← Back to sign in</a>{% endblock %}

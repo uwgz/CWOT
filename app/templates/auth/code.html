@@ -1,0 +1,76 @@
+{# Second step of every sign-in: the 6-digit code sent by email (business, CountWell Personal, platform). #}
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% block title %}Enter your code{% endblock %}
+{% block card %}
+<form method="post" novalidate autocomplete="off" data-loading="Checking…" id="codeForm">
+  {{ form.hidden_tag() }}
+  <div class="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-brand-soft text-brand [&_svg]:size-7">{{ icon('lock') }}</div>
+  <h1 class="{{ h1_cls }} text-center">Check your email</h1>
+  <p class="{{ sub_cls }} text-center">{{ _m('We sent a 6-digit code to {email}. Enter it to finish signing in. It works for {minutes} minutes.', email=bold(email), minutes=config.LOGIN_CODE_MINUTES) }}</p>
+  {% if shown_code %}
+  <div class="mb-4 rounded-xl border border-warn/30 bg-warn-soft px-3.5 py-3 text-xs leading-relaxed text-warn">{{ shown_code }}</div>
+  {% endif %}
+  {% set errs = error and [error] or form.code.errors|list %}
+  <div class="{{ field_cls }}">
+    <label for="{{ form.code.id }}">{{ _(form.code.label.text) }}</label>
+    {# six boxes with the real field invisibly on top (typing, pasting and code suggestions work); the last digit
+       signs in #}
+    <div class="relative grid grid-cols-6 gap-2 sm:gap-3" data-code-boxes>
+      {% for i in range(6) %}
+      <div class="grid h-14 place-items-center rounded-xl border bg-subtle font-mono text-2xl font-semibold text-ink transition
+                  {{ 'border-bad' if errs else 'border-line' }}
+                  data-[on]:border-brand data-[on]:ring-3 data-[on]:ring-brand-soft" data-box></div>
+      {% endfor %}
+      {# after a wrong code the boxes start empty again #}
+      {{ form.code(value="" if errs else (form.code.data or ""), inputmode="numeric", autocomplete="one-time-code", maxlength="6", pattern="[0-9]*", autofocus=true,
+          class_="absolute inset-0 h-full w-full cursor-text bg-transparent text-base text-transparent caret-transparent opacity-0 outline-none",
+          **{"aria-describedby": "codeError"}) }}
+    </div>
+  </div>
+  <div class="{{ err_cls }} mt-1" id="codeError" role="alert">{% if errs %}{{ _(errs[0]) }}{% endif %}</div>
+  <button class="{{ primary_cls }}" type="submit">Sign in</button>
+</form>
+<form method="post" action="{{ resend_url }}" class="mt-3 text-center text-xs text-muted">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ _m('Nothing after a minute? Look in {spam}, or {resend}.', spam=bold(_('Spam')), resend=html('<button type="submit" class="font-semibold text-brand hover:underline">{}</button>', _('send a new code'))) }}
+</form>
+<script>
+(function () {
+  // The six digit boxes: show what is typed, light up the next box, and sign in as soon as the 6th digit is in
+  const form = document.getElementById('codeForm'), wrap = form && form.querySelector('[data-code-boxes]');
+  if (!wrap) return;
+  const input = wrap.querySelector('input'), boxes = wrap.querySelectorAll('[data-box]');
+  let sent = false;
+  function draw() {
+    const v = input.value, focused = document.activeElement === input;
+    boxes.forEach((b, i) => {
+      b.textContent = v[i] || '';
+      b.toggleAttribute('data-on', focused && (i === Math.min(v.length, 5)));
+    });
+  }
+  const error = document.getElementById('codeError');
+  input.addEventListener('input', () => {
+    const v = input.value.replace(/\D/g, '').slice(0, 6);
+    if (error && error.textContent.trim()) {             // typing again: the red "wrong code" goes away
+      error.textContent = '';
+      boxes.forEach(b => { b.classList.remove('border-bad'); b.classList.add('border-line'); });
+    }
+    if (v !== input.value) input.value = v;
+    draw();
+    if (v.length === 6 && !sent) {
+      sent = true;
+      input.blur(); draw();
+      if (form.requestSubmit) form.requestSubmit(); else form.submit();
+    } else if (v.length < 6) sent = false;
+  });
+  input.addEventListener('focus', draw);
+  input.addEventListener('blur', draw);
+  // keep the cursor at the end, so a digit is never typed into the middle
+  input.addEventListener('keydown', () => { const n = input.value.length; input.setSelectionRange(n, n); });
+  input.value = input.value.replace(/\D/g, '').slice(0, 6);
+  draw();
+})();
+</script>
+{% endblock %}
+{% block foot %}<a class="font-semibold text-brand no-underline hover:underline" href="{{ back_url }}">← Back to sign in</a>{% endblock %}

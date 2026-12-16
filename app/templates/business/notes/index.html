@@ -1,0 +1,247 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, delete_with_confirmation %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{# One node of a formula tree (notes/trees.py) and what it is made of, down to what is typed in #}
+{% macro tree_node(n) -%}
+  <li>
+    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+      {{ n.f|math }}
+      <span class="text-[12.5px] text-muted">{{ _(n.say) }}</span>
+      {% if n.mark %}{% set kind = n.mark.split(':')[0] %}
+        <span class="rounded-md border border-line bg-surface px-1.5 py-px text-[11px] font-semibold
+                     {{ 'text-brand' if kind == 'typed' else 'text-warn' if kind == 'choice' else 'text-muted' }}"
+              data-tip="{{ _(marks[kind][1]) }}">{{ marks[kind][0] }}{% if kind == 'see' %} {{ _(tree_titles[n.mark.split(':')[1]]) }}{% endif %}</span>
+      {% endif %}
+    </div>
+    {% if n.kids %}<ul>{% for k in n.kids %}{{ tree_node(k) }}{% endfor %}</ul>{% endif %}
+  </li>
+{%- endmacro %}
+{% block content %}
+{# ---- Quote of the day, then the business's own quotes (5 shown; managers manage them below) ---- #}
+{% if quote %}
+<figure class="card mb-3 flex min-w-0 items-start gap-3.5 border-l-4 border-l-[#f59e0b] print:hidden">
+  <span class="grid size-10 flex-none place-items-center rounded-xl bg-[#fef3c7] text-[#b45309] [&_svg]:size-[19px]" aria-hidden="true">{{ icon('sparkle') }}</span>
+  <div class="min-w-0">
+    <div class="text-[11px] font-semibold uppercase tracking-wide text-muted">Quote of the day</div>
+    <blockquote class="mt-1 font-serif text-[17px] italic leading-relaxed text-ink">“{{ quote.text }}”</blockquote>
+    {% if quote.author %}<figcaption class="mt-1 text-[13px] text-muted">— {{ quote.author }}</figcaption>{% endif %}
+  </div>
+</figure>
+{% endif %}
+
+{% if my_quotes or can_edit_quotes %}
+<section class="card mb-3 min-w-0 print:hidden" id="ourQuotes">
+  <div class="mb-1.5 flex items-center gap-2">
+    <h2 class="text-[11px] font-semibold uppercase tracking-wide text-muted">Our quotes{% if my_quotes %} · {{ my_quotes|length }}{% endif %}</h2>
+    {% if can_edit_quotes %}
+    <button type="button" class="btn btn-sm btn-pri ml-auto" data-open-modal="quoteModal" data-quote="" {% if my_quotes|length >= max_own %}disabled data-tip="That is the most: {{ max_own }}"{% endif %}>{{ icon('plus') }}Add quote</button>
+    {% endif %}
+  </div>
+  {% if my_quotes %}
+  <ul class="flex flex-col">
+    {% for q in my_quotes %}
+    <li class="group flex items-start gap-2 border-b border-line py-2 last:border-b-0" {% if loop.index > 5 %}hidden data-more-quote{% endif %}>
+      <div class="min-w-0 flex-1">
+        <div class="font-serif text-[14.5px] italic leading-snug text-ink">“{{ q.text }}”</div>
+        <div class="mt-0.5 text-xs text-faint">{% if q.author %}— {{ q.author }} · {% endif %}added by {{ q.created_by_name or '—' }}, {{ q.created_at|short_date }}</div>
+      </div>
+      {% if can_edit_quotes %}
+      <div class="row-actions flex flex-none items-center gap-0.5">
+        <button type="button" class="icon-btn" data-open-modal="quoteModal" aria-label="Edit this quote" data-menu-label="{{ _('Edit') }}"
+                data-quote='{{ {"action": url_for("notes.edit_quote", qid=q.id), "text": q.text, "author": q.author or ""}|tojson }}'>{{ icon('edit') }}</button>
+        {{ delete_with_confirmation(url_for('notes.delete_quote', qid=q.id),
+                                    'Delete this quote?',
+                                    explain="It won't be the quote of the day any more.",
+                                    name='Delete',
+                                    tip='Delete',
+                                    form_class=none,
+                                    button_class='icon-btn hover:text-bad') }}
+      </div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if my_quotes|length > 5 %}
+  <button type="button" class="mt-1 text-xs font-semibold text-brand hover:underline" data-show-quotes
+          data-less="Show fewer">Show all {{ my_quotes|length }}</button>
+  {% endif %}
+  {% else %}
+  <p class="text-[13px] leading-relaxed text-muted">Add your own quotes: each day one of them is the quote of the day, for everyone in the business, by notification and email.</p>
+  {% endif %}
+</section>
+{% endif %}
+<div data-print-only hidden class="mb-4 border-b border-line pb-3">
+  <div class="text-lg font-bold">{{ current_business.name }} — CountWell Notes</div>
+  <div class="text-xs text-muted">How every figure is worked out · printed {{ None|pretty_date }} by {{ current_user.full_name }}</div>
+</div>
+{% call page_head('Notes', 'What every page and term means') %}
+  <button type="button" class="btn" data-noprint onclick="window.print()" data-tip="Print, or choose “Save as PDF” as the printer">{{ icon('download') }}Print / PDF</button>
+  <label data-noprint class="flex h-[34px] w-[260px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand [&_svg]:size-4">
+    {{ icon('search') }}<input type="search" id="noteSearch" placeholder="Search a term, e.g. burn rate" aria-label="Search notes"
+                                class="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none">
+  </label>
+{% endcall %}
+
+<div class="grid grid-cols-1 gap-4 lg:grid-cols-[220px_1fr] print:block">
+  <nav class="lg:sticky lg:top-0 lg:self-start" aria-label="Contents" data-noprint>
+    <div class="card p-2">
+      {% for s in guide %}
+        <a href="#{{ s.id }}" data-toc="{{ s.id }}"
+           class="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] text-ink no-underline hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted
+                  data-on:bg-brand-soft data-on:font-semibold data-on:text-brand data-on:[&_svg]:text-brand">{{ icon(s.icon) }}{{ _(s.title) }}</a>
+      {% endfor %}
+    </div>
+  </nav>
+
+  <div class="flex min-w-0 flex-col gap-4" id="noteSections">
+    {% for s in guide %}
+    <section id="{{ s.id }}" class="card scroll-mt-4" data-section>
+      <div class="mb-1 flex items-center gap-2.5">
+        <span class="grid size-8 place-items-center rounded-lg bg-brand-soft text-brand [&_svg]:size-[18px]">{{ icon(s.icon) }}</span>
+        <h3 class="text-base font-semibold">{{ _(s.title) }}</h3>
+      </div>
+      <p class="mb-3 text-[13px] leading-relaxed text-muted">{{ _(s.intro) }}</p>
+      {% if s.id == 'loss-capacity' and cap %}{% include "business/notes/_loss_numbers.html" %}{% endif %}
+      <dl class="divide-y divide-line">
+        {% for t in s.terms %}
+        <div id="{{ t.id }}" class="scroll-mt-4 py-3 target:-mx-2 target:rounded-lg target:bg-brand-soft target:px-2"
+             data-term="{{ (_(t.term) ~ ' ' ~ _(t.text) ~ ' ' ~ t.term ~ ' ' ~ ((t.formula or [])|join(' ')|math_plain) ~ ' '
+                           ~ ((t.where or [])|map('last')|join(' ')) ~ ' ' ~ (tree_words(t.tree.root)|join(' ')|math_plain if t.tree else ''))|lower }}"
+             {% if t.tree %}data-print-avoid{% endif %}>
+          <dt class="text-sm font-semibold">{{ _(t.term) }}</dt>
+          {% if t.text %}<dd class="mt-1 text-[13px] leading-relaxed text-ink/85">{{ _(t.text) }}</dd>{% endif %}
+          {% if t.tree %}
+          <dd class="mt-2 overflow-x-auto rounded-lg border border-line bg-subtle px-4 py-3 text-ink">
+            <ul class="ftree">{{ tree_node(t.tree.root) }}</ul>
+            {% if t.tree.after %}
+            <div class="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">
+              {% for eq in t.tree.after %}<div>{{ eq|math }}</div>{% endfor %}
+            </div>
+            {% endif %}
+          </dd>
+          {% endif %}
+          {% if t.formula %}
+          <dd class="mt-2.5 rounded-lg border border-line bg-subtle px-4 py-2.5 text-ink">
+            <div class="flex flex-col gap-0.5 overflow-x-auto">
+              {% for eq in t.formula %}<div>{{ eq|math }}</div>{% endfor %}
+            </div>
+            {% if t.where %}
+            <div class="mt-2 border-t border-line pt-2">
+              <div class="mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">where</div>
+              <dl class="grid grid-cols-[auto_1fr] items-baseline gap-x-3 gap-y-1 text-[13px]">
+                {% for sym, meaning in t.where %}
+                  <dt class="text-right">{{ sym|math }}</dt><dd class="text-ink/85">{{ _(meaning) }}</dd>
+                {% endfor %}
+              </dl>
+            </div>
+            {% endif %}
+          </dd>
+          {% endif %}
+          {% if t.example %}<dd class="mt-2 text-xs text-muted"><b class="text-ink">Example:</b> {{ _(t.example) }}</dd>{% endif %}
+        </div>
+        {% endfor %}
+      </dl>
+    </section>
+    {% endfor %}
+    <p id="noteNone" class="card text-[13px] text-muted" hidden>Nothing matches “<span></span>”.</p>
+  </div>
+</div>
+
+<script>
+/* Contents: the section you picked (or are reading) is highlighted in blue */
+(function () {
+  const links = [...document.querySelectorAll('[data-toc]')];
+  const sections = links.map(a => document.getElementById(a.dataset.toc)).filter(Boolean);
+  let clickedAt = 0;
+  function select(id) {
+    links.forEach(a => { const on = a.dataset.toc === id; a.toggleAttribute('data-on', on); on ? a.setAttribute('aria-current', 'location') : a.removeAttribute('aria-current'); });
+  }
+  function sectionOf(id) {                      // a link to a term (#cash-on-hand) selects its section
+    const el = id && document.getElementById(id);
+    const sec = el && el.closest('[data-section]');
+    return sec ? sec.id : null;
+  }
+  function onScroll() {
+    if (Date.now() - clickedAt < 800) return;   // let a click's jump finish first
+    const visible = sections.filter(s => !s.hidden);
+    let current = visible[0];
+    visible.forEach(s => { if (s.getBoundingClientRect().top < 160) current = s; });
+    if (current) select(current.id);
+  }
+  links.forEach(a => a.addEventListener('click', () => { clickedAt = Date.now(); select(a.dataset.toc); }));
+  window.addEventListener('hashchange', () => { const id = sectionOf(location.hash.slice(1)); if (id) { clickedAt = Date.now(); select(id); } });
+  document.addEventListener('scroll', onScroll, { capture: true, passive: true });   // the page scrolls inside the app frame
+  select(sectionOf(location.hash.slice(1)) || (sections[0] && sections[0].id));
+})();
+
+(function () {
+  const box = document.getElementById('noteSearch'), none = document.getElementById('noteNone');
+  box.addEventListener('input', () => {
+    const words = box.value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    document.querySelectorAll('[data-section]').forEach(sec => {
+      let any = false;
+      sec.querySelectorAll('[data-term]').forEach(t => {
+        const ok = words.every(w => t.dataset.term.includes(w) || sec.querySelector('h3').textContent.toLowerCase().includes(w));
+        t.hidden = !ok; any = any || ok;
+      });
+      sec.hidden = !any; shown += any;
+    });
+    none.hidden = shown > 0;
+    none.querySelector('span').textContent = box.value.trim();
+  });
+})();
+</script>
+{# ---- Add / edit a quote (managers and administrators) ---- #}
+{% if can_edit_quotes %}
+{% call modal('quoteModal', false, action=url_for('notes.add_quote'), size='narrow', attrs='id="quoteForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Add quote', 'Each day one of your quotes is the quote of the day', 'sparkle', '#f59e0b') }}
+  <div class="m-body flex flex-col gap-3.5">
+    <div class="flex flex-col gap-[5px]">
+      <label for="quoteText" class="{{ label_cls }}">Quote</label>
+      <textarea id="quoteText" name="text" class="input h-24 resize-y py-2" maxlength="400" required placeholder="e.g. Serve every customer as if they were the only one."></textarea>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="quoteAuthor" class="{{ label_cls }}">Who said it <span class="font-normal text-faint">(optional)</span></label>
+      <input id="quoteAuthor" name="author" class="input" maxlength="120" placeholder="e.g. Our founder, or a proverb">
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri" id="quoteSubmit">{{ icon('check') }}<span>Add quote</span></button>
+  </div>
+{% endcall %}
+{% endif %}
+<script>
+(function () {
+  {% if can_edit_quotes %}
+  // Add quote (data-quote="") or a quote's Edit button (data-quote='{...}') fills the pop-up (managers only)
+  const form = document.getElementById('quoteForm');
+  if (form) {
+    const addUrl = form.action, text = form.querySelector('[name=text]'), author = form.querySelector('[name=author]');
+    document.addEventListener('click', e => {
+      const b = e.target.closest('[data-open-modal="quoteModal"][data-quote]'); if (!b) return;
+      const q = b.dataset.quote ? JSON.parse(b.dataset.quote) : null;
+      form.action = q ? q.action : addUrl;
+      text.value = q ? q.text : ''; author.value = q ? q.author : '';
+      form.closest('.modal-bg').querySelector('h3').textContent = q ? 'Edit quote' : 'Add quote';
+      document.querySelector('#quoteSubmit span').textContent = q ? 'Save' : 'Add quote';
+      setTimeout(() => text.focus(), 0);
+    }, true);
+    form.addEventListener('submit', e => { if (!text.value.trim()) { e.preventDefault(); text.focus(); } });
+  }
+  {% endif %}
+  // "Show all" opens the quotes after the first 5
+  const more = document.querySelector('[data-show-quotes]');
+  if (more) {
+    const all = more.textContent;
+    more.addEventListener('click', () => {
+      const open = more.dataset.open !== '1';
+      document.querySelectorAll('[data-more-quote]').forEach(li => { li.hidden = !open; });
+      more.dataset.open = open ? '1' : ''; more.textContent = open ? more.dataset.less : all;
+    });
+  }
+})();
+</script>
+{% endblock %}

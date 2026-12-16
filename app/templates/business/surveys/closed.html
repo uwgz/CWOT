@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{# The link of a closed survey (or of a business that is switched off). What was typed stays on the phone. #}
+{% block title %}{{ survey.title }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block body %}
+<main class="flex min-h-dvh flex-col bg-page px-4 py-6 sm:py-10">{# business name at the top; the rest in the middle of the space under it #}
+  <div class="mx-auto flex w-full flex-1 max-w-[640px] flex-col gap-3">
+    {% include "business/surveys/_public_head.html" %}
+    <div class="my-auto flex flex-col gap-3 pt-6">
+    <div class="card flex flex-col items-center gap-2 py-10 text-center">
+      <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-hover text-muted [&_svg]:size-[26px]">{{ icon('lock') }}</div>
+      <h1 class="text-xl font-bold tracking-tight">This survey is closed</h1>
+      <p class="max-w-[420px] text-[14px] text-muted">“{{ survey.title }}” no longer takes answers. If you think it should, contact {{ business.name }}.</p>
+    </div>
+    </div>
+  </div>
+</main>
+{% endblock %}

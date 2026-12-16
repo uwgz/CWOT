@@ -1,0 +1,151 @@
+{# Payment details (documents/payments.py): owners and administrators see the whole number; "+ Cash transfer" saves
+   one with the password and an emailed code. #}
+{% from "_ui.html" import card_head, hint, delete_with_confirmation %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+<div class="card mb-4">
+  {% call card_head('Payment details') %}
+    <button type="button" class="btn btn-sm" data-open-modal="payDetailModal">{{ icon('plus') }}<span class="hidden sm:inline">{{ _('Cash transfer') }}</span></button>
+  {% endcall %}
+  {% if pay_details %}
+  <div class="tbl"><table>
+    <thead><tr><th>{{ _('Whose') }}</th><th>{{ _('Type') }}</th><th>{{ _('Number') }}</th><th>{{ _('Name on the account') }}</th><th>{{ _('Added') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for d in pay_details %}
+      <tr>
+        <td><b>{{ d.whose }}</b>{% if d.business %} <span class="badge badge-brand ml-1">{{ _('Business') }}</span>{% endif %}</td>
+        <td>{{ d.kind }}</td>
+        <td class="font-mono text-[13px]">
+          {% if d.whole %}
+            <span data-secret data-whole="{{ d.whole }}" data-short="{{ d.shown }}">{{ d.shown }}</span>
+            <button type="button" class="ml-1 align-middle text-faint hover:text-ink [&_svg]:size-4 row-keep" data-reveal aria-label="{{ _('Show the whole number') }}">{{ icon('eye') }}</button>
+          {% else %}{{ d.shown }}{% endif %}
+        </td>
+        <td>{{ d.holder or '—' }}</td>
+        <td class="text-xs text-muted">{{ d.added|short_date }}{% if d.by %}<br>{{ d.by }}{% endif %}</td>
+        <td class="row-actions">
+          {% if d.can_remove %}
+          {{ delete_with_confirmation(url_for('documents.delete_payment_detail', detail_id=d.id),
+                                      _m('Remove {what}?', what=d.kind ~ ' ' ~ d.shown),
+                                      explain=_m('The payment details of {whose} are removed. You can add them again later.', whose=d.whose),
+                                      ok=_('Remove'), name=_('Remove'), button_class='icon-btn hover:text-bad') }}
+          {% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="{{ hint }}">{{ _('No payment details yet. Add a bank account, a MoMo number … with + Cash transfer: salaries can then be paid to them.') }}</p>
+  {% endif %}
+</div>
+
+{# + Cash transfer: whose, the type (type to search, Add when it isn't there), the number, the password #}
+{% call modal('payDetailModal', false, action=url_for('documents.add_payment_detail'), size='narrow', attrs='data-loading="Sending a code…" id="payDetailForm" autocomplete="off"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Cash transfer', 'Where money can be sent. Saved with your password and a code from your email.', 'wallet', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    <div class="flex flex-col gap-[5px]">
+      <label for="payOwner" class="{{ label_cls }}">{{ _('Whose') }}</label>
+      <select id="payOwner" name="owner" class="input" {{ 'disabled' if pay_owners|length == 1 }}>
+        {% for key, name in pay_owners %}<option value="{{ key }}">{{ name }}</option>{% endfor %}
+      </select>
+      {% if pay_owners|length == 1 %}<input type="hidden" name="owner" value="{{ pay_owners[0][0] }}">{% endif %}
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="payKind" class="{{ label_cls }}">{{ _('Type') }}</label>
+      <div class="relative">
+        <div class="flex gap-1.5">
+          <input id="payKind" name="kind" class="input flex-1" maxlength="40" required placeholder="{{ _('Bank, MoMo, e-Cash, PayPal …') }}" autocomplete="off" role="combobox" aria-expanded="false">
+          <button type="button" class="btn" data-kind-add hidden><span class="hidden sm:inline">{{ _('Add') }}</span><span class="sm:hidden">+</span></button>
+        </div>
+        <div class="cw-to-list" data-kind-list hidden></div>
+      </div>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="payNumber" class="{{ label_cls }}" data-number-label>{{ _('Number') }}</label>
+      <input id="payNumber" name="number" class="input" maxlength="80" required autocomplete="off" spellcheck="false">
+      <div class="text-[11px] text-faint" data-number-hint>{{ _('The account number, the phone number, or the email or username.') }}</div>
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="payHolder" class="{{ label_cls }}">{{ _('Name on the account') }} <span class="font-normal text-faint">({{ _('if it is different') }})</span></label>
+      <input id="payHolder" name="holder" class="input" maxlength="120" autocomplete="off">
+    </div>
+    <div class="flex flex-col gap-[5px]">
+      <label for="payPassword" class="{{ label_cls }}">{{ _('Your password') }}</label>
+      <input id="payPassword" name="password" type="password" class="input" required autocomplete="current-password">
+      <div class="text-[11px] text-faint">{{ _('Then we email you a 6-digit code to finish.') }}</div>
+    </div>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ _('Continue') }}</button>
+  </div>
+{% endcall %}
+
+{# Step 2: the code from the email #}
+{% call modal('payCodeModal', pay_code_open, action=url_for('documents.confirm_payment_detail'), size='narrow', attrs='data-loading="Checking…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Enter the code', 'We emailed you a 6-digit code', 'lock', '#10b981') }}
+  <div class="m-body flex flex-col gap-2">
+    <input name="code" class="input text-center font-mono text-2xl tracking-[.4em]" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="••••••" autofocus>
+  </div>
+  <div class="m-foot">
+    <button type="submit" formaction="{{ url_for('documents.cancel_payment_detail') }}" formnovalidate class="btn">{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ _('Save') }}</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  // the whole number: shown only while the eye is pressed on (its owner and administrators have it on the page)
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-reveal]'); if (!b) return;
+    const s = b.parentElement.querySelector('[data-secret]');
+    const on = s.textContent === s.dataset.whole;
+    s.textContent = on ? s.dataset.short : s.dataset.whole;
+  });
+  // Type: type to search the kinds; one that isn't there yet: Add (+ on a phone), then it is the one chosen
+  const form = document.getElementById('payDetailForm'); if (!form) return;
+  const box = form.querySelector('#payKind'), list = form.querySelector('[data-kind-list]'), add = form.querySelector('[data-kind-add]');
+  const hint = form.querySelector('[data-number-hint]'), label = form.querySelector('[data-number-label]');
+  const kinds = {{ pay_kinds|tojson }};
+  const W = {{ {"bank": _("Account number"), "phone": _("Phone number"), "other": _("Number, email or username"),
+               "bank_h": _("The bank account number."), "phone_h": _("The phone number the money goes to."),
+               "other_h": _("The account number, the phone number, or the email or username.")}|tojson }};
+  const plain = t => (t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  let active = 0, shown = [];
+  function numberWords() {
+    const k = plain(box.value);
+    const w = k === 'bank' ? 'bank' : (k === 'momo' || k.includes('mobile') || k.includes('airtel')) ? 'phone' : 'other';
+    label.textContent = W[w]; hint.textContent = W[w + '_h'];
+  }
+  function draw() {
+    const q = plain(box.value.trim());
+    shown = kinds.filter(k => !q || plain(k).includes(q));
+    const exact = kinds.some(k => plain(k) === q);
+    add.hidden = !q || exact;
+    active = Math.min(active, Math.max(0, shown.length - 1));
+    list.innerHTML = shown.map((k, i) => `<button type="button" class="cw-to-opt${i === active ? ' on' : ''}" data-kind="${i}"><b>${k.replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]))}</b></button>`).join('');
+    const open = document.activeElement === box && shown.length > 0;
+    list.hidden = !open; box.setAttribute('aria-expanded', open ? 'true' : 'false');
+    numberWords();
+  }
+  function choose(k) { box.value = k; list.hidden = true; add.hidden = true; numberWords(); form.querySelector('#payNumber').focus(); }
+  box.addEventListener('input', () => { active = 0; draw(); });
+  box.addEventListener('focus', draw);
+  box.addEventListener('blur', () => setTimeout(() => { list.hidden = true; }, 150));
+  box.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, shown.length - 1); draw(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); draw(); }
+    else if (e.key === 'Enter') { if (!list.hidden && shown[active]) choose(shown[active]); else if (!add.hidden) add.click(); }
+    else return;
+    e.preventDefault();
+  });
+  list.addEventListener('mousedown', e => e.preventDefault());
+  list.addEventListener('click', e => { const b = e.target.closest('[data-kind]'); if (b) choose(shown[+b.dataset.kind]); });
+  add.addEventListener('click', () => {
+    const k = box.value.trim().replace(/\s+/g, ' '); if (!k) return;
+    if (!kinds.some(x => plain(x) === plain(k))) kinds.push(k);   // in the list from now on (for everyone once saved)
+    choose(k);
+  });
+})();
+</script>

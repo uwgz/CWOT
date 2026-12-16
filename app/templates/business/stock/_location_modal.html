@@ -1,0 +1,27 @@
+{# Add a location, or rename one (managers). Opened from buttons with data-location='{"id": …, "name": …}'. #}
+{% from "_form.html" import field, modal, modal_head %}
+{% set lf = location_form %}
+{% call modal('locationModal', open_modal == 'locationModal', action=url_for('stock.save_location'), size='narrow', attrs='data-loading="Saving…" id="locationForm"') %}
+  {{ lf.hidden_tag() }}
+  {{ modal_head('Location', 'A place where stock is kept: a shelf, a room, a fridge…', 'box', '#3b82f6') }}
+  <div class="m-body">
+    {{ field(lf.name, placeholder="e.g. Shelf A") }}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('locationForm'); if (!form) return;
+  const id = form.querySelector('[name="loc-location_id"]'), name = form.querySelector('[name="loc-name"]');
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-location]'); if (!b) return;
+    const d = JSON.parse(b.dataset.location);
+    id.value = d.id; name.value = d.name;
+    form.querySelectorAll('[data-error]').forEach(el => el.remove());
+    form.querySelectorAll('[data-field]').forEach(el => el.classList.remove('[&_.input]:border-bad'));
+  }, true);
+})();
+</script>

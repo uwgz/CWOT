@@ -1,0 +1,89 @@
+{# Platform → Settings: contact details, prices and social pages; no defaults; used everywhere within a minute. #}
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, asks_first %}
+{% from "_form.html" import label_cls, fgrid %}
+{% block title %}Settings · Platform{% endblock %}
+{% block page %}
+{% call page_head('Settings', 'Contact details, prices and social media — used on the website, by Flora and in billing') %}{% endcall %}
+
+<form method="post" action="{{ url_for('platform.settings_save') }}" class="flex flex-col gap-4" data-loading="Saving…"
+      data-settings data-currency-now="{{ currency_now }}" data-payments="{{ '1' if payments_recorded else '' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if problems %}<p class="rounded-lg bg-bad-soft px-3 py-2 text-[13px] font-semibold text-bad" role="alert">Some settings need a look: see below.</p>{% endif %}
+
+  {% for group, title, about in groups %}
+  <section class="card">
+    <h2 class="text-[15px] font-bold">{{ title }}</h2>
+    <p class="mt-0.5 text-[13px] text-muted">{{ about }}</p>
+    <div class="{{ fgrid }} mt-3">
+      {% for s in settings if s.group == group %}
+      <label class="flex flex-col gap-[5px] {{ 'sm:col-span-2' if s.kind in ('text', 'long') }}">
+        <span class="{{ label_cls }}">{{ s.label }}</span>
+        {% if s.kind == 'currency' %}
+        <select name="{{ s.key }}" class="input" data-currency>
+          <option value="" {{ 'selected' if not values[s.key] }}>— Not set —</option>
+          {% for code, name in currencies.items() %}<option value="{{ code }}" {{ 'selected' if values[s.key] == code }}>{{ code }} — {{ name }}</option>{% endfor %}
+        </select>
+        {% elif s.kind == 'switch' %}
+        <select name="{{ s.key }}" class="input">
+          <option value="" {{ 'selected' if not values[s.key] }}>Off</option>
+          <option value="on" {{ 'selected' if values[s.key] == 'on' }}>On</option>
+        </select>
+        {% elif s.kind == 'long' %}
+        <textarea name="{{ s.key }}" class="input" rows="3" maxlength="1000" placeholder="{{ s.placeholder }}">{{ values[s.key] }}</textarea>
+        {% else %}
+        <input name="{{ s.key }}" class="input" value="{{ values[s.key] }}" placeholder="{{ s.placeholder }}" maxlength="300"
+               {% if s.kind == 'email' %}type="email" autocomplete="off"{% elif s.kind == 'phone' %}type="tel"{% elif s.kind == 'url' %}type="url"{% elif s.kind in ('fee', 'optional_fee') %}inputmode="decimal"{% endif %}>
+        {% endif %}
+        {% if problems[s.key] %}<small class="text-[12px] font-semibold text-bad" role="alert">{{ problems[s.key] }}</small>
+        {% elif s.hint %}<small class="text-[12px] text-faint">{{ s.hint }}</small>{% endif %}
+      </label>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+
+  <div class="flex items-center justify-between gap-3">
+    <p class="text-[12px] text-faint">Saved values are used on every server within a minute. Empty stays empty: nothing is taken from .env (secrets — passwords, keys, the database — stay there).</p>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save settings</button>
+  </div>
+</form>
+
+{# CountWell Personal's exchange rates (app/utils/fx.py): fetched once a day; here, now #}
+<section class="card mt-4 flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <h2 class="text-[15px] font-bold">Exchange rates</h2>
+    <p class="mt-0.5 text-[13px] text-muted">
+      CountWell Personal converts each person's currencies with them.
+      {% if rates_as_of %}Last updated {{ rates_as_of.strftime('%d %b %Y, %H:%M') }} UTC.
+      {% else %}<b class="text-warn">Never updated: the built-in rates are in use.</b>{% endif %}
+      They update by themselves once a day{{ '' if cron_set else ' (on the first page opened each day: CRON_SECRET is not set)' }}.
+    </p>
+  </div>
+  <form method="post" action="{{ url_for('platform.settings_rates') }}" data-loading="Updating…">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn">{{ icon('refresh') }}Update exchange rates now</button>
+  </form>
+</section>
+<script>
+(function () {
+  // Changing the currency: Save asks first, and says what happens to the payments already recorded
+  var form = document.querySelector('[data-settings]'); if (!form) return;
+  var select = form.querySelector('[data-currency]'), before = form.dataset.currencyNow;
+  function set(title, ok, text) { form.dataset.confirm = title; form.dataset.confirmOk = ok; form.dataset.confirmText = text; }
+  function ask() {
+    var to = select.value;
+    if (before && to !== before) {
+      var kept = form.dataset.payments ? 'Payments already recorded stay in ' + before + '. ' : '';
+      var cleared = 'Prices agreed with a business or person are cleared: everyone pays the prices written here. ';
+      if (to) set('Change the currency from ' + before + ' to ' + to + '?', 'Change currency',
+                  kept + cleared + 'Check the prices are written in ' + to + ', and tell people with an announcement.');
+      else set('Remove the currency?', 'Remove currency',
+               kept + cleared + 'No payment can be recorded until a currency is set again.');
+    } else { delete form.dataset.confirm; delete form.dataset.confirmOk; delete form.dataset.confirmText; }
+  }
+  select.addEventListener('change', ask);
+  ask();                                        // (after a problem, the currency picked is still there)
+})();
+</script>
+{% endblock %}

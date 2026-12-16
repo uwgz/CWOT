@@ -1,0 +1,52 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, hint, asks_first %}
+
+{% block content %}
+{% call page_head(report.form.title, '') %}
+  <a class="btn" href="{{ url_for('workreports.index') }}">{{ icon('back') }}Back</a>
+  {% if editable %}<a class="btn btn-pri" href="{{ url_for('workreports.fill', code=report.form.code) }}">{{ icon('edit') }}Change</a>{% endif %}
+{% endcall %}
+
+<div class="mx-auto flex max-w-[760px] flex-col gap-3">
+  <div class="card flex items-center gap-3">
+    {{ user_avatar(report.user, '', report.user_name) if report.user else avatar(report.user_name or '?') }}
+    <div class="min-w-0 flex-1"><b class="block">{{ report.user_name }}</b>
+      <span class="text-xs text-muted">{{ report.period_label }} · {{ _('sent') }} {{ report.sent_at|time_ago }}{% if report.updated_at %} · {{ _('changed') }} {{ report.updated_at|time_ago }}{% endif %}</span></div>
+  </div>
+
+  {% set answered = report.form.questions|selectattr('id', 'in', report.answers.keys()|list)|list %}
+  {% for q in report.form.questions if q.id in report.answers %}
+    {% set a = report.answers[q.id] %}
+    <section class="card flex flex-col gap-1.5">
+      <h2 class="text-[13px] font-semibold text-muted">{{ _(q.label) }}</h2>
+      <div class="whitespace-pre-line text-[14px]">{% if a is string %}{{ a }}{% elif a is number %}{{ '{:,.10g}'.format(a) }}{% else %}{{ a|join(', ') }}{% endif %}</div>
+    </section>
+  {% endfor %}
+  {% if not answered %}<p class="{{ hint }} text-center">No typed answers: the report is in the files below.</p>{% endif %}
+
+  {% if report.files %}
+  <section class="card flex flex-col gap-3">
+    <h2 class="text-[13px] font-semibold text-muted">Photos and PDFs</h2>
+    <div class="grid gap-3 sm:grid-cols-2">
+    {% for f in report.files %}
+      {% if f.is_image %}
+        <a href="{{ url_for('workreports.file', code=f.code) }}" target="_blank" rel="noopener" class="block overflow-hidden rounded-xl border border-line">
+          <img src="{{ url_for('workreports.file', code=f.code) }}" alt="{{ f.filename }}" loading="lazy" class="max-h-[420px] w-full object-contain bg-subtle"></a>
+      {% else %}
+        <a href="{{ url_for('workreports.file', code=f.code) }}" target="_blank" rel="noopener" class="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:bg-hover">
+          <span class="grid size-10 flex-none place-items-center rounded-lg bg-bad-soft text-bad [&_svg]:size-5">{{ icon('file') }}</span>
+          <span class="min-w-0"><b class="block truncate text-[13px]">{{ f.filename }}</b><span class="text-xs text-muted">{{ f.size|file_size }}</span></span></a>
+      {% endif %}
+    {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if current_user.has_role('admin') %}
+  <form method="post" action="{{ url_for('workreports.delete_report', code=report.code) }}" class="self-end" {{ asks_first('Delete this report?', 'Delete', explain=report.user_name ~ " can send it again while the period isn't over.") }}>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <button type="submit" class="btn btn-sm text-bad">{{ icon('trash') }}Delete report</button>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,263 @@
+{% extends "personal/_base.html" %}
+{% block title %}Goal - CountWell One{% endblock %}
+{% block title_short %}Goal{% endblock %}
+{% block body %}
+    <div class="flex flex-wrap justify-between items-center gap-3 mb-8">
+        <p class="text-slate-500 text-sm">Track your progress towards your target</p>
+        <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm whitespace-nowrap" data-open="goal-modal">{{ _('Edit' if s.has_goal else '+ Set') }}<span class="hidden sm:inline"> goal</span></button>
+    </div>
+
+    {% if s.has_goal %}
+        <section class="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm mb-8">
+            <!-- What the goal is measured against: net worth (accounts, properties, loans) or account balances only -->
+            <div class="flex flex-wrap items-center gap-3 mb-6">
+                <form method="post" action="{{ url_for('personal.goals.mode') }}" class="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-sm">
+                    <button type="submit" name="cash_only" value="0" aria-pressed="{{ 'false' if s.cash_only else 'true' }}"
+                            class="px-3 py-1.5 rounded-md font-medium transition-colors {{ 'text-slate-500 hover:text-slate-700' if s.cash_only else 'bg-teal-700 text-white shadow-sm' }}">Net worth</button>
+                    <button type="submit" name="cash_only" value="1" aria-pressed="{{ 'true' if s.cash_only else 'false' }}"
+                            class="px-3 py-1.5 rounded-md font-medium transition-colors {{ 'bg-teal-700 text-white shadow-sm' if s.cash_only else 'text-slate-500 hover:text-slate-700' }}">Cash only</button>
+                </form>
+                <span class="text-xs text-slate-400">
+                    {% if s.cash_only %}Counting only your account balances. Properties and loans are left out.
+                    {% else %}Counting your net worth: accounts, properties and loans.{% endif %}
+                </span>
+            </div>
+
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-2xl font-bold text-slate-900">{{ s.progress|compact(base, true) }} of {{ s.goal|compact(base, true) }}</h2>
+                <strong class="text-2xl font-bold text-teal-700">{{ s.pct_text }}%</strong>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-4 mb-6 overflow-hidden">
+                <div class="bg-teal-700 h-4 rounded-full transition-all duration-500" style="width:{{ s.pct }}%"></div>
+            </div>
+            <div class="text-sm text-slate-600 leading-relaxed">
+                {% set span = _('the last day') if s.pace_days == 1 else _('the last {n} days', n=s.pace_days) %}
+                {% if s.reached %}
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <span class="text-emerald-700 font-medium"><i class="fa-solid fa-circle-check mr-1"></i>You have reached your goal.</span>
+                        <form method="post" action="{{ url_for('personal.goals.complete') }}">
+                            <button class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm">Mark as completed</button>
+                        </form>
+                    </div>
+                {% elif s.eta %}
+                    At your pace of <b>{{ s.monthly|compact(base, true) }}</b> net a month over {{ span }}, you reach it around <b>{{ s.eta.strftime('%B %Y') }}</b>.
+                {% else %}
+                    Over {{ span }} your net was {{ s.monthly|compact(base, true) }} a month, so there is no goal date yet. Record more income or spend less to start the clock.
+                {% endif %}
+            </div>
+        </section>
+
+        <h3 class="text-lg font-semibold text-slate-900 mb-4">What each account adds, in {{ base }}</h3>
+
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-6">
+            <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase tracking-wider">
+                            <th class="hidden lg:table-cell pl-6 pr-2 py-4 w-12">#</th>
+                            <th class="px-6 py-4">Account</th>
+                            <th class="px-6 py-4 text-right">Contribution</th>
+                            <th class="px-6 py-4 text-right whitespace-nowrap">Share<span class="hidden sm:inline"> of goal</span></th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100">
+                        {% for a in s.accts %}
+                            <tr class="hover:bg-slate-50 transition-colors">
+                                <td class="hidden lg:table-cell pl-6 pr-2 py-4 text-sm text-slate-400">{{ loop.index }}</td>
+                                <td class="px-6 py-4 text-sm font-medium text-slate-900">{{ a.name }}</td>
+                                <td class="px-6 py-4 text-sm font-semibold text-right {{ 'text-rose-600' if a.base<0 else 'text-slate-900' }}">{{ a.base|compact(base, true) }}</td>
+                                <td class="px-6 py-4 text-sm text-right text-slate-500">{{ '%.1f'|format(a.base/s.goal*100) }}%</td>
+                            </tr>
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="px-6 py-8 text-sm text-slate-400 text-center">Create accounts to see their share.</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                    {% if s.prop_total and not s.cash_only %}
+                        <tbody class="border-t-2 border-slate-300">
+                            <tr class="hover:bg-slate-50 transition-colors">
+                                <td class="hidden lg:table-cell pl-6 pr-2 py-4 text-sm text-slate-400">{{ s.accts|length + 1 }}</td>
+                                <td class="px-6 py-4 text-sm font-medium text-slate-900">Properties and assets</td>
+                                <td class="px-6 py-4 text-sm font-semibold text-right text-slate-900">{{ s.prop_total|compact(base, true) }}</td>
+                                <td class="px-6 py-4 text-sm text-right text-slate-500">{{ '%.1f'|format(s.prop_total/s.goal*100) }}%</td>
+                            </tr>
+                        </tbody>
+                    {% endif %}
+                    {% if (s.lent or s.borrowed) and not s.cash_only %}
+                        <tbody class="border-t-2 border-slate-300">
+                            <tr class="hover:bg-slate-50 transition-colors">
+                                <td class="hidden lg:table-cell pl-6 pr-2 py-4 text-sm text-slate-400">{{ s.accts|length + (2 if s.prop_total else 1) }}</td>
+                                <td class="px-6 py-4 text-sm font-medium text-slate-900">Loans (lent minus borrowed)</td>
+                                <td class="px-6 py-4 text-sm font-semibold text-right text-slate-900">{{ (s.lent-s.borrowed)|compact(base, true) }}</td>
+                                <td class="px-6 py-4 text-sm text-right text-slate-500">{{ '%.1f'|format((s.lent-s.borrowed)/s.goal*100) }}%</td>
+                            </tr>
+                        </tbody>
+                    {% endif %}
+                </table>
+            </div>
+        </div>
+    {% else %}
+        <div class="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm text-center">
+            <p class="text-slate-900 font-semibold mb-1">No goal set yet</p>
+            <p class="text-sm text-slate-500 mb-5">Set a target amount to see your progress and an estimated date to reach it.</p>
+            <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm" data-open="goal-modal">+ Set goal</button>
+        </div>
+    {% endif %}
+
+    {% if history %}
+        <h3 class="text-lg font-semibold text-slate-900 mt-10 mb-4">Completed goals</h3>
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <ul class="divide-y divide-slate-100">
+                {% for g in history %}
+                    <li class="px-6 py-4 flex items-center justify-between gap-4">
+                        <span class="text-sm font-medium text-slate-900"><i class="fa-solid fa-circle-check text-emerald-500 mr-2"></i>{{ g.amount|compact(base, true) }}</span>
+                        <span class="flex items-center gap-3">
+                            <span class="text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">
+                                {{ _('Cash only' if g.cash_only else 'Net worth') }}
+                            </span>
+                            <span class="text-sm text-slate-500">Completed {{ g.completed_on }}</span>
+                            <button type="button"
+                                    class="js-delete-goal inline-block text-slate-400 hover:text-red-600 hover:bg-red-50 p-2 rounded-lg transition-colors"
+                                    title="Delete completed goal" aria-label="Delete completed goal"
+                                    data-action="{{ url_for('personal.goals.delete', gid=g.id) }}">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </span>
+                    </li>
+                {% endfor %}
+            </ul>
+        </div>
+    {% endif %}
+
+
+    {# ---- Trackers: items × periods with + and − amounts and the total of each column ---- #}
+    <div class="flex flex-wrap items-end justify-between gap-3 mt-10 mb-4">
+        <div>
+            <h3 class="text-lg font-semibold text-slate-900">Trackers</h3>
+            <p class="text-sm text-slate-500">A table of your own: e.g. what each business made (+) or lost (−) each month, with the total of every month.</p>
+        </div>
+        <button class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium shadow-sm whitespace-nowrap" data-open="tracker-modal">
+            <i class="fa-solid fa-plus mr-1"></i>New tracker</button>
+    </div>
+    {% if trackers %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {% for tr in trackers %}
+                <a href="{{ url_for('personal.goals.tracker', code=tr.code) }}"
+                   class="group bg-white rounded-2xl border border-slate-200 shadow-sm p-5 hover:border-teal-300 hover:shadow transition flex flex-col gap-3">
+                    <div class="flex items-start gap-3">
+                        <span class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-table-cells"></i></span>
+                        <span class="min-w-0">
+                            <b class="block truncate text-slate-900 group-hover:text-teal-800">{{ tr.title }}</b>
+                            <span class="text-xs text-slate-500">{{ tr['items'] }} {{ 'item' if tr['items'] == 1 else 'items' }} · {{ tr.columns }} {{ 'column' if tr.columns == 1 else 'columns' }} · {{ tr.currency }}</span>
+                        </span>
+                    </div>
+                    {% if tr.last_title %}
+                        <div class="flex items-baseline justify-between gap-2 border-t border-slate-100 pt-3">
+                            <span class="text-xs text-slate-500 truncate">{{ tr.last_title }}</span>
+                            <b class="{{ 'text-red-600' if tr.last_total < 0 else 'text-emerald-600' }}">{{ '+' if tr.last_total > 0 }}{{ tr.last_total|pmoney(tr.currency) }}</b>
+                        </div>
+                    {% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+            No trackers yet.</div>
+    {% endif %}
+
+    <dialog id="tracker-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">New tracker</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.goals.new_tracker') }}" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="tracker-title">Name</label>
+                    <input id="tracker-title" name="title" required maxlength="80" placeholder="e.g. My businesses 2026"
+                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="tracker-currency">Currency of the amounts</label>
+                    <select id="tracker-currency" name="currency" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
+                        {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == base }}>{{ c }}</option>{% endfor %}
+                    </select>
+                </div>
+                <p class="text-xs text-slate-400">Add rows and columns as you go. It doesn't change your accounts.</p>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Create</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+
+    <!-- Goal Modal -->
+    <dialog id="goal-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Edit your goal' if s.has_goal else 'Set your goal') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close>
+                    <i class="fa-solid fa-xmark text-base"></i>
+                </button>
+            </div>
+
+            <form method="post" action="{{ url_for('personal.goals.set_goal') }}" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Target amount ({{ base }})</label>
+                    <input name="amount" type="number" step="0.01" min="0.01" required
+                           value="{{ s.goal if s.has_goal else '' }}" placeholder="e.g. 100000"
+                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    <p class="text-xs text-slate-400 mt-1.5">{{ _('Compared against your account balances only.' if s.cash_only else 'Compared against your net worth: accounts, properties and loans.') }} You can switch this on the goal page.</p>
+                </div>
+
+                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
+                        {{ _('Update goal' if s.has_goal else 'Save goal') }}
+                    </button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+
+    <!-- Delete completed goal popup -->
+    <dialog id="goal-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-start gap-4">
+                <div class="shrink-0 w-10 h-10 rounded-full bg-red-50 flex items-center justify-center">
+                    <i class="fa-solid fa-triangle-exclamation text-red-500"></i>
+                </div>
+                <div class="min-w-0">
+                    <h2 class="text-lg font-bold text-slate-900">Delete completed goal?</h2>
+                    <p class="text-sm text-slate-500 mt-1">It will be removed from your history. This cannot be undone.</p>
+                </div>
+            </div>
+
+            <form method="post" id="goal-delete-form" action="" class="flex items-center justify-end gap-3 pt-6 mt-2">
+                <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
+                <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Delete</button>
+            </form>
+        </div>
+    </dialog>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+    const modal = document.getElementById("goal-delete-modal");
+    document.querySelectorAll(".js-delete-goal").forEach(btn => btn.addEventListener("click", () => {
+        document.getElementById("goal-delete-form").action = btn.dataset.action;
+        modal.showModal();
+    }));
+})();
+</script>
+{% endblock %}

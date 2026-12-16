@@ -1,0 +1,56 @@
+{# Message bubbles (mine on the right). The bin: your own for 30 minutes, any for administrators. #}
+{% for m in rows %}
+{% set mine = m.sender_id == current_user.id %}
+{% set until = m.delete_until(current_user, admin) %}
+<div class="group flex items-end gap-2 {{ 'flex-row-reverse' if mine }}" data-msg="{{ m.id }}">
+  {% if not mine %}{{ user_avatar(m.sender, 'size-7! text-[10px]!', name=m.sender_name) }}{% endif %}
+  {% if m.deleted_at %}
+  <div class="max-w-[78%] rounded-2xl border border-dashed border-line px-3.5 py-2 text-[13px] italic text-muted" data-gone>
+    <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" class="-mt-0.5 mr-0.5 inline" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></svg>{{ _('This message was deleted by an administrator') if m.deleted_by_admin else _('This message was deleted') }}
+  </div>
+  {% else %}
+  <div class="max-w-[78%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug shadow-card
+              {{ 'rounded-br-md text-white' if mine else 'rounded-bl-md border border-line text-ink' }}"
+       {% if not mine %}data-their{% endif %}
+       {% if mine %}style="background: var(--my-bubble, var(--c-brand))"{% endif %}>
+    {% if peer == 0 and not mine %}<b class="mb-0.5 block text-[12px] text-brand">{{ m.sender_name }}</b>{% endif %}
+    {% if m.reply_to %}
+    {# the message this one answers: tap it to jump there #}
+    {% set q = m.reply_to %}
+    <button type="button" data-jump="{{ q.id }}"
+            class="mb-1.5 block w-full rounded-lg border-l-[3px] px-2.5 py-1 text-left text-[12.5px] leading-snug
+                   {{ 'border-white/70 bg-white/15 text-white/90' if mine else 'border-brand bg-black/5 text-ink/80 dark:bg-white/5' }}">
+      <b class="block truncate text-[12px] {{ 'text-white' if mine else 'text-brand' }}">{{ _('You') if q.sender_id == current_user.id else q.sender_name }}</b>
+      <span class="line-clamp-2 break-words">{% if q.deleted_at %}<i>{{ _('Message deleted') }}</i>{% else %}{{ q.body|plain_message }}{% endif %}</span>
+    </button>
+    {% endif %}
+    <div class="break-words whitespace-pre-wrap" data-text>{{ m.body|linkify }}</div>
+    <div class="mt-1 flex items-center justify-end gap-1 text-[11px] tabular-nums {{ 'text-white/75' if mine else 'text-muted' }}">
+      <span data-tip="{{ m.created_at|pretty_date }}">{{ m.created_at|local_time }}</span>
+      {% if mine %}
+      {# my messages: ✓ sent, ✓✓ seen (who saw it: on hover) — kept up to date while the conversation is open #}
+      {% set seen_by = (reads or [])|selectattr(1, '>=', m.id)|map(attribute=0)|list %}
+      <span class="inline-flex" data-ticks data-seen="{{ '1' if seen_by else '' }}"
+            data-tip="{{ (_('Seen by') ~ ' ' ~ seen_by|join(', ')) if seen_by and peer == 0 else (_('Seen') if seen_by else _('Sent')) }}"
+            aria-label="{{ _('Seen') if seen_by else _('Sent') }}">
+        <svg viewBox="0 0 18 12" width="17" height="11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M1 6.5 4.6 10 11.5 2"/><path d="M7.4 10 14.3 2" data-second {% if not seen_by %}hidden{% endif %}/></svg>
+      </span>
+      {% endif %}
+    </div>
+  </div>
+  {# reply and delete: shown on hover, or on tap on phones #}
+  <div class="mb-1 flex flex-none items-center gap-0.5 transition lg:opacity-0 lg:group-hover:opacity-100 lg:focus-within:opacity-100" data-acts>
+    <button type="button" data-reply aria-label="{{ _('Reply') }}" data-tip="{{ _('Reply') }}"
+            data-name="{{ _('You') if mine else m.sender_name }}" data-snippet="{{ m.body|plain_message|truncate(90) }}"
+            class="grid size-8 place-items-center rounded-full text-muted hover:bg-hover hover:text-ink [&_svg]:size-4">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+    {% if until is not none %}
+    {# the bin goes away by itself when the 30 minutes are over #}
+    <button type="button" data-del data-until="{{ until }}" aria-label="{{ _('Delete this message') }}" data-tip="{{ _('Delete this message') }}"
+            class="grid size-8 place-items-center rounded-full text-muted hover:bg-bad-soft hover:text-bad [&_svg]:size-4">{{ icon('trash') }}</button>
+    {% endif %}
+  </div>
+  {% endif %}
+</div>
+{% endfor %}

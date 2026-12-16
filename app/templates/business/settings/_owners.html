@@ -1,0 +1,96 @@
+{# Settings → Owners (administrators): owners, added here or linked from CountWell Personal. Money is on the Finance page. #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% from "_ui.html" import card_head, hint %}
+<section class="card col-span-12" id="owners">
+  {% call card_head('Owners') %}<button type="button" class="btn btn-sm" data-open-modal="ownerAddModal">{{ icon('plus') }}{{ _('Add an owner') }}</button>{% endcall %}
+  <p class="mb-4 text-[13px] text-muted">{{ _m('Add an owner here, and money they put in or take out — on the Finance page — is recorded right away. An owner who uses CountWell Personal can instead link it to {business}: money is then recorded on both sides once both confirm it, and you only see what they send or receive.', business=business.name) }}</p>
+
+  {% for link in owner_links %}
+  <div class="mb-3 rounded-xl border border-line p-4 last:mb-0">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span class="grid size-9 flex-none place-items-center rounded-full bg-brand3-soft text-[13px] font-bold text-brand3-text">{{ link.person_name[:1]|upper }}</span>
+      <div class="min-w-0">
+        <b class="block text-[14px]">{{ link.person_name }}</b>
+        <span class="text-xs text-muted">{{ link.person_email or _('No CountWell Personal') }}</span>
+      </div>
+      {% if link.status == 'asked' %}
+        <span class="badge badge-warn">Asks to link</span>
+        <div class="ml-auto flex flex-wrap gap-2">
+          <button type="button" class="btn btn-pri btn-sm" data-open-modal="ownerApproveModal" data-owner-form="{{ url_for('settings.owner_approve', code=link.code) }}"
+                  data-owner-name="{{ link.person_name }}">{{ icon('check') }}Approve</button>
+          <form method="post" action="{{ url_for('settings.owner_decline', code=link.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm">Decline</button></form>
+        </div>
+      {% else %}
+        {% if link.has_personal %}<span class="badge badge-good">Linked</span>{% else %}<span class="badge">{{ _('Added') }}</span>{% endif %}
+        <span class="text-xs text-muted">{{ _m('since {date}', date=link.decided_at|short_date) if link.decided_at }}</span>
+        <div class="ml-auto flex flex-wrap gap-2">
+          <button type="button" class="btn btn-sm" data-open-modal="{{ 'ownerEndModal' if link.has_personal else 'ownerRemoveModal' }}" data-owner-form="{{ url_for('settings.owner_end', code=link.code) }}"
+                  data-owner-name="{{ link.person_name }}">{{ _('Remove link') if link.has_personal else _('Remove') }}</button>
+        </div>
+      {% endif %}
+    </div>
+    {% if link.status == 'asked' %}
+      <p class="mt-2 {{ hint }}">{{ _m('Asked {date}. Approve only if you know this person is an owner: you choose them from the team, then confirm with your password and a code sent to your email.', date=link.asked_at|short_date) }}</p>
+    {% endif %}
+  </div>
+  {% else %}
+  <div class="rounded-xl border border-dashed border-line p-5 text-center text-[13px] text-muted">
+    {{ _m('No owners yet. Add one, or an owner links from their CountWell Personal: Accounts → Link a business, with your address {address}. You approve it here.', address=bold(business.username, 'font-mono text-ink')) }}
+  </div>
+  {% endfor %}
+</section>
+
+<style>.pw-mask { -webkit-text-security: disc; text-security: disc; }</style>
+{% call modal('ownerApproveModal', false, action='#', size='narrow', attrs='data-loading="Checking…" data-owner-modal autocomplete="off"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Approve an owner', 'Your password, then a code sent to your email', 'lock', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    <p class="text-[13px]">{{ _m('{name} will be a linked owner: money between you and them is recorded on both sides once both confirm.', name=html('<b data-owner-name></b>')) }}</p>
+    {% set added = owner_links|selectattr('status', 'equalto', 'active')|rejectattr('has_personal')|map(attribute='employee_id')|list %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Which team member is this?') }}</span>
+      <select name="employee" class="input" required data-owner-member>
+        <option value="">{{ _('Choose…') }}</option>
+        {% for e in owner_link_team %}<option value="{{ e.id }}" data-name="{{ e.full_name|lower }}">{{ e.full_name }} · {{ e.job_title }}{{ ' · ' ~ _('already an owner') if e.id in added }}</option>{% endfor %}
+      </select></label>
+    <p class="{{ hint }}">{{ _('Every owner is on the team. If they are already an owner, they become linked and keep what was recorded.') }}</p>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Your password</span>
+      {# not a "password" field, so browsers never fill it; still shown as dots #}
+      <input type="text" name="secret_check" class="input pw-mask" autocomplete="off" autocapitalize="off" spellcheck="false"
+             data-no-autofill data-lpignore="true" data-1p-ignore data-form-type="other" required></label>
+  </div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-pri">Send me a code</button></div>
+{% endcall %}
+
+{% call modal('ownerEndModal', false, action='#', size='narrow', attrs='data-owner-modal') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Remove the link?', 'What was recorded stays on both sides', 'x', '#ef4444') }}
+  <div class="m-body"><p class="text-[13px]">{{ _m('Money between {business} and {name} will no longer be recorded on both sides. Transfers still waiting are cancelled. They are told.', business=business.name, name=html('<b data-owner-name></b>')) }}</p></div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-danger">Remove link</button></div>
+{% endcall %}
+
+{% call modal('ownerAddModal', false, action=url_for('settings.owner_add'), size='narrow', attrs='data-loading="Adding…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Add an owner', 'A team member without CountWell Personal', 'plus', '#10b981') }}
+  <div class="m-body flex flex-col gap-3">
+    {% if owner_team %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Team member') }}</span>
+      <select name="employee" class="input" required>
+        {% for e in owner_team %}<option value="{{ e.id }}">{{ e.full_name }} · {{ e.job_title }}</option>{% endfor %}
+      </select></label>
+    {% else %}
+    <p class="rounded-lg bg-subtle p-3 text-[13px]">{{ _('Everyone on the team is already an owner. Add the person to the team first.') }}</p>
+    {% endif %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owner since') }}</span>
+      <input type="date" name="since" class="input" value="{{ today_iso }}" max="{{ today_iso }}" required></label>
+    <p class="{{ hint }}">{{ _('Money they put in or take out is recorded in Finance right away, by the business alone.') }}</p>
+  </div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-pri" {{ 'disabled' if not owner_team }}>{{ _('Add') }}</button></div>
+{% endcall %}
+
+{% call modal('ownerRemoveModal', false, action='#', size='narrow', attrs='data-owner-modal') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Remove this owner?', 'What was recorded stays in Finance', 'x', '#ef4444') }}
+  <div class="m-body"><p class="text-[13px]">{{ _m('{name} will no longer be listed as an owner.', name=html('<b data-owner-name></b>')) }}</p></div>
+  <div class="m-foot"><button type="button" class="btn" data-close>Cancel</button><button type="submit" class="btn btn-danger">{{ _('Remove') }}</button></div>
+{% endcall %}

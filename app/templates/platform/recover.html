@@ -1,0 +1,49 @@
+{# Forgot the platform password: security questions, one per page (app/routes/platform/recover.py). #}
+{% extends "auth/auth_base.html" %}
+{% from "auth/_auth.html" import field_cls, inp_cls, primary_cls, err_cls, h1_cls, sub_cls %}
+{% block card %}
+{% if q_step == 'wrong' or q_step == 'locked' %}
+  <div class="text-center">
+    <div class="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-bad-soft text-bad [&_svg]:size-7">{{ icon('lock') }}</div>
+    {% if q_step == 'locked' or left == 0 %}
+      <h1 class="{{ h1_cls }}">Security questions locked</h1>
+      <p class="{{ sub_cls }}">Too many wrong answers. The questions are locked for 24 hours. You can still get a reset link by email.</p>
+    {% else %}
+      <h1 class="{{ h1_cls }}">Those answers don't match</h1>
+      <p class="{{ sub_cls }}">{{ _m('At least one answer was not right. For safety we don’t say which. You can try {n} more times in the next 24 hours.', n=left) }}</p>
+      <a class="{{ primary_cls }} mb-2.5" href="{{ url_for('platform.recover') }}">Try again</a>
+    {% endif %}
+    <a class="mt-2 inline-block text-[13px] font-semibold text-brand no-underline hover:underline" href="{{ url_for('platform.forgot_password') }}">Get a reset link by email instead</a>
+  </div>
+{% else %}
+<form method="post" novalidate autocomplete="off">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {% if q_step == 0 %}
+    <h1 class="{{ h1_cls }}">Answer your security questions</h1>
+    <p class="{{ sub_cls }}">{{ _m('Forgot the platform password? Answer {n} questions, one at a time. If all are right, you choose a new password. Signing in still needs the code sent to your email.', n=total) }}</p>
+    <div class="{{ field_cls }}">
+      <label for="email">Platform administrator's email</label>
+      <div class="{{ inp_cls }}">{{ icon('user') }}<input id="email" name="email" type="email" value="{{ email or '' }}" placeholder="you@example.com"
+                                                          spellcheck="false" autocapitalize="none" autofocus required></div>
+    </div>
+  {% else %}
+    {# progress: one dot per question #}
+    <div class="mb-4 flex items-center gap-1.5" aria-label="{{ _m('Question {n} of {total}', n=q_step, total=total) }}">
+      {% for i in range(1, total + 1) %}<span class="h-1.5 flex-1 rounded-full {{ 'bg-brand' if i <= q_step else 'bg-line' }}"></span>{% endfor %}
+    </div>
+    <p class="mb-1 text-xs font-semibold tracking-wide text-muted uppercase">{{ _m('Question {n} of {total}', n=q_step, total=total) }}</p>
+    <h1 class="{{ h1_cls }}">{{ _(question) }}</h1>
+    <p class="{{ sub_cls }}">{% if kind == 'date' %}Choose the day, month and year.{% else %}Capitals and accents don't matter.{% endif %}</p>
+    <div class="{{ field_cls }}">
+      <label for="answer" class="sr-only">{{ _(question) }}</label>
+      <div class="{{ inp_cls }}">{{ icon('calendar' if kind == 'date' else 'key') }}
+        <input id="answer" name="answer" type="{{ 'date' if kind == 'date' else 'text' }}" autofocus required
+               {% if kind != 'date' %}spellcheck="false" autocapitalize="words" maxlength="120"{% endif %}></div>
+    </div>
+  {% endif %}
+  <div class="{{ err_cls }}" role="alert">{{ error or '' }}</div>
+  <button class="{{ primary_cls }}" type="submit">{% if q_step == total %}{{ icon('check', 18) }}Check my answers{% else %}Next{{ icon('arrow', 18) }}{% endif %}</button>
+</form>
+{% endif %}
+{% endblock %}
+{% block foot %}<a class="font-semibold text-brand no-underline hover:underline" href="{{ url_for('platform.login') }}">← Back to sign in</a>{% endblock %}

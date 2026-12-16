@@ -1,0 +1,69 @@
+{# Form and pop-up helpers: {{ field(form.first_name, placeholder="e.g. Marie") }}; extra keywords become input
+   attributes. #}
+
+{# Two-column form grid; "full" items span both columns. One column on phones. #}
+{% set fgrid = "grid grid-cols-1 gap-x-3.5 gap-y-3 sm:grid-cols-2" %}
+{% set full = "sm:col-span-2" %}
+{% set label_cls = "text-xs font-semibold text-muted" %}
+{% set info_cls = "flex flex-wrap items-center gap-1.5 text-xs text-muted empty:hidden [&_b]:text-ink" %}
+{% set error_cls = "text-xs text-bad" %}
+
+{% macro field(f, full=false, help=none, label=none, show_error=true) -%}
+<div class="flex min-w-0 flex-col gap-[5px] {{ 'sm:col-span-2' if full }} {{ '[&_.input]:border-bad' if f.errors }}" data-field>
+  <label for="{{ f.id }}" class="{{ label_cls }}">{{ _(label or f.label.text) }}</label>
+  {% set attrs = dict(kwargs, placeholder=_(kwargs.placeholder)) if kwargs.placeholder else kwargs %}
+  {{ f(class_=('input' if f.type != 'TextAreaField' else 'input h-16 py-2 resize-y'), **attrs)|tr_options }}
+  {% if help %}<div class="text-[11px] text-faint">{{ _(help) }}</div>{% endif %}
+  {# last error: for an empty number box WTForms first says "Not a valid integer", our message comes last #}
+  {% if f.errors and show_error %}<div class="{{ error_cls }}" data-error>{{ _(f.errors|last) }}</div>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro check(f, full=true) -%}
+<label class="flex cursor-pointer items-center gap-2 text-[13px] {{ 'sm:col-span-2' if full }}">{{ f(class_="size-4 accent-brand") }} {{ _(f.label.text) }}</label>
+{%- endmacro %}
+
+{# Pop-up shell: {% call modal('saleModal', open_modal == 'saleModal', action=url, wide=true) %} … {% endcall %} #}
+{% macro modal(id, is_open, action=none, size="", tag="form", attrs="") -%}
+<div class="modal-bg" id="{{ id }}" {% if not is_open %}hidden{% else %}data-autofocus{% endif %}>
+  <{{ tag }} class="modal {{ {'wide': 'max-w-[720px]', 'narrow': 'max-w-[420px]'}.get(size, '') }}"
+    {%- if tag == 'form' %} method="post" action="{{ action }}" novalidate autocomplete="off"{% endif %} {{ attrs|safe }}>
+    {{ caller() }}
+  </{{ tag }}>
+</div>
+{%- endmacro %}
+
+{% macro modal_head(title, sub, icon_name, color="#3b82f6") -%}
+<div class="flex items-center gap-3 border-b border-line px-5 py-4">
+  <span class="grid size-10 flex-none place-items-center rounded-[11px]" style="background:{{ color }}22;color:{{ color }}">{{ icon(icon_name) }}</span>
+  <div><h3 class="text-base font-semibold">{{ _(title) }}</h3><p class="mt-0.5 text-xs text-muted">{{ _(sub) }}</p></div>
+  <button type="button" class="ml-auto grid size-8 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink" data-close aria-label="Close">{{ icon('x') }}</button>
+</div>
+{%- endmacro %}
+
+{# Running total on the left of a pop-up footer: <div class="…" id="saleTotal">Total<b>0 RWF</b></div> #}
+{% set total_cls = "mr-auto text-xs leading-tight text-muted [&_b]:block [&_b]:text-lg [&_b]:text-ink" %}
+
+{# A one-field pop-up opened from a row button with data-edit-url / data-edit-value / data-edit-label (app.js). #}
+{% macro one_field_modal(id, title, sub, icon_name, color, f, label, is_open, item, action, input_type="number") -%}
+{% call modal(id, is_open, action=action, size='narrow', attrs='data-loading="Saving…" data-edit-form') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head(title, sub, icon_name, color) }}
+  <div class="m-body">
+    <div class="mb-3 text-xs text-muted" data-edit-label>{% if item %}{{ item.name }}{% endif %}</div>
+    {{ field(f, label=label, type=input_type, min="0", step="1", **{'data-edit-input': '1'}) }}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+{%- endmacro %}
+
+{# Combo search box (app.js Countwell.combo): input + list under it #}
+{% macro combo_input(id, placeholder, list_id="") -%}
+<div class="combo relative">
+  <input id="{{ id }}" type="text" class="input" placeholder="{{ placeholder }}" autocomplete="off" role="combobox" aria-expanded="false"{% if list_id %} aria-controls="{{ list_id }}"{% endif %}>
+  <div class="combo-list"{% if list_id %} id="{{ list_id }}"{% endif %} role="listbox" hidden></div>
+</div>
+{%- endmacro %}

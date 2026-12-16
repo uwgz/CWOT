@@ -1,0 +1,190 @@
+{% extends "layout.html" %}
+{# The survey from /s/<token>: no account, for phones. Typing is kept on the phone (localStorage cw-survey:<token>)
+   until the thank-you page. #}
+{% block title %}{{ survey.title }}{% endblock %}
+{% block share_title %}{{ survey.title }} · {{ business.name }}{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+
+{% macro err(qid) -%}
+  {% if errors.get(qid) %}<p class="text-xs font-semibold text-bad" data-error>{{ _(errors[qid]) }}</p>{% endif %}
+{%- endmacro %}
+
+{% block body %}
+<main class="min-h-full bg-page px-4 py-6 sm:py-10">
+  <div class="mx-auto flex max-w-[640px] flex-col gap-3">
+    {% include "business/surveys/_public_head.html" %}
+
+    <div class="card flex flex-col gap-2">
+      <h1 class="text-xl font-bold tracking-tight">{{ survey.title }}</h1>
+      {% if survey.intro %}<p class="whitespace-pre-line text-[14px] text-muted">{{ survey.intro }}</p>{% endif %}
+      <p id="draftNote" class="hidden rounded-lg bg-brand-soft px-3 py-2 text-xs font-semibold text-brand">Your answers so far were kept on this phone. Carry on where you left off.</p>
+    </div>
+
+    {% if notice %}<div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert">{{ _(notice) }}</div>{% endif %}
+    {% if errors %}<div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert">Some answers need a look (marked in red). Nothing you typed was lost.</div>{% endif %}
+
+    <form method="post" id="surveyFill" class="flex flex-col gap-3" novalidate autocomplete="off" data-posted="{{ 1 if errors or notice else '' }}" data-token="{{ survey.token }}">
+      {# robots fill every box; people never see this one #}
+      <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px"><label>Website <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+
+      {% for q in survey.questions %}
+      {% set name = 'q_' ~ q.id %}
+      <section class="card flex flex-col gap-2.5 {{ 'ring-2 ring-bad/40' if errors.get(q.id) }}" data-question="{{ q.id }}">
+        <h2 class="text-[15px] font-semibold leading-snug">{{ loop.index }}. {{ q.label }}{% if q.required %} <span class="text-bad" aria-label="required">*</span>{% endif %}</h2>
+        {{ err(q.id) }}
+
+        {% if q.kind == 'text' %}
+          <input class="input" name="{{ name }}" maxlength="300" value="{{ values.get(name, '') }}" aria-label="{{ q.label }}">
+        {% elif q.kind == 'long' %}
+          <textarea class="input h-28 resize-y py-2" name="{{ name }}" maxlength="3000" aria-label="{{ q.label }}">{{ values.get(name, '') }}</textarea>
+        {% elif q.kind == 'number' %}
+          <input class="input" name="{{ name }}" inputmode="decimal" maxlength="30" value="{{ values.get(name, '') }}" aria-label="{{ q.label }}" placeholder="0">
+        {% elif q.kind == 'choice' %}
+          {% for o in q.options %}
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-[14px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+              <input type="radio" class="size-4 accent-brand" name="{{ name }}" value="{{ o }}" {{ 'checked' if values.get(name) == o }}> {{ o }}</label>
+          {% endfor %}
+        {% elif q.kind == 'choices' %}
+          <p class="text-xs text-faint">Pick all that apply.</p>
+          {% for o in q.options %}
+            <label class="flex cursor-pointer items-center gap-3 rounded-xl border border-line px-3 py-2.5 text-[14px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft">
+              <input type="checkbox" class="size-4 accent-brand" name="{{ name }}" value="{{ o }}" {{ 'checked' if o in picked.get(q.id, []) }}> {{ o }}</label>
+          {% endfor %}
+        {% elif q.kind == 'list' %}
+          {% set cols = q.columns %}
+          <div class="flex flex-col gap-2" data-rows="{{ q.id }}">
+            {% for row in rows[q.id] %}
+              <div class="flex items-end gap-2 rounded-xl bg-hover/60 p-2.5" data-row>
+                <span class="mb-2.5 w-6 flex-none text-right text-xs font-semibold text-faint" data-row-no>{{ loop.index }}</span>
+                <div class="grid min-w-0 flex-1 gap-2 {{ 'grid-cols-2' if cols|length == 2 else ('grid-cols-2 sm:grid-cols-3 [&>label:first-child]:col-span-2 sm:[&>label:first-child]:col-span-1' if cols|length == 3 else ('grid-cols-2 sm:grid-cols-4' if cols|length >= 4 else 'grid-cols-1')) }}">
+                  {% for c in cols %}
+                    <label class="flex min-w-0 flex-col gap-1"><span class="text-[11px] font-semibold text-muted">{{ c.label }}</span>
+                      <input class="input" name="l_{{ q.id }}_{{ c.id }}" value="{{ row[loop.index0] }}" maxlength="{{ 30 if c.kind == 'unit' else 200 }}"
+                             {% if c.kind == 'number' %}inputmode="decimal" placeholder="0"{% elif c.kind == 'unit' %}list="units_{{ q.id }}_{{ c.id }}" placeholder="{{ c.units[:3]|join(', ') }} …" autocapitalize="none"{% endif %}></label>
+                  {% endfor %}
+                </div>
+                <button type="button" class="btn btn-sm mb-0.5 flex-none text-muted" data-remove-row aria-label="Remove this row">{{ icon('x') }}</button>
+              </div>
+            {% endfor %}
+          </div>
+          {% for c in cols if c.kind == 'unit' %}
+            <datalist id="units_{{ q.id }}_{{ c.id }}">{% for u in c.units %}<option value="{{ u }}">{% endfor %}</datalist>
+          {% endfor %}
+          <button type="button" class="btn self-start" data-add-row="{{ q.id }}">{{ icon('plus') }}Add another</button>
+          <p class="text-xs text-faint">Rows so far: <b data-row-count="{{ q.id }}">{{ rows[q.id]|length }}</b> · add as many as you like (up to {{ max_rows }} each time you send).</p>
+        {% endif %}
+      </section>
+      {% endfor %}
+
+      <div class="flex flex-col items-stretch gap-2 pb-6 sm:flex-row sm:items-center">
+        <span id="savedNote" class="text-xs text-faint sm:mr-auto" aria-live="polite"></span>
+        <button type="submit" class="btn btn-pri justify-center py-3 text-[15px]">{{ icon('send') }}Send answers</button>
+      </div>
+    </form>
+
+    <p class="pb-4 text-center text-[11px] text-faint">Made with <a class="text-faint" href="{{ url_for('home') }}">CountWell One</a></p>
+  </div>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById('surveyFill');
+  const KEY = 'cw-survey:' + form.dataset.token;
+  const words = {{ {"saved": _("Saved on this phone")}|tojson }};
+  const store = {
+    get() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } },
+    set(v) { try { localStorage.setItem(KEY, JSON.stringify(v)); return true; } catch (e) { return false; } },
+  };
+
+  // ---- list rows: add / remove ----
+  function renumber(box) {
+    const rows = box.querySelectorAll('[data-row]');
+    rows.forEach((r, i) => { r.querySelector('[data-row-no]').textContent = i + 1; });
+    const count = form.querySelector(`[data-row-count="${box.dataset.rows}"]`);
+    if (count) count.textContent = rows.length;
+  }
+  function addRow(qid, values, focus) {
+    const box = form.querySelector(`[data-rows="${qid}"]`);
+    const row = box.querySelector('[data-row]').cloneNode(true);
+    row.querySelectorAll('input').forEach((input, i) => { input.value = values ? (values[i] || '') : ''; });
+    box.append(row);
+    renumber(box);
+    if (focus) row.querySelector('input').focus();
+    return row;
+  }
+  form.addEventListener('click', e => {
+    const add = e.target.closest('[data-add-row]');
+    if (add) { addRow(add.dataset.addRow, null, true); save(); return; }
+    const remove = e.target.closest('[data-remove-row]');
+    if (remove) {
+      const box = remove.closest('[data-rows]'), row = remove.closest('[data-row]');
+      if (box.querySelectorAll('[data-row]').length > 1) row.remove();
+      else row.querySelectorAll('input').forEach(i => { i.value = ''; });
+      renumber(box); save();
+    }
+  });
+  // Enter in the last box of a row starts a new row (fast typing on a phone keyboard)
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+    const row = e.target.closest('[data-row]');
+    if (!row) return;
+    e.preventDefault();
+    const inputs = [...row.querySelectorAll('input')], i = inputs.indexOf(e.target);
+    if (i < inputs.length - 1) { inputs[i + 1].focus(); return; }
+    const next = row.nextElementSibling;
+    if (next) next.querySelector('input').focus();
+    else { addRow(row.closest('[data-rows]').dataset.rows, null, true); save(); }
+  });
+
+  // ---- kept on this phone as it is typed ----
+  function snapshot() {
+    const fields = {}, lists = {};
+    form.querySelectorAll('[data-rows]').forEach(box => {
+      lists[box.dataset.rows] = [...box.querySelectorAll('[data-row]')].map(r => [...r.querySelectorAll('input')].map(i => i.value));
+    });
+    for (const el of form.elements) {
+      if (!el.name || el.name === 'website' || el.name.startsWith('l_')) continue;
+      if ((el.type === 'radio' || el.type === 'checkbox')) { if (el.checked) (fields[el.name] = fields[el.name] || []).push(el.value); }
+      else if (el.value) fields[el.name] = [el.value];
+    }
+    return { fields, lists, at: Date.now() };
+  }
+  const note = document.getElementById('savedNote');
+  let timer = null;
+  function save() {
+    clearTimeout(timer);
+    timer = setTimeout(() => { if (store.set(snapshot())) note.textContent = '✓ ' + words.saved; }, 250);
+  }
+  function restore(d) {
+    for (const [qid, rows] of Object.entries(d.lists || {})) {
+      const box = form.querySelector(`[data-rows="${qid}"]`);
+      if (!box || !rows.length) continue;
+      box.querySelectorAll('[data-row]').forEach((r, i) => { if (i) r.remove(); });
+      box.querySelector('[data-row]').querySelectorAll('input').forEach((input, i) => { input.value = rows[0][i] || ''; });
+      rows.slice(1).forEach(r => addRow(qid, r, false));
+      renumber(box);
+    }
+    for (const el of form.elements) {
+      if (!el.name || !(el.name in (d.fields || {}))) continue;
+      const v = d.fields[el.name];
+      if (el.type === 'radio' || el.type === 'checkbox') el.checked = v.includes(el.value);
+      else el.value = v[0] || '';
+    }
+  }
+  const draft = store.get();
+  const hasAnything = d => d && (Object.keys(d.fields || {}).length || Object.values(d.lists || {}).some(rows => rows.some(r => r.some(Boolean))));
+  if (!form.dataset.posted && hasAnything(draft)) {
+    restore(draft);
+    document.getElementById('draftNote').classList.remove('hidden');
+  }
+  if (form.dataset.posted) save();                  // what the server sent back is the latest: keep it
+  form.addEventListener('input', save);
+  form.addEventListener('change', save);
+  addEventListener('pagehide', () => { clearTimeout(timer); store.set(snapshot()); });
+  // The copy stays until the thank-you page: if sending fails (no internet …), nothing is lost
+  form.addEventListener('submit', () => { clearTimeout(timer); store.set(snapshot()); });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,127 @@
+{% from "_form.html" import field, modal, modal_head, fgrid, label_cls, info_cls, error_cls, total_cls %}
+{% set cur = current_business.currency %}
+{% set is_new = form.mode.data == 'new' %}
+{% set mode_btn = "flex items-start gap-2.5 rounded-xl border-[1.5px] border-line p-3 text-left text-muted transition disabled:opacity-50 [&.on]:border-brand [&.on]:bg-brand-soft [&.on]:text-brand [&_b]:block [&_b]:text-[13px] [&_b]:text-ink [&_span]:text-xs [&_span]:text-muted" %}
+{% call modal('buyModal', open_modal == 'buyModal', action=url_for('stock.buy'), attrs='data-loading="Saving…" id="buyForm"') %}
+  {{ form.hidden_tag() }}
+  {{ modal_head('Buy stock', 'Recorded in Finance as an expense', 'box', '#10b981') }}
+  <div class="m-body">
+    <div class="mb-[18px] grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <button type="button" data-mode="refill" class="{{ mode_btn }} {{ '' if is_new else 'on' }}" {% if not products %}disabled{% endif %}>
+        {{ icon('refresh') }}<div><b>Refill existing</b><span>{{ _('Search by name or SKU' if products else 'No products yet') }}</span></div></button>
+      <button type="button" data-mode="new" class="{{ mode_btn }} {{ 'on' if is_new else '' }}">
+        {{ icon('plus') }}<div><b>New product</b><span>Gets a SKU automatically</span></div></button>
+    </div>
+
+    <div class="{{ fgrid }} sm:grid-cols-[1.6fr_1fr]">
+      {# Row 1: product (search or new name) on the left, date on the right #}
+      <div>
+        <div id="grpRefill" {% if is_new %}hidden{% endif %}>
+          <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if form.product_id.errors }}" data-field>
+            <label for="productSearch" class="{{ label_cls }}">Product</label>
+            <div class="combo relative">
+              <input id="productSearch" type="text" class="input" placeholder="Type a name or SKU, e.g. rice or RICE4821" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="productResults">
+              <div class="combo-list" id="productResults" role="listbox" hidden></div>
+            </div>
+            {% if form.product_id.errors %}<div class="{{ error_cls }}" data-error>{{ form.product_id.errors|last }}</div>{% endif %}
+          </div>
+        </div>
+        <div id="grpNew" {% if not is_new %}hidden{% endif %}>
+          {{ field(form.name, placeholder="e.g. Wheat flour 25kg") }}
+        </div>
+      </div>
+      {{ field(form.purchased_on) }}
+
+      <div class="-mt-1.5 text-[11px] leading-snug text-faint sm:col-span-2" id="newHelp" {% if not is_new %}hidden{% endif %}>Minimum level is set to 25% of this first quantity and the selling price to cost + 25%. You can change both on the Stock list.</div>
+
+      {{ field(form.quantity, min="1", step="1") }}
+      {{ field(form.unit_cost, label="Cost per item (" ~ cur ~ ")", min="1", step="1") }}
+      <div class="-mt-1 {{ info_cls }} sm:col-span-2" id="itemInfo"></div>
+      {{ field(form.notes, full=true, placeholder="e.g. Bought from Agro Inputs, paid by MoMo") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="buyTotal">Total cost<b>0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save purchase</button>
+  </div>
+{% endcall %}
+
+<script type="application/json" id="stockProducts">{{ products_json|tojson }}</script>
+<script>
+(function () {
+  const form = document.getElementById('buyForm'); if (!form) return;
+  const products = JSON.parse(document.getElementById('stockProducts').textContent);
+  const byId = Object.fromEntries(products.map(p => [String(p.id), p]));
+  const cur = {{ cur|tojson }};
+  const $ = s => form.querySelector(s);
+  const mode = $('#mode'), pid = $('#product_id'), qty = $('#quantity'), cost = $('#unit_cost');
+  const search = $('#productSearch'), list = $('#productResults');
+  const fmt = n => Math.round(n || 0).toLocaleString('en-US');
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let active = -1, shown = [];
+
+  function setMode(m) {
+    mode.value = m;
+    form.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === m));
+    $('#grpRefill').hidden = m !== 'refill';
+    $('#grpNew').hidden = m !== 'new';
+    $('#newHelp').hidden = m !== 'new';
+    (m === 'new' ? $('#name') : search).focus();
+    update();
+  }
+  function choose(p) {
+    pid.value = p ? p.id : '';
+    search.value = p ? p.name + ' · ' + p.sku : '';
+    if (p) cost.value = p.cost;
+    closeList(); update();
+  }
+  function closeList() { list.hidden = true; search.setAttribute('aria-expanded', 'false'); active = -1; }
+  function renderList() {
+    const q = search.value.trim();
+    if (!q) { closeList(); return; }                         // show products only once something is typed
+    shown = Countwell.find(products, q, p => [p.sku, p.name]);
+    list.innerHTML = shown.length
+      ? shown.map((p, i) => `<div class="combo-opt${i === active ? ' on' : ''}" role="option" data-i="${i}"><b>${esc(p.name)}</b><span>${esc(p.sku)} · ${fmt(p.qty)} in stock</span></div>`).join('')
+      : '<div class="combo-empty">No product matches. Use “New product” to add it.</div>';
+    list.hidden = false; search.setAttribute('aria-expanded', 'true');
+  }
+  function update() {
+    const q = +qty.value || 0, c = +cost.value || 0;
+    $('#buyTotal').innerHTML = 'Total cost<b>' + cwMoney(q * c) + ' ' + cur + '</b>';
+    const p = byId[pid.value];
+    $('#itemInfo').innerHTML = mode.value === 'refill' && p
+      ? 'Now <b>' + fmt(p.qty) + '</b> · minimum ' + fmt(p.min) + ' · after purchase <b>' + fmt(p.qty + q) + '</b> ' +
+        (p.qty + q < p.min ? '<span class="badge badge-bad">Still low</span>' : '<span class="badge badge-good">OK</span>')
+      : '';
+  }
+
+  search.addEventListener('input', () => { pid.value = ''; active = -1; renderList(); update(); });
+  search.addEventListener('focus', () => search.select());
+  search.addEventListener('keydown', e => {
+    if (list.hidden && (e.key === 'ArrowDown' || e.key === 'Enter')) { renderList(); }
+    if (e.key === 'ArrowDown') { active = Math.min(active + 1, shown.length - 1); renderList(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { active = Math.max(active - 1, 0); renderList(); e.preventDefault(); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (shown.length) choose(shown[Math.max(active, 0)]); }
+    else if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); closeList(); }
+  });
+  list.addEventListener('mousedown', e => { const o = e.target.closest('[data-i]'); if (o) { e.preventDefault(); choose(shown[+o.dataset.i]); } });
+  search.addEventListener('blur', () => setTimeout(closeList, 100));
+
+  form.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => { if (!b.disabled) setMode(b.dataset.mode); }));
+  form.addEventListener('input', e => { if (e.target !== search) update(); });
+
+  // "Buy" buttons on the table open the pop-up on that product
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-buy-product]'); if (!b) return;
+    // after app.js has shown the pop-up (hidden fields can't take the cursor)
+    setTimeout(() => {
+      if (b.dataset.buyProduct) { setMode('refill'); choose(byId[b.dataset.buyProduct]); qty.focus(); qty.select(); }
+      else if (!products.length) setMode('new');
+    }, 0);
+  });
+
+  if (pid.value && byId[pid.value]) search.value = byId[pid.value].name + ' · ' + byId[pid.value].sku;
+  update();
+})();
+</script>

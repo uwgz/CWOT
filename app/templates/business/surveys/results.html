@@ -1,0 +1,139 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, empty_state, kpi, kpis, hint, bar_row, asks_first, delete_with_confirmation %}
+
+{% macro answer_text(q, v) -%}
+  {%- if v is none or v == '' or v == [] -%}<span class="text-faint">—</span>
+  {%- elif q.kind == 'list' -%}{{ v|length }} {{ 'row' if v|length == 1 else 'rows' }}
+  {%- elif q.kind == 'choices' -%}{{ v|join(', ') }}
+  {%- elif q.kind == 'number' -%}{{ num(v) }}
+  {%- else -%}{{ v|truncate(80) }}{%- endif -%}
+{%- endmacro %}
+
+{% block content %}
+{% call page_head(survey.title, (survey.questions|length ~ ' questions · made by ' ~ (survey.created_by_name or '—'))) %}
+  <a class="btn" href="{{ url_for('surveys.index') }}">{{ icon('back') }}Surveys</a>
+  <a class="btn" href="{{ url_for('surveys.edit', code=survey.token) }}">{{ icon('edit') }}Edit</a>
+  <a class="btn" href="{{ url_for('surveys.download', code=survey.token) }}">{{ icon('download') }}Excel</a>
+{% endcall %}
+
+{# ---- the link ---- #}
+<div class="card mb-3 flex flex-col gap-3">
+  <div class="flex flex-wrap items-center gap-2">
+    <span class="badge {{ 'badge-good' if survey.is_open else 'badge-bad' }}">{{ _('Open: taking answers' if survey.is_open else 'Closed: no new answers') }}</span>
+    <span class="{{ hint }}">Anyone with the link can answer, without an account.</span>
+  </div>
+  <div class="flex flex-wrap items-center gap-2">
+    <input id="surveyLink" class="input min-w-0 flex-1 font-mono text-[13px]" readonly value="{{ link }}" aria-label="Survey link" onclick="this.select()">
+    <button type="button" class="btn btn-pri" data-copy-from="surveyLink" data-copied="Link copied">{{ icon('copy') }}Copy link</button>
+    <a class="btn" href="https://wa.me/?text={{ (survey.title ~ ': ' ~ link)|urlencode }}" target="_blank" rel="noopener">{{ icon('send') }}WhatsApp</a>
+    <a class="btn" href="{{ link }}" target="_blank" rel="noopener">{{ icon('eye') }}Open</a>
+  </div>
+  <div class="flex flex-wrap gap-2 border-t border-line pt-3">
+    <form method="post" action="{{ url_for('surveys.toggle', code=survey.token) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm">{{ icon('lock' if survey.is_open else 'active') }}{{ _('Close the survey' if survey.is_open else 'Open it again') }}</button>
+    </form>
+    <form method="post" action="{{ url_for('surveys.change_link', code=survey.token) }}" {{ asks_first('Make a new link?', 'New link', explain='The old link stops working: people who have it can no longer answer. Answers already sent are kept.') }}>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <button type="submit" class="btn btn-sm">{{ icon('refresh') }}New link</button>
+    </form>
+    {{ delete_with_confirmation(url_for('surveys.delete', code=survey.token),
+                                'Delete ' ~ survey.title ~ '?',
+                                explain='The survey and all ' ~ responses|length ~ " answers are deleted, and the link stops working. This can't be undone.",
+                                label='Delete survey',
+                                form_class='ml-auto') }}
+  </div>
+</div>
+
+<div class="{{ kpis }}">
+  {{ kpi('Answers', 'survey', responses|length, note=('Last ' ~ (responses[-1].created_at|time_ago)) if responses else 'None yet') }}
+  {% for item in summary if item.q.kind == 'list' %}
+    {{ kpi(item.q.label|truncate(28), 'note', item.rows, unit='rows', note=(item.groups|length ~ ' different') if item.key_label else '') }}
+  {% endfor %}
+</div>
+
+{% if not responses %}
+  {% call empty_state('send', 'No answers yet', 'Copy the link and send it by WhatsApp, SMS or email. Answers show up here as soon as people press Send.') %}{% endcall %}
+{% else %}
+
+{# ---- each question, added up ---- #}
+<div class="flex flex-col gap-3">
+{% for item in summary %}
+  {% set q = item.q %}
+  <div class="card min-w-0">
+    {% call card_head(loop.index ~ '. ' ~ q.label) %}<span class="{{ hint }}">{{ item.answered }} of {{ responses|length }} answered</span>{% endcall %}
+
+    {% if q.kind in ('choice', 'choices') %}
+      {% for o in item.options %}
+        {{ bar_row(o.label, o.bar, '#3b82f6', o.count ~ ' · ' ~ o.pct ~ '%') }}
+      {% endfor %}
+
+    {% elif q.kind == 'number' %}
+      {% if item.stats %}
+      <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {% for label, key in [('Lowest', 'min'), ('Average', 'avg'), ('Highest', 'max'), ('Total', 'sum')] %}
+          <div class="rounded-xl bg-hover px-3 py-2"><div class="text-xs text-muted">{{ label }}</div><b class="text-lg">{{ num(item.stats[key]) }}</b></div>
+        {% endfor %}
+      </div>
+      {% else %}<p class="{{ hint }}">No numbers yet.</p>{% endif %}
+
+    {% elif q.kind in ('text', 'long') %}
+      {% if item.latest %}
+      <ul class="flex max-h-80 flex-col overflow-y-auto">
+        {% for when, text in item.latest %}
+          <li class="border-b border-line py-2 text-[13px] last:border-b-0"><span class="whitespace-pre-line">{{ text }}</span> <span class="ml-1 text-xs text-faint">{{ when|time_ago }}</span></li>
+        {% endfor %}
+      </ul>
+      {% if item.answered > item.latest|length %}<p class="{{ hint }} mt-2">The latest {{ item.latest|length }}; all of them are in the Excel file.</p>{% endif %}
+      {% else %}<p class="{{ hint }}">No answers yet.</p>{% endif %}
+
+    {% elif q.kind == 'list' %}
+      {% if item.key_label and item.groups %}
+      <p class="{{ hint }} mb-2">{{ item.rows }} rows from {{ item.answered }} {{ 'person' if item.answered == 1 else 'people' }}, grouped by {{ item.key_label }}{% if item.unit_label %} and {{ item.unit_label|lower }} (a price per kg is never mixed with one per bag){% endif %}.</p>
+      <div class="tbl max-h-[480px] overflow-y-auto"><table>
+        <thead><tr>
+          <th>{{ item.key_label }}</th>{% if item.unit_label %}<th>{{ item.unit_label }}</th>{% endif %}<th class="text-right">Times named</th>
+          {% for c in item.number_cols %}<th class="text-right">{{ c.label }}: lowest</th><th class="text-right">average</th><th class="text-right">highest</th>{% endfor %}
+        </tr></thead>
+        <tbody>
+        {% for g in item.groups[:300] %}
+          <tr><td><b>{{ g.name }}</b></td>{% if item.unit_label %}<td class="text-muted">{{ g.unit or '—' }}</td>{% endif %}<td class="text-right">{{ g.count }}</td>
+          {% for st in g.stats %}
+            {% if st %}<td class="text-right">{{ num(st.min) }}</td><td class="text-right font-semibold">{{ num(st.avg) }}</td><td class="text-right">{{ num(st.max) }}</td>
+            {% else %}<td class="text-right text-faint">—</td><td></td><td></td>{% endif %}
+          {% endfor %}</tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% if item.groups|length > 300 %}<p class="{{ hint }} mt-2">The first 300; all of them are in the Excel file.</p>{% endif %}
+      {% else %}<p class="{{ hint }}">{{ item.rows }} rows. Every row is in the Excel file.</p>{% endif %}
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+
+{# ---- one line per person who answered ---- #}
+<div class="card mt-3" id="answers">
+  {% call card_head('Answers, newest first') %}<span class="{{ hint }}">{{ responses|length }} in all{% if responses|length > recent|length %} · the latest {{ recent|length }} here, all in Excel{% endif %}</span>{% endcall %}
+  {% set shown_q = survey.questions[:3] %}
+  <div class="tbl"><table>
+    <thead><tr><th>No.</th><th>When</th>{% for q in shown_q %}<th class="hidden md:table-cell">{{ q.label|truncate(30) }}</th>{% endfor %}<th></th></tr></thead>
+    <tbody>
+    {% for r in recent %}
+      <tr>
+        <td class="text-muted">{{ responses|length - loop.index0 }}</td>
+        <td class="whitespace-nowrap text-[13px]">{{ r.created_at|short_date }}<span class="block text-xs text-muted">{{ r.created_at|time_ago }}</span></td>
+        {% for q in shown_q %}<td class="hidden text-[13px] md:table-cell">{{ answer_text(q, r.answers.get(q.id)) }}</td>{% endfor %}
+        <td class="row-actions">{{ delete_with_confirmation(url_for('surveys.delete_response', code=survey.token, rid=r.id),
+                            'Delete this answer?',
+                            explain="Use this for test answers or nonsense. It can't be undone.",
+                            name='Delete this answer',
+                            tip='Delete',
+                            form_class='flex justify-end') }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</div>
+{% endif %}
+{% endblock %}

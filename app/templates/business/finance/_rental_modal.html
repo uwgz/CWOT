@@ -1,0 +1,47 @@
+{# Rental money: item, rent received or an expense, amount. #}
+{% from "_form.html" import field, modal, modal_head, fgrid, total_cls %}
+{% set f = rental_form %}
+{% call modal('rentalModal', open_modal == 'rentalModal', action=url_for('finance.add_rental', period=period, kind=None if kind == 'all' else kind),
+              attrs='data-loading="Saving…" id="rentalForm"') %}
+  {{ f.csrf_token }}
+  {{ modal_head('Rental', 'Rent received for an item you rent out, or money spent on it', 'key', '#10b981') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      {{ field(f.item_id, full=true) }}
+      <div class="-mt-1 text-xs text-muted empty:hidden sm:col-span-2" id="rentalInfo"></div>
+      {{ field(f.kind) }}
+      {{ field(f.amount, label='Amount (' ~ cur ~ ')', placeholder="0") }}
+      <div id="rentalCategory" class="sm:col-span-2">{{ field(f.category) }}</div>
+      {{ field(f.occurred_on) }}
+      {{ field(f.note, placeholder="e.g. 50 chairs × 2 days, new tyre") }}
+    </div>
+  </div>
+  <div class="m-foot">
+    <div class="{{ total_cls }}" id="rentalTotal">Money in<b>+0 {{ cur }}</b></div>
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('rentalForm'); if (!form) return;
+  const items = {{ rental_json|tojson }}, cur = {{ cur|tojson }};
+  const q = n => form.querySelector(`[name="rental-${n}"]`);
+  const item = q('item_id'), kind = q('kind'), amount = q('amount');
+  const info = document.getElementById('rentalInfo'), cat = document.getElementById('rentalCategory');
+  const total = document.getElementById('rentalTotal');
+  function update() {
+    const income = kind.value === 'income', it = items[item.value];
+    cat.hidden = income;
+    total.firstChild.textContent = income ? {{ _('Money in')|tojson }} : {{ _('Money out')|tojson }};
+    const b = total.querySelector('b');
+    b.textContent = (income ? '+' : '−') + cwMoney(+amount.value || 0) + ' ' + cur;
+    b.className = income ? 'text-good!' : 'text-bad!';
+    info.textContent = !it ? '' : {{ _('Rent')|tojson }} + ` ${it.rate}` + (it.paid_back ? ' · ' + {{ _('has paid for itself ✓')|tojson }} : it.pct !== null ? ` · ${it.pct}% ` + {{ _('of its cost paid back')|tojson }} : '')
+                                 + (it.active ? '' : ' · ' + {{ _('stopped (not rented out)')|tojson }});
+  }
+  [item, kind].forEach(el => el.addEventListener('change', update));
+  amount.addEventListener('input', update);
+  update();
+})();
+</script>

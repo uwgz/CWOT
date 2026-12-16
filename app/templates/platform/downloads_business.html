@@ -1,0 +1,49 @@
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, kpi, kpis, hint %}
+{% block title %}{{ b.name }} · Downloads · Platform{% endblock %}
+{% block page %}
+{% call page_head(b.name, 'Desktop app · ' ~ b.username) %}
+  <a class="btn" href="{{ url_for('platform.downloads') }}">{{ icon('back') }}All businesses</a>
+{% endcall %}
+
+<div class="{{ kpis }}">
+  {{ kpi('Desktop app', 'monitor', 'On' if b.desktop_on else 'Off', '', 'Paid' if b.desktop_on else 'Not paid: nobody can sign in or download', 'good' if b.desktop_on else 'bad') }}
+  {{ kpi('Computers', 'building', count, '', 'Codes made') }}
+  {{ kpi('Given', 'check', given|length, '', (unused ~ ' not given yet') if unused else 'All given', 'good') }}
+  {{ kpi('Downloads', 'download', downloads, '', 'All people together') }}
+</div>
+
+<div class="card mb-3">
+  <form method="post" action="{{ url_for('platform.downloads_computers', ref=b.username) }}" class="flex flex-wrap items-center gap-2">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label class="text-[13px] font-semibold" for="seats">Computers</label>
+    <input class="input" style="width:100px" id="seats" name="seats" type="number" min="{{ given|length }}" max="500" value="{{ count }}">
+    <button type="submit" class="btn btn-pri btn-sm">Save</button>
+    <span class="{{ hint }}">The number agreed with {{ b.name }}. It can't go below the {{ given|length }} code{{ 's' if given|length != 1 }} already given: a given code stays with its person.</span>
+  </form>
+</div>
+
+<div class="card">
+  <b class="text-[14px]">Who has the desktop app</b>
+  {% if given %}
+  <div class="tbl mt-2"><table>
+    <thead><tr><th>Code</th><th>Person</th><th>Given on</th><th>Given by</th><th class="num">Downloads</th><th>Last download</th></tr></thead>
+    <tbody>
+    {% for c in given %}
+      <tr>
+        <td class="font-mono text-xs text-muted">••••-{{ c.last4 }}</td>
+        <td><b>{{ c.user.full_name }}</b> <span class="text-xs text-muted">{{ c.user.role }}</span></td>
+        <td>{{ c.shared_at|short_date if c.shared_at else '—' }}</td>
+        <td class="text-muted">{{ c.shared_by or '—' }}</td>
+        <td class="num">{{ c.uses or 0 }}</td>
+        <td>{{ c.last_used_at|short_date if c.last_used_at else '—' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+  <p class="{{ hint }} mt-2">Nobody yet. {{ b.name }}'s administrator gives the codes in their Settings → Desktop app.</p>
+  {% endif %}
+  {% if unused and given %}<p class="{{ hint }} mt-2">{{ unused }} more code{{ 's' if unused != 1 }} not given yet.</p>{% endif %}
+</div>
+{% endblock %}

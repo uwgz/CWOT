@@ -1,0 +1,131 @@
+{# The platform shell (as the business pages): title bar, sidebar, breadcrumb, {% block page %}; `page` picks the
+   sidebar item. #}
+{% extends "layout.html" %}
+{% from "_ui.html" import theme_toggle, lang_menu %}
+{# phones: the page scrolls; computers and tablets: the page area scrolls inside the frame #}
+{% block html_class %}md:h-full{% endblock %}
+{% block body_class %}flex min-h-dvh flex-col md:h-full{% endblock %}
+{% block body %}
+{% set tool_btn = "relative grid size-9 place-items-center rounded-lg text-white hover:bg-white/20" %}
+{% set menu_item = "flex w-full items-center gap-2.5 rounded-lg px-2 py-[9px] text-left text-ink no-underline hover:bg-hover [&_svg]:size-[18px] [&_svg]:text-muted" %}
+{% set nav = [
+  {"key": "businesses", "endpoint": "platform.index", "icon": "building", "label": "Businesses", "detail": "Every business on CountWell One"},
+  {"key": "subscriptions", "endpoint": "platform.subscriptions", "icon": "cash", "label": "Subscriptions", "detail": "Who paid, month by month"},
+  {"key": "personal", "endpoint": "platform.personal", "icon": "wallet", "label": "Personal", "detail": "CountWell Personal accounts"},
+  {"key": "downloads", "endpoint": "platform.downloads", "icon": "download", "label": "Downloads", "detail": "Codes for the Windows app"},
+  {"key": "blog", "endpoint": "platform.blog_list", "icon": "note", "label": "Blog", "detail": "Stories on /blog"},
+  {"key": "announcements", "endpoint": "platform.announcements", "icon": "sparkle", "label": "Announcements", "detail": "What people read before signing in"},
+  {"key": "notifications", "endpoint": "platform.notifications", "icon": "bell", "label": "Notifications", "detail": "Payments due and accounts switched off", "divider": true},
+  {"key": "settings", "endpoint": "platform.settings", "icon": "settings", "label": "Settings", "detail": "Contact details, prices and social media"},
+] %}
+{% set here = nav|selectattr('key', 'equalto', page)|first %}
+{% set who = admin.email.split('@')[0] %}
+<div class="flex min-h-0 flex-1 flex-col">
+  <header data-cw-top="bar" class="relative z-40 flex h-[52px] flex-none items-center gap-3 bg-bar max-md:sticky max-md:top-[env(safe-area-inset-top)] pr-3 pl-3.5 text-white max-md:gap-2 max-md:pl-1.5">
+    <button type="button" data-side-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open the menu"
+            class="grid size-10 flex-none place-items-center rounded-lg text-white hover:bg-white/20 md:hidden [&_svg]:size-[22px]">{{ icon('menu') }}</button>
+    <a class="flex items-center gap-2.5 text-[15px] font-bold text-inherit no-underline" href="{{ url_for('platform.index') }}">
+      <img class="size-[30px] rounded-lg ring-1 ring-white/40" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
+      <span class="max-md:hidden">CountWell One</span>
+    </a>
+    <span class="h-[22px] w-px flex-none bg-white/30 max-md:hidden"></span>
+    <div class="flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <span class="truncate">Platform</span>
+      <em class="rounded-full bg-white/20 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap not-italic max-md:hidden"
+          data-tip="You manage every business and personal account">Administrator</em>
+    </div>
+    <div class="relative ml-auto flex items-center gap-0.5">
+      {{ lang_menu("flex h-9 items-center gap-1 rounded-lg px-2 text-white/90 hover:bg-white/15 [&_svg]:size-[18px]") }}
+      {{ theme_toggle(tool_btn) }}
+      <a href="{{ url_for('platform.notifications') }}" class="{{ tool_btn }}" aria-label="Notifications"
+         data-tip="{{ unread }} new notification{{ '' if unread == 1 else 's' }}">
+        {{ icon('bell') }}
+        {% if unread %}<span class="absolute top-[3px] right-px grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-bar bg-orange-500 px-1 text-[10px] font-bold">{{ unread if unread < 100 else '99+' }}</span>{% endif %}
+      </a>
+      <button type="button" id="avatarBtn" aria-label="Account menu" aria-haspopup="true"
+              class="ml-1.5 flex items-center gap-2 rounded-full py-[3px] pr-2.5 pl-[3px] text-white hover:bg-white/20">
+        <span class="grid size-[30px] place-items-center rounded-full bg-[#c8d6e5] text-xs font-bold text-[#0b4a85] uppercase">{{ who[:2] }}</span>
+        <span class="max-w-[160px] truncate text-[13px] font-semibold max-md:hidden">{{ who }}</span>
+      </button>
+      <div id="menuPop" hidden class="absolute top-[46px] right-0 z-20 w-[270px] rounded-xl border border-line bg-surface p-2 text-ink shadow-pop">
+        <div class="mb-1.5 flex items-center gap-2.5 border-b border-line px-2 pt-2 pb-3">
+          <span class="grid size-10 flex-none place-items-center rounded-full bg-[#c8d6e5] text-sm font-bold text-[#0b4a85] uppercase">{{ who[:2] }}</span>
+          <div class="min-w-0"><b class="block truncate">{{ admin.email }}</b><small class="text-xs text-muted">Platform administrator</small></div>
+        </div>
+        <button type="button" class="{{ menu_item }}" data-open-modal="passwordModal">{{ icon('key') }}Change password</button>
+        <a class="{{ menu_item }}" href="{{ url_for('personal.auth.home') }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open CountWell Personal</a>
+        <form method="post" action="{{ url_for('platform.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="{{ menu_item }} text-bad! [&_svg]:text-bad!">{{ icon('logout') }}Sign out</button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <div class="relative flex min-h-0 flex-1">
+    <nav id="sidebar" aria-label="Platform"
+         class="group/side collapsed flex w-58 flex-none flex-col gap-0.5 overflow-x-hidden overflow-y-auto border-r border-line bg-canvas px-1.5 py-2 transition-[width] duration-300 [&.collapsed]:w-14
+                max-md:fixed max-md:top-[calc(52px+env(safe-area-inset-top))] max-md:bottom-0 max-md:left-0 max-md:z-30 max-md:w-72! max-md:max-w-[85vw] max-md:shadow-pop max-md:transition-[translate,visibility] max-md:[&.collapsed]:invisible max-md:[&.collapsed]:-translate-x-full">
+      <div class="mb-1.5 flex flex-none items-center gap-2 border-b border-line px-2 pt-1 pb-2.5 md:hidden">
+        <div class="min-w-0 flex-1"><b class="block truncate text-[15px]">CountWell Platform</b>
+          <small class="text-xs text-muted">{{ admin.email }}</small></div>
+        <button type="button" data-side-close aria-label="Close the menu" class="grid size-9 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink">{{ icon('x') }}</button>
+      </div>
+      {% for item in nav %}
+        {% if item.divider %}<div class="mx-2 my-1.5 h-px flex-none bg-line"></div>{% endif %}
+        {% set active = page == item.key %}
+        <a href="{{ url_for(item.endpoint) }}" data-tip="{{ _(item.label) }}" data-navtip="1"{% if active %} aria-current="page"{% endif %}
+           class="relative flex h-10 flex-none items-center gap-4 rounded-lg px-3 whitespace-nowrap no-underline transition-colors
+                  {{ 'bg-surface text-brand shadow-card before:absolute before:inset-y-2.5 before:left-0 before:w-[3px] before:rounded-full before:bg-brand' if active else 'text-muted hover:bg-hover hover:text-ink' }}">
+          {{ icon(item.icon) }}
+          <span class="flex-1 text-ink transition duration-300 group-[.collapsed]/side:pointer-events-none group-[.collapsed]/side:-translate-x-2 group-[.collapsed]/side:opacity-0">{{ _(item.label) }}</span>
+          {% if item.key == 'notifications' and unread %}
+          <span class="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand px-1 text-[10px] font-bold text-white
+                       group-[.collapsed]/side:absolute group-[.collapsed]/side:top-1 group-[.collapsed]/side:left-[26px] group-[.collapsed]/side:border-2 group-[.collapsed]/side:border-canvas">{{ unread if unread < 100 else '99+' }}</span>
+          {% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+    {# Open the sidebar now if it was left open, before the page is drawn: no closed-then-open blink on every page #}
+    <script>
+      (function () {
+        var side = document.getElementById('sidebar'), open = false;
+        try { open = localStorage.getItem('countwell-sidebar') === 'open'; } catch (e) {}
+        if (!side || !open || matchMedia('(max-width: 767.98px)').matches) return;
+        var still = document.createElement('style');      /* no sliding or fading while it opens */
+        still.textContent = '#sidebar, #sidebar * { transition: none !important; }';
+        document.head.appendChild(still);
+        side.classList.remove('collapsed');
+        requestAnimationFrame(function () { requestAnimationFrame(function () { still.remove(); }); });
+      })();
+    </script>
+    <div id="sideScrim" hidden data-side-close class="fixed inset-0 z-20 bg-black/40 md:hidden"></div>
+
+    <main class="flex min-w-0 flex-1 flex-col">
+      <div class="flex h-11 flex-none items-center gap-2 pr-3 pl-2">
+        <button type="button" id="toggle" data-side-toggle aria-controls="sidebar" class="grid size-8 flex-none place-items-center rounded-md hover:bg-hover max-md:hidden"
+                aria-label="Expand or collapse navigation" aria-expanded="false" data-tip="Expand / collapse navigation">{{ icon('menu') }}</button>
+        <div class="truncate text-[13px] text-muted">
+          <span class="max-md:hidden">CountWell Platform &nbsp;›&nbsp; </span><b class="font-semibold text-ink">{{ _(here.label) if here else '' }}</b>
+          {% if here %}<span class="text-faint max-sm:hidden">— {{ _(here.detail) }}</span>{% endif %}
+        </div>
+        <span class="flex-1"></span>
+        <span class="text-xs whitespace-nowrap text-faint max-md:hidden">{{ None|pretty_date }}</span>
+      </div>
+      <div class="flex min-h-0 flex-1 px-2 pb-2">
+        <section class="flex min-w-0 flex-1 flex-col overflow-x-clip rounded-xl bg-surface shadow-card md:overflow-hidden">
+          <div id="pageView" class="flex-1 overflow-x-clip bg-subtle md:overflow-auto px-4 py-4 md:px-6 md:pt-[22px] md:pb-8">
+            {% if prices_missing %}{# Platform → Settings: a price still empty is "ask us" on the site; nothing is created before it is set #}
+            <a href="{{ url_for('platform.settings') }}" class="mb-4 flex items-start gap-2.5 rounded-xl bg-warn-soft px-3.5 py-2.5 text-[13px] text-warn no-underline [&_svg]:size-[18px] [&_svg]:flex-none">
+              {{ icon('warn') }}<span><b>Prices are not set: {{ prices_missing|join(', ') }}.</b>
+                {% if cannot_create and (cannot_create.business or cannot_create.personal) %}No {{ 'business' if cannot_create.business }}{{ ' or ' if cannot_create.business and cannot_create.personal }}{{ 'personal account' if cannot_create.personal }} can be created until its price is set, and the pricing page says “ask us”.{% else %}The pricing page says “ask us” for them.{% endif %} Set them in Settings →</span></a>
+            {% endif %}
+            {% block page %}{% endblock %}</div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+{% include "platform/_modals.html" %}
+{% endblock %}

@@ -1,0 +1,145 @@
+{# A receipt on its own page (58 / 80 mm roll or A4); tax lines show the tax inside the total. #}
+{%- set cur = business.currency -%}
+{%- set taxed = sale.taxes -%}
+<!DOCTYPE html>
+<html lang="{{ current_language() if current_language is defined else 'en' }}" class="{{ 'a4' if paper == 'a4' else 's' ~ paper }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Receipt {{ sale.invoice_no }} · {{ business.name }}</title>
+<style>
+  @page { size: {{ '210mm 297mm' if paper == 'a4' else (paper ~ 'mm auto') }}; margin: {{ '14mm' if paper == 'a4' else '0' }}; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { background: #e9ebef; }
+  body { font: 12px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; color: #000; }
+  .paper { background: #fff; margin: 0 auto; padding: 4mm 3mm 6mm; width: {{ {'58': '58mm', '80': '80mm', 'a4': '182mm'}[paper] }}; }
+  .a4 .paper { padding: 12mm; font: 13px/1.45 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .s58 body, .s58 .paper { font-size: 10.5px; }
+  .c { text-align: center; }
+  .logo { display: block; margin: 0 auto 2mm; max-width: 60%; max-height: 18mm; object-fit: contain; }
+  .a4 .logo { margin: 0 0 3mm; max-width: 50mm; max-height: 22mm; }
+  .name { font-size: 1.35em; font-weight: 800; letter-spacing: .01em; }
+  .small { font-size: .88em; }
+  .muted { color: #333; }
+  hr { border: 0; border-top: 1px dashed #000; margin: 2.2mm 0; }
+  .a4 hr { border-top: 1px solid #c9ccd2; margin: 4mm 0; }
+  .row { display: flex; justify-content: space-between; gap: 2mm; }
+  .row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+  .row > :last-child { flex: none; text-align: right; }
+  .row.small > :first-child { flex: none; }
+  .row.small > :last-child { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .title { font-weight: 800; font-size: 1.15em; letter-spacing: .12em; margin: 1mm 0; }
+  .item { margin: 1.2mm 0; }
+  .item b { font-weight: 700; }
+  .code { display: inline-block; min-width: 1.6em; text-align: right; }
+  .total { font-size: 1.45em; font-weight: 800; margin: 1mm 0; }
+  .due { font-weight: 800; }
+  .tax { display: grid; grid-template-columns: 1fr auto auto; column-gap: 3mm; margin: 1mm 0 1.5mm; }
+  .tax > :nth-child(3n+2), .tax > :nth-child(3n) { text-align: right; }
+  /* A4: a table and the business on the left */
+  .a4 .head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10mm; }
+  .a4 .head .c { text-align: left; }
+  .a4 .title { font-size: 22px; letter-spacing: .06em; text-align: right; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: #555; border-bottom: 1px solid #000; padding: 2mm 1.5mm; }
+  td { padding: 2mm 1.5mm; border-bottom: 1px solid #e3e5e9; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .sums { margin-left: auto; width: 85mm; }
+  .bar { position: sticky; top: 0; display: flex; gap: 8px; justify-content: center; padding: 10px; background: #e9ebef; font: 13px -apple-system, "Segoe UI", sans-serif; }
+  .bar button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 8px; border: 0; background: #2563eb; color: #fff; cursor: pointer; }
+  @media print { html { background: #fff; } .bar { display: none; } .paper { margin: 0; width: auto; } .a4 .paper { padding: 0; } }
+  .framed .bar { display: none; }
+  @media screen {                                 /* the pop-up's preview; printing is full size */
+    .framed .paper { box-shadow: 0 1px 3px rgba(0,0,0,.12); margin-top: 10px; margin-bottom: 10px; }
+    .framed.a4 .paper { zoom: .5; }
+  }
+</style>
+</head>
+<body>
+<script>if (window.self !== window.top) document.documentElement.classList.add('framed');</script>
+{% if copy_only %}
+{# more than a day old: a copy to look at, not to print again (Orders › ⋮ › Proof) #}
+<div class="bar"><span style="font:600 12px system-ui;color:#b45309">{{ _('Copy: receipts can be printed during the first 24 hours only.') }}</span></div>
+<style>@media print { .paper { display: none !important; } body::after { content: "{{ _('This receipt can no longer be printed.') }}"; font: 14px system-ui; } }
+  .paper { position: relative; } .paper::before { content: "{{ _('COPY') }}"; position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%) rotate(-18deg);
+  font: 800 48px system-ui; letter-spacing: .2em; color: rgb(180 83 9 / .18); pointer-events: none; }</style>
+{% else %}
+<div class="bar"><button type="button" onclick="window.print()">Print</button></div>
+{% endif %}
+<div class="paper">
+  <div class="head">
+    <div class="c">
+      {% if company.logo_version %}<img class="logo" src="{{ logo_src or logo_url(company) }}" alt="">{% endif %}
+      <div class="name">{{ business.name }}</div>
+      {# a branch: its own details, else the main branch's #}
+      {% if business.info('contact_address') %}<div class="small">{{ business.info('contact_address') }}</div>{% endif %}
+      {% if business.info('contact_phone') %}<div class="small">Tel: {{ business.info('contact_phone') }}</div>{% endif %}
+      {% if business.info('contact_email') %}<div class="small">{{ business.info('contact_email') }}</div>{% endif %}
+      {% set tin = business.info('tax_id') %}
+      {% if tin %}<div class="small">{{ country.tax_id }}: {{ tin }}</div>{% endif %}
+    </div>
+    {% if paper == 'a4' %}<div><div class="title">RECEIPT</div><div class="small c" style="text-align:right">{{ sale.invoice_no }}</div></div>{% endif %}
+  </div>
+  {% if paper != 'a4' %}<hr><div class="c title">RECEIPT</div>{% endif %}
+  <hr>
+  {% if paper != 'a4' %}<div class="row small"><span>Receipt no.</span><b>{{ sale.invoice_no }}</b></div>{% endif %}
+  <div class="row small"><span>Date</span><span>{{ sale.sold_on.strftime('%d/%m/%Y') }}{% if made.date() == sale.sold_on %} {{ made.strftime('%H:%M') }}{% endif %}</span></div>
+  {% if sale.customer_name and sale.customer_name|lower != 'walk-in customer' %}<div class="row small"><span>Customer</span><span>{{ sale.customer_name }}</span></div>{% endif %}
+  {% if sale.created_by %}<div class="row small"><span>Served by</span><span>{{ sale.created_by.full_name }}</span></div>{% endif %}
+  <hr>
+
+  {% if paper == 'a4' %}
+  <table>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Price ({{ cur }})</th><th class="num">Amount ({{ cur }})</th>{% if taxed %}<th class="num">Tax</th>{% endif %}</tr></thead>
+    <tbody>
+    {% for i in sale.items %}
+      <tr><td>{{ i.product_name }}</td><td class="num">{{ '{:,}'.format(i.quantity) }}</td><td class="num">{{ i.unit_price|amount(cur) }}</td>
+        <td class="num">{{ i.line_total|amount(cur) }}</td>{% if taxed %}<td class="num">{{ i.tax_code or '' }}</td>{% endif %}</tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <div class="sums" style="margin-top:4mm">
+  {% else %}
+    {% for i in sale.items %}
+    <div class="item">
+      <div><b>{{ i.product_name }}</b></div>
+      <div class="row"><span class="muted">{{ '{:,}'.format(i.quantity) }} × {{ i.unit_price|amount(cur) }}</span>
+        <span>{{ i.line_total|amount(cur) }}{% if taxed %}<span class="code">{{ i.tax_code or '' }}</span>{% endif %}</span></div>
+    </div>
+    {% endfor %}
+    <hr>
+  <div>
+  {% endif %}
+    <div class="row total"><span>TOTAL</span><span>{{ sale.total|amount(cur) }} {{ cur }}</span></div>
+    {% if taxed %}
+      <div class="tax small"><span class="muted">Tax</span><span class="muted">On</span><span class="muted">Tax</span>
+      {% for code, name, bp, amount, tax in taxed %}
+        <span>{% if code %}{{ code }} {% endif %}{{ name }}{% if bp is not none and name|lower != 'exempt' %} {{ rate_text(bp) }}{% endif %}</span>
+        <span>{{ amount|amount(cur) }}</span><span>{{ tax|amount(cur) }}</span>
+      {% endfor %}</div>
+      <div class="row small"><span>Total excluding tax</span><span>{{ (sale.total - sale.tax_total)|amount(cur) }}</span></div>
+      <div class="row small"><b>Total tax</b><b>{{ sale.tax_total|amount(cur) }}</b></div>
+    {% endif %}
+    {% if paper == 'a4' %}<hr>{% else %}<hr>{% endif %}
+    {% set later = payments|sum(attribute='amount') %}
+    {% if payments or credited %}
+      <div class="row small"><span>Paid {{ sale.sold_on.strftime('%d/%m/%Y') }}</span><span>{{ (sale.paid - later - credited)|amount(cur) }}</span></div>
+      {% for p in payments %}<div class="row small"><span>Paid {{ p.occurred_on.strftime('%d/%m/%Y') }}</span><span>{{ p.amount|amount(cur) }}</span></div>{% endfor %}
+    {% else %}
+      <div class="row small"><span>Paid</span><span>{{ sale.paid|amount(cur) }}</span></div>
+    {% endif %}
+    {% for r in returns %}
+      <div class="row small"><span>Returned {{ r.occurred_on.strftime('%d/%m/%Y') }} · {{ r.txn_no }}</span><span>−{{ r.refund|amount(cur) }}</span></div>
+      {% if r.credited %}<div class="row small muted"><span style="padding-left:3mm">taken off what was owed</span><span>{{ r.credited|amount(cur) }}</span></div>{% endif %}
+      {% if r.refund - (r.credited or 0) %}<div class="row small muted"><span style="padding-left:3mm">paid back</span><span>{{ (r.refund - (r.credited or 0))|amount(cur) }}</span></div>{% endif %}
+    {% endfor %}
+    {% if sale.pending %}<div class="row due"><span>Still to pay</span><span>{{ sale.pending|amount(cur) }} {{ cur }}</span></div>{% endif %}
+  </div>
+  <hr>
+  <div class="c small">{{ company.receipt_footer or 'Thank you for your business!' }}</div>
+  {% if company.vat_registered and country.not_official %}<div class="c small muted" style="margin-top:1.5mm">{{ country.not_official }}</div>{% endif %}
+  <div class="c small muted" style="margin-top:2mm">Printed {{ printed.strftime('%d/%m/%Y %H:%M') }} · CountWell One</div>
+</div>
+<script>if (!{{ 'true' if copy_only else 'false' }} && /[?&]print=1/.test(location.search)) addEventListener('load', () => setTimeout(() => window.print(), 150));</script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, hint %}
+{% from "_form.html" import label_cls, error_cls, modal, modal_head %}
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{% call page_head('Business reports', 'How the business is doing, as PDF to read and print or Excel to work with the numbers') %}
+  <button type="button" class="btn btn-pri" data-open-modal="reportModal">{{ icon('download') }}Report</button>
+{% endcall %}
+
+{# Explanations only: the one way to make a report is the Report button #}
+<section class="card">
+  {{ card_head('The reports you can make') }}
+  <p class="mb-3 text-[13px] text-muted">To make one, click Report, then choose the report, the period and PDF or Excel.</p>
+  <div class="grid gap-2 sm:grid-cols-2 wide:grid-cols-3">
+    {% for r in guide %}
+    <div class="flex items-start gap-3 rounded-xl border border-line p-3">
+      <span class="grid size-9 flex-none place-items-center rounded-lg bg-brand3-soft text-brand3-text [&_svg]:size-[18px]">{{ icon({'full': 'file', 'attendance': 'clock'}.get(r.key, 'chart')) }}</span>
+      <div class="min-w-0">
+        <b class="block text-[14px]">{{ _(r.title) }}</b>
+        <span class="text-xs text-muted">{{ _(r.text) }}</span>
+        {% if r.details %}
+        <ul class="mt-2 flex flex-col gap-1 text-xs text-muted">
+          {% for d in r.details %}<li class="flex gap-1.5"><span class="mt-[5px] size-1 flex-none rounded-full bg-brand2"></span><span>{{ _(d) }}</span></li>{% endfor %}
+        </ul>
+        {% endif %}
+        <span class="mt-2 inline-block rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-muted">{{ _(r.who) }}</span>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not current_user.has_role('admin') %}
+    <p class="mt-3 {{ hint }}">Profit and loss, cash flow and salaries are for administrators.</p>
+  {% endif %}
+</section>
+
+{# ---- Data downloads: the records behind the pages, one line each ---- #}
+<section class="card mt-3" id="data">
+  {{ card_head('Download your data') }}
+  <p class="mb-4 text-[13px] text-muted">Every record behind a page, one line each, to check, keep or work on in Excel.</p>
+  <form method="get" action="{{ url_for('reports.data') }}#data" id="dataForm" class="grid items-end gap-3 sm:grid-cols-2 wide:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)_auto]" novalidate>
+    {% if data_error %}<div class="{{ error_cls }} sm:col-span-2 wide:col-span-4">{{ _(data_error) }}</div>{% endif %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Data</span>
+      <select name="data" class="input" id="dataPick" required>
+        <option value="" disabled {{ 'selected' if not request.args.get('data') }}>Choose what to download…</option>
+        {% for key, title, text in exports %}<option value="{{ key }}" data-text="{{ _(text) }}" {{ 'selected' if request.args.get('data') == key }}>{{ _(title) }}</option>{% endfor %}
+      </select></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Period</span>
+      <select name="period" class="input" id="dataPeriod">
+        {% for key, label in periods + [('custom', 'Choose dates')] %}<option value="{{ key }}" {{ 'selected' if request.args.get('period', 'this_month') == key }}>{{ _(label) }}</option>{% endfor %}
+      </select></label>
+    <div id="dataDates" class="grid grid-cols-2 gap-2 sm:col-span-2 wide:order-1 wide:col-span-4 wide:max-w-[420px]" hidden>
+      <label class="flex flex-col gap-1"><span class="{{ label_cls }}">From</span>
+        <input type="date" name="start" class="input" max="{{ today.isoformat() }}" value="{{ request.args.get('start') or today.replace(day=1).isoformat() }}"></label>
+      <label class="flex flex-col gap-1"><span class="{{ label_cls }}">To</span>
+        <input type="date" name="end" class="input" max="{{ today.isoformat() }}" value="{{ request.args.get('end') or today.isoformat() }}"></label>
+    </div>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">File</span>
+      <select name="format" class="input">
+        <option value="pdf">PDF</option>
+        <option value="xlsx" {{ 'selected' if request.args.get('format') == 'xlsx' }}>Excel</option>
+      </select></label>
+    <button type="submit" class="btn btn-pri h-[38px]" id="dataGo">{{ icon('download') }}Download</button>
+    <p class="text-xs text-muted sm:col-span-2 wide:order-2 wide:col-span-4" id="dataText">{{ _('Products, rental items and the team are listed as they are today; orders, movements and payments for the period you choose.') }}</p>
+  </form>
+  {% if not current_user.has_role('admin') %}
+    <p class="mt-2 {{ hint }}">Transactions are for administrators.</p>
+  {% endif %}
+</section>
+
+{# ---- The pop-up: which report, which period, PDF or Excel ---- #}
+{% call modal('reportModal', error is not none or request.args.get('report') in reports|map(attribute=0)|list, tag='div', attrs='role="dialog" aria-modal="true"') %}
+<form method="get" action="{{ url_for('reports.download') }}" id="reportForm" novalidate>
+  {{ modal_head('Generate report', 'Choose the report, the period and the file', 'chart', '#3b82f6') }}
+  <div class="m-body flex flex-col gap-3">
+    {% if error %}<div class="{{ error_cls }}">{{ _(error) }}</div>{% endif %}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Report</span>
+      <select name="report" class="input" id="reportPick" required>
+        <option value="" disabled {{ 'selected' if not request.args.get('report') }}>Choose a report…</option>
+        {% for key, title, text in reports %}<option value="{{ key }}" data-text="{{ _(text) }}" {{ 'selected' if request.args.get('report') == key }}>{{ _(title) }}</option>{% endfor %}
+      </select>
+      <span class="text-xs text-muted" id="reportText"></span></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Period</span>
+      <select name="period" class="input" id="periodPick">
+        {% for key, label in periods + [('custom', 'Choose dates')] %}<option value="{{ key }}" {{ 'selected' if request.args.get('period') == key }}>{{ _(label) }}</option>{% endfor %}
+      </select></label>
+    <div id="customDates" class="grid grid-cols-2 gap-2" hidden>
+      <label class="flex flex-col gap-1"><span class="{{ label_cls }}">From</span>
+        <input type="date" name="start" class="input" max="{{ today.isoformat() }}" value="{{ request.args.get('start') or today.replace(day=1).isoformat() }}"></label>
+      <label class="flex flex-col gap-1"><span class="{{ label_cls }}">To</span>
+        <input type="date" name="end" class="input" max="{{ today.isoformat() }}" value="{{ request.args.get('end') or today.isoformat() }}"></label>
+    </div>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">File</span>
+      <select name="format" class="input">
+        <option value="pdf">PDF, to read and print</option>
+        <option value="xlsx" {{ 'selected' if request.args.get('format') == 'xlsx' }}>Excel, to work with the numbers</option>
+      </select></label>
+    <p class="{{ hint }}">Stock valuation and rentals are as of today, whatever the period.</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('download') }}Generate</button>
+  </div>
+</form>
+{% endcall %}
+
+<div class="card mt-3">
+  {{ card_head('What is on every report') }}
+  <ul class="grid gap-1.5 text-[13px] text-muted sm:grid-cols-2">
+    <li>{% if logo_url(current_business) %}Your logo{% else %}CountWell One's logo — <a href="{{ url_for('settings.index') }}#logo">add yours in Settings</a>{% endif %}</li>
+    <li>{{ current_business.name }} (@{{ current_business.username }})</li>
+    <li>{% if current_business.contact_phone or current_business.contact_email or current_business.contact_address %}Your contact details{% else %}Contact details — <a href="{{ url_for('settings.index') }}#details">add them in Settings</a>{% endif %}</li>
+    <li>The period, when it was made and by whom ({{ current_user.full_name }})</li>
+  </ul>
+  <p class="mt-3 {{ hint }}">The numbers are the same as on the Dashboard, Finance and Stock pages for the same dates, worked out with the formulas in <a href="{{ url_for('notes.index') }}#formula-trees">Notes → Formula trees</a>.</p>
+</div>
+
+
+
+<script>
+(function () {
+  const form = document.getElementById('reportForm'), period = document.getElementById('periodPick');
+  const custom = document.getElementById('customDates'), pick = document.getElementById('reportPick'), text = document.getElementById('reportText');
+  const sync = () => {
+    const on = period.value === 'custom';
+    custom.hidden = !on;
+    custom.querySelectorAll('input').forEach(i => i.disabled = !on);
+    text.textContent = pick.selectedOptions[0] ? (pick.selectedOptions[0].dataset.text || '') : '';
+  };
+  period.addEventListener('change', sync);
+  pick.addEventListener('change', sync);
+  // Nothing chosen yet: Generate waits until a report is picked
+  const go = form.querySelector('button[type=submit]');
+  const ready = () => { go.disabled = !pick.value; };
+  pick.addEventListener('change', ready);
+  ready();
+  // The file downloads and this page stays: close the pop-up
+  form.addEventListener('submit', () => setTimeout(() => { form.closest('.modal-bg').hidden = true; }, 300));
+  sync();
+})();
+(function () {               // Download your data: dates only for "Choose dates"; Download waits for a choice
+  const pick = document.getElementById('dataPick'), period = document.getElementById('dataPeriod');
+  const dates = document.getElementById('dataDates'), text = document.getElementById('dataText'), go = document.getElementById('dataGo');
+  const general = text.textContent;
+  const sync = () => {
+    const on = period.value === 'custom';
+    dates.hidden = !on;
+    dates.querySelectorAll('input').forEach(i => i.disabled = !on);
+    go.disabled = !pick.value;
+    text.textContent = (pick.selectedOptions[0] && pick.selectedOptions[0].dataset.text) || general;
+  };
+  pick.addEventListener('change', sync);
+  period.addEventListener('change', sync);
+  sync();
+})();
+</script>
+{% endblock %}

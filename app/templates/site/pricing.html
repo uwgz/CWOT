@@ -1,0 +1,126 @@
+{# /pricing: pick what you need, see the bill for 1, 3, 6 or 12 months (prices from Platform → Settings). #}
+{% extends "site/_base.html" %}
+{% from "site/_macros.html" import ticks %}
+{% block title %}{{ _('Pricing') }}{% endblock %}
+{% block page %}
+<section class="site-hero">
+  <div class="lp-wrap">
+    <span class="site-badge">{{ _('Pricing') }}</span>
+    <h1>{{ _('Pay only for what you use') }}</h1>
+    <p>{{ _('The first month is free. Then pay by the month, or for 3, 6 or 12 months — cash, mobile money or bank transfer. Everyone in the business is included: no price per person.') }}</p>
+  </div>
+</section>
+
+<section class="lp-section" style="padding-top:8px">
+  <div class="lp-wrap site-price" data-bill='{{ {"plans": plans, "cur": fee_cur, "dec": decimals}|tojson }}'>
+    <div class="site-mods">
+      {% set mods = [
+          ('business', 'CountWell Business', 'Orders, receipts, stock, finance, team, reports, messages, surveys, audits and your colours.', 'building', '#1d74c9', true),
+          ('desktop', 'Windows app', 'The whole business in its own window, updated by itself.', 'monitor', '#6d4ad6', false),
+          ('offline', 'Offline work', 'Keep working in the Windows app without internet (needs the Windows app).', 'globe', '#ea7a2e', false),
+          ('personal', 'CountWell Personal', 'Your own accounts, loans, property and goal — private to you.', 'wallet', '#059669', false)] %}
+      {% for key, title, text, ico, color, always in mods %}
+      <label class="site-mod" style="--c:{{ color }}">
+        <input type="checkbox" data-mod="{{ key }}" {{ 'checked disabled' if always }}>
+        <span class="site-menu-ico">{{ icon(ico) }}</span>
+        <span class="site-mod-words"><b>{{ _(title) }}</b><small>{{ _(text) }}</small></span>
+        <strong>{% if shown[key] is not none %}{{ shown[key] }} <small>{{ fee_cur }} / {{ _('month') }}</small>{% else %}<small>{{ _('ask us') }}</small>{% endif %}</strong>
+        <i class="site-check">{{ icon('check') }}</i>
+      </label>
+      {% endfor %}
+      <div class="site-mod" style="--c:#0f9488">
+        <span class="site-menu-ico">{{ icon('building') }}</span>
+        <span class="site-mod-words"><b>{{ _('More branches') }}</b>
+          <small>{{ _m('{n} branches are included (your main shop and one more). Each one more:', n=free_branches) }}
+            {% if shown.branch is not none %}<b>{{ shown.branch }} {{ fee_cur }} / {{ _('month') }}</b>{% else %}{{ _('ask us for the price') }}{% endif %}</small></span>
+        <span class="site-step"><button type="button" data-branch="-1" aria-label="{{ _('One less') }}">−</button><b data-branch-n>0</b><button type="button" data-branch="1" aria-label="{{ _('One more') }}">+</button></span>
+      </div>
+    </div>
+
+    <aside class="site-bill">
+      <div class="site-bill-head"><b>{{ _('Your bill') }}</b><span>{{ _('The first month is free') }}</span></div>
+      <div class="site-bill-lines" data-lines></div>
+      <div class="site-bill-months" role="group" aria-label="{{ _('Pay for') }}">
+        {% for m in (1, 3, 6, 12) %}<button type="button" data-months="{{ m }}" aria-pressed="{{ 'true' if m == 1 else 'false' }}">{{ _m('{n} month', n=m) if m == 1 else _m('{n} months', n=m) }}</button>{% endfor %}
+      </div>
+      <div class="site-bill-total"><span>{{ _('A month') }}</span><b data-month-total></b></div>
+      <div class="site-bill-total big"><span data-period-label></span><b data-period-total></b></div>
+      <p class="site-bill-note" data-branch-note hidden>{{ _('More branches: we tell you the price.') }}</p>
+      <a href="{{ mail_start }}" class="lp-pill solid" style="width:100%;margin-top:14px" data-start>{{ _('Start your free month') }}</a>
+    </aside>
+  </div>
+</section>
+
+<section id="faq" class="lp-section">
+  <div class="lp-wrap">
+    <div class="lp-title" data-reveal="0">
+      <h2>{{ _('Good to know') }}</h2>
+      <p>{{ _('Something else?') }} <a href="{{ url_for('site.contact') }}"><b>{{ _('Write to us') }}</b></a>{% if contact_phone %} · {{ contact_phone }}{% endif %}</p>
+    </div>
+      <div class="lp-faq" data-reveal="1">
+        {% for q, a in faq %}
+        <details>
+          <summary>{{ _(q) }}<span>{{ icon('plus') }}</span></summary>
+          <p>{{ _(a) }}</p>
+        </details>
+        {% endfor %}
+      </div>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts_site %}
+<script>
+(function () {
+  var box = document.querySelector('[data-bill]'); if (!box) return;
+  var d = JSON.parse(box.dataset.bill), months = 1, branches = 0;
+  // d.plans are in the smallest unit (cents), so the sums are exact; shown like the prices: 10, 7.50
+  var unit = Math.pow(10, d.dec), lang = document.documentElement.lang || 'en';
+  var fmt = { format: function (minor) {
+    var places = minor % unit === 0 ? 0 : d.dec;
+    return new Intl.NumberFormat(lang, { minimumFractionDigits: places, maximumFractionDigits: places }).format(minor / unit);
+  } };
+  var names = {};
+  box.querySelectorAll('[data-mod]').forEach(function (c) { names[c.dataset.mod] = c.closest('label').querySelector('b').textContent; });
+  var T = {{ {'branch': _('More branches'), 'month': _('month'), 'for': _('For {n} months'), 'one': _('For 1 month'), 'ask': _('ask us'), 'plan': _('The plan I chose:')}|tojson }};
+  function on(k) { var c = box.querySelector('[data-mod="' + k + '"]'); return c && c.checked; }
+  function draw() {
+    var lines = [], total = 0;
+    var unknown = false;                     // a price not set yet (Platform → Settings): "ask us", and no total
+    ['business', 'desktop', 'offline', 'personal'].forEach(function (k) {
+      if (on(k)) { lines.push([names[k], d.plans[k]]); if (d.plans[k] == null) unknown = true; else total += d.plans[k]; } });
+    if (branches) {
+      var fee = d.plans.branch;
+      lines.push([branches + ' × ' + T.branch, fee == null ? null : fee * branches]);
+      if (fee != null) total += fee * branches; else unknown = true;
+    }
+    box.querySelector('[data-lines]').innerHTML = lines.map(function (l) {
+      return '<div><span>' + l[0] + '</span><span>' + (l[1] == null ? T.ask : fmt.format(l[1]) + ' ' + d.cur + ' / ' + T.month) + '</span></div>';
+    }).join('');
+    box.querySelector('[data-month-total]').textContent = unknown ? T.ask : fmt.format(total) + ' ' + d.cur;
+    box.querySelector('[data-period-label]').textContent = months === 1 ? T.one : T['for'].replace('{n}', months);
+    box.querySelector('[data-period-total]').textContent = unknown ? T.ask : fmt.format(total * months) + ' ' + d.cur;
+    box.querySelector('[data-branch-n]').textContent = branches;
+    box.querySelector('[data-branch-note]').hidden = !(branches && d.plans.branch == null);
+    // "Start your free month" takes this plan into the email: what is ticked, each a month, and the total
+    var plan = [T.plan].concat(lines.map(function (l) { return l[0] + ': ' + (l[1] == null ? T.ask : fmt.format(l[1]) + ' ' + d.cur + ' / ' + T.month); }));
+    plan.push((months === 1 ? T.one : T['for'].replace('{n}', months)) + ': ' + (unknown ? T.ask : fmt.format(total * months) + ' ' + d.cur));
+    var start = box.querySelector('[data-start]');
+    if (start) { var go = new URL(start.getAttribute('href'), location.href); go.searchParams.set('bill', plan.join('\n')); start.href = go.pathname + go.search; }
+  }
+  box.addEventListener('change', function (e) {
+    var c = e.target;
+    if (c.dataset.mod === 'offline' && c.checked) box.querySelector('[data-mod="desktop"]').checked = true;    // needs the Windows app
+    if (c.dataset.mod === 'desktop' && !c.checked) box.querySelector('[data-mod="offline"]').checked = false;
+    draw();
+  });
+  box.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-branch]');
+    if (b) { branches = Math.max(0, Math.min(20, branches + (+b.dataset.branch))); draw(); }
+    var m = e.target.closest('[data-months]');
+    if (m) { months = +m.dataset.months; box.querySelectorAll('[data-months]').forEach(function (x) { x.setAttribute('aria-pressed', String(x === m)); }); draw(); }
+  });
+  draw();
+})();
+</script>
+{% endblock %}

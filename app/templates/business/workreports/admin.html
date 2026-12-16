@@ -1,0 +1,74 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head, empty_state, hint, link, list_item, meta, side, chip %}
+
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{% call page_head('Work reports', 'Daily and weekly reports from everyone except administrators') %}
+  <a class="btn btn-pri" href="{{ url_for('workreports.new') }}">{{ icon('plus') }}New report</a>
+{% endcall %}
+
+{# ---- Who sent theirs ---- #}
+{% for o in overview %}
+<div class="card mb-3">
+  {% call card_head(o.form.title) %}
+    <span class="text-xs text-muted">{{ _('Sent') }} <b class="text-ink">{{ o.sent }}</b> / {{ o.expected }} · {{ _(o.form.days_label) }}</span>
+  {% endcall %}
+  {% if o.rows %}
+  <div class="tbl"><table>
+    <thead><tr><th>Person</th><th>{{ _('Today' if o.form.frequency == 'daily' else 'This week') }}</th><th class="hidden sm:table-cell">{{ _('Last 7 days' if o.form.frequency == 'daily' else 'Last 4 weeks') }}</th><th></th></tr></thead>
+    <tbody>
+    {% for row in o.rows %}
+      <tr>
+        <td><span class="flex items-center gap-2.5">{{ user_avatar(row.user) }}<span><b>{{ row.user.full_name }}</b><br><span class="text-xs text-muted">{{ row.user.role_label }}</span></span></span></td>
+        <td>{% if row.report %}<span class="badge badge-good">Sent</span> <span class="text-xs text-muted">{{ row.report.sent_at|time_ago }}</span>
+            {% elif row.due %}<span class="badge badge-warn">Not yet</span>{% else %}<span class="badge">Not due</span>{% endif %}</td>
+        <td class="hidden sm:table-cell">{% if row.of %}<b>{{ row.done }}</b> / {{ row.of }}{% else %}—{% endif %}</td>
+        <td class="text-right">{% if row.report %}<a class="btn btn-sm" href="{{ url_for('workreports.view', code=row.report.code) }}">{{ icon('eye') }}Read</a>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="{{ hint }}">Nobody fills this report: choose people in Edit.</p>{% endif %}
+</div>
+{% endfor %}
+
+<div class="grid grid-cols-12 gap-3">
+  {# ---- Reports sent ---- #}
+  <div class="card col-span-12 wide:col-span-8" id="sent">
+    {{ card_head('Reports sent') }}
+    <div class="mb-3 flex flex-wrap gap-1.5">
+      {{ chip(url_for('workreports.index', person=person or None) ~ '#sent', 'All reports', on=not chosen) }}
+      {% for f in forms %}{{ chip(url_for('workreports.index', form=f.code, person=person or None) ~ '#sent', _(f.title), on=chosen and chosen.id == f.id) }}{% endfor %}
+    </div>
+    {% if people %}
+    <form method="get" class="mb-2 flex items-center gap-2">
+      {% if chosen %}<input type="hidden" name="form" value="{{ chosen.code }}">{% endif %}
+      <select name="person" class="input max-w-[260px]" aria-label="Person" onchange="this.form.submit()">
+        <option value="">{{ _('Everyone') }}</option>
+        {% for uid, name in people %}<option value="{{ uid }}" {{ 'selected' if person == uid }}>{{ name }}</option>{% endfor %}
+      </select>
+    </form>
+    {% endif %}
+    {% for r in reports %}
+      <a class="{{ list_item }} text-ink no-underline hover:bg-hover" href="{{ url_for('workreports.view', code=r.code) }}">
+        {{ avatar(r.user_name or '?') }}
+        <div class="{{ meta }}"><div>{{ r.user_name }} · {{ _(r.form.title) }}</div><div>{{ r.period_label }}{% if r.files %} · {{ r.files|length }} {{ _('file' if r.files|length == 1 else 'files') }}{% endif %}</div></div>
+        <div class="{{ side }}">{{ r.sent_at|time_ago }}</div>
+      </a>
+    {% else %}<p class="{{ hint }}">No reports sent yet.</p>{% endfor %}
+  </div>
+
+  {# ---- The reports people fill ---- #}
+  <div class="card col-span-12 wide:col-span-4">
+    {{ card_head('Reports to fill') }}
+    {% for f in forms %}
+      <div class="{{ list_item }} {{ 'opacity-60' if not f.is_active }}">
+        <div class="{{ meta }}"><div>{{ _(f.title) }}</div>
+          <div>{{ _(f.frequency_label) }} · {{ _(f.days_label) }} · {{ _('everyone') if f.everyone else f.people|length ~ ' ' ~ _('person' if f.people|length == 1 else 'people') }}{% if not f.is_active %} · {{ _('paused') }}{% endif %}</div></div>
+        <a class="btn btn-sm" href="{{ url_for('workreports.edit', code=f.code) }}" aria-label="Edit {{ f.title }}" data-tip="Questions, days and who fills it">{{ icon('edit') }}</a>
+      </div>
+    {% else %}<p class="{{ hint }}">None yet. Make one with New report.</p>{% endfor %}
+    <p class="{{ hint }} mt-3">Everyone except administrators fills the reports chosen for them. They get an email and a notification at 10 PM in their time zone if theirs isn't sent.</p>
+  </div>
+</div>
+{% endblock %}

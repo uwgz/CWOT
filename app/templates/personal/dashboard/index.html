@@ -1,0 +1,397 @@
+{% extends "personal/_base.html" %}
+{% block title %}Dashboard - CountWell One{% endblock %}
+{% block title_short %}Dashboard{% endblock %}
+{% block body %}
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
+        <div>
+            <h1 class="text-2xl font-bold text-slate-900">Dashboard</h1>
+            <p class="text-sm text-slate-500 mt-1">Overview of your financial landscape</p>
+        </div>
+    </div>
+
+    <!-- Stats Grid -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-medium text-slate-500 mb-1">Net worth</p>
+            <p class="text-2xl font-bold text-slate-900">{{ s.total|compact }}</p>
+            <p class="text-xs text-slate-400 mt-1">Accounts, properties and loans</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-medium text-slate-500 mb-1">Liquid balance</p>
+            <p class="text-2xl font-bold text-emerald-600">{{ s.liquid|compact }}</p>
+            <p class="text-xs text-slate-400 mt-1">Chequing and savings</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-medium text-slate-500 mb-1">Properties and assets</p>
+            <p class="text-2xl font-bold text-slate-900">{{ s.prop_total|compact }}</p>
+            <p class="text-xs text-slate-400 mt-1">Current valuation</p>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <p class="text-xs font-medium text-slate-500 mb-1">Debt and loans</p>
+            <p class="text-2xl font-bold text-rose-600">{{ (s.owed + s.borrowed)|compact }}</p>
+            <p class="text-xs text-slate-400 mt-1">Credit cards and money borrowed</p>
+        </div>
+    </div>
+
+    <!-- Goal Box -->
+    <section class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
+        <div class="flex items-center justify-between mb-2">
+            <div class="flex flex-wrap items-center gap-3">
+                <h2 class="text-lg font-semibold text-slate-900">{{ s.progress|compact(base, true) }} of {{ s.goal|compact(base, true) }}</h2>
+                {% if s.has_goal %}
+                    <span class="text-xs font-medium text-green-700 bg-green-50 border border-green-200 px-2 py-0.5 rounded-full">{{ _('Cash only' if s.cash_only else 'Net worth') }}</span>
+                {% endif %}
+            </div>
+            <strong class="text-lg font-bold text-green-600">{{ s.pct_text }}%</strong>
+        </div>
+        <div class="w-full bg-slate-100 rounded-full h-3 mb-4 overflow-hidden">
+            <div class="bg-green-600 h-3 rounded-full transition-all duration-500" style="width:{{ s.pct }}%"></div>
+        </div>
+        <p class="text-sm text-slate-600">
+            {% set span = _('the last day') if s.pace_days == 1 else _('the last {n} days', n=s.pace_days) %}
+            {% if not s.has_goal %}
+                No goal set yet. <a href="{{ url_for('personal.goals.index') }}" class="text-green-600 hover:text-green-800 font-medium">Set one</a> to track your progress.
+            {% elif s.reached %}
+                You have reached your goal. <a href="{{ url_for('personal.goals.index') }}" class="text-green-600 hover:text-green-800 font-medium">Mark it completed and set a new one</a>.
+            {% elif s.eta %}
+                At your pace of {{ s.monthly|compact(base, true) }} a month over {{ span }}, you reach it around <b>{{ s.eta.strftime('%B %Y') }}</b>.
+            {% elif s.years %}
+                At your pace of {{ s.monthly|compact(base, true) }} a month, it would take about {{ '{:,.0f}'.format(s.years) }} years to reach your goal.
+            {% elif s.monthly < 0 %}
+                Over {{ span }} you spent {{ (-s.monthly)|compact(base, true) }} a month more than you earned, so there is no goal date yet.
+            {% else %}
+                Over {{ span }} your net was {{ s.monthly|compact(base, true) }} a month, so there is no goal date yet. Record more income or spend less to start the clock.
+            {% endif %}
+        </p>
+    </section>
+
+    {% if not s.accts %}
+        <div class="bg-white p-8 rounded-2xl border border-slate-200 text-center">
+            <p class="text-slate-500 mb-4">No accounts yet.</p>
+            <a href="{{ url_for('personal.accounts.index') }}" class="inline-flex items-center justify-center px-4 py-2 bg-teal-700 text-white rounded-lg text-sm font-medium hover:bg-teal-800 transition-colors">Create your first account</a>
+        </div>
+    {% else %}
+        <!-- Charts Row 1 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm lg:col-span-2">
+                <h3 class="text-base font-semibold text-slate-900">Income vs expenses</h3>
+                <p class="text-sm text-slate-500 mb-4">
+                    {% if chart.byTx %}Cash flow by day over the last 6 months, in {{ base }}
+                    {% else %}Cash flow by month over the last 6 months, in {{ base }}{% endif %}
+                </p>
+                <div class="flex gap-4 mb-4 text-sm">
+                    <span class="flex items-center gap-1.5 text-slate-600"><i class="w-3 h-3 rounded-full bg-emerald-500"></i>Income</span>
+                    <span class="flex items-center gap-1.5 text-slate-600"><i class="w-3 h-3 rounded-full bg-rose-500"></i>Expenses</span>
+                </div>
+                <div class="h-64 relative"><canvas id="cInc"></canvas></div>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-base font-semibold text-slate-900">Holdings by currency</h3>
+                <p class="text-sm text-slate-500 mb-4">Native balance and {{ base }} value</p>
+                <div class="space-y-4">
+                    {% for cur, v in s.by_cur.items() %}
+                        <div class="flex items-center justify-between py-2 border-b border-slate-100 last:border-0">
+                            <div>
+                                <p class="font-medium text-slate-900">{{ cur }}</p>
+                                <p class="text-xs text-slate-500">{{ (v*rates[cur])|pmoney }}</p>
+                            </div>
+                            <p class="font-semibold {{ 'text-rose-600' if v<0 else 'text-slate-900' }}">{{ v|pmoney(cur) }}</p>
+                        </div>
+                    {% endfor %}
+                </div>
+                <div class="mt-4">{% include "personal/_rates.html" %}</div>
+            </div>
+        </div>
+
+        <!-- Charts Row 2 -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-base font-semibold text-slate-900">Expenses by category</h3>
+                <p class="text-sm text-slate-500 mb-4">Last 6 months</p>
+                {% if s.cats %}
+                    <div class="h-56 relative"><canvas id="cCat"></canvas></div>
+                {% else %}
+                    <p class="text-sm text-slate-400 text-center py-8">Record some expenses to see where your money goes.</p>
+                {% endif %}
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-base font-semibold text-slate-900">Balance by institution</h3>
+                <p class="text-sm text-slate-500 mb-4">What you have vs what you owe, in {{ base }}</p>
+                <div class="h-56 relative"><canvas id="cBal"></canvas></div>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <h3 class="text-base font-semibold text-slate-900">Income sources</h3>
+                <p class="text-sm text-slate-500 mb-4">Last 6 months</p>
+                {% if s.incats %}
+                    <div class="h-56 relative"><canvas id="cSrc"></canvas></div>
+                {% else %}
+                    <p class="text-sm text-slate-400 text-center py-8">Record some income to see where it comes from.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Recent Transactions -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-semibold text-slate-900">Recent transactions</h3>
+                <a href="{{ url_for('personal.transactions.index') }}" class="text-sm text-teal-700 hover:text-teal-900 font-medium">See the full ledger</a>
+            </div>
+            <div class="divide-y divide-slate-100">
+                {% for t in recent %}
+                    {% set x = t.transfer_id %}
+                    {% set ln = t.type == 'loan' %}
+                    <div class="py-3 flex items-center gap-4">
+                        <span class="w-8 h-8 rounded-full flex items-center justify-center text-sm {{ 'bg-teal-100 text-teal-700' if x else ('bg-amber-100 text-amber-600' if ln else ('bg-emerald-100 text-emerald-600' if t.amount > 0 else 'bg-rose-100 text-rose-600')) }}">
+                            {% if x %}
+                                <i class="fa-solid fa-retweet"></i>
+                            {% elif ln %}
+                                <i class="fa-solid fa-arrows-left-right"></i>
+                            {% elif t.amount > 0 %}
+                                <i class="fa-solid fa-arrow-down"></i>
+                            {% else %}
+                                <i class="fa-solid fa-arrow-up"></i>
+                            {% endif %}
+                        </span>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-medium text-slate-900 truncate">{{ t.note or t.category or ('Transfer' if x else 'Transaction') }}</p>
+                            <p class="text-xs text-slate-500 truncate">
+                                <!-- Small screens: date + category only -->
+                                <span class="sm:hidden">
+                                    {{ t.date|beautifydate }}
+                                    {% if t.category %} • {{ t.category }}{% endif %}
+                                </span>
+
+                                <!-- sm and up: full description -->
+                                <span class="hidden sm:inline">
+                                    {{ t.date|beautifydate }}, {{ t.date[:4] }} •
+                                    {% if x %}
+                                        Transfer: {{ t.account }} to {{ t.to.account if t.to else 'another account' }}
+                                        {% if t.to and t.to.currency != t.currency %}
+                                            (received {{ t.to.amount|compact(t.to.currency, true) }})
+                                        {% endif %}
+                                    {% else %}
+                                        {{ _('Loan' if ln else ('Income' if t.amount > 0 else 'Expense')) }}, {{ t.account }}
+                                        {% if t.category %} • {{ t.category }}{% endif %}
+                                    {% endif %}
+                                </span>
+                            </p>
+                        </div>
+                        <p class="text-sm font-semibold {{ 'text-teal-700' if x else ('text-amber-600' if ln else ('text-emerald-600' if t.amount > 0 else 'text-rose-600')) }}">
+                            {{ (t.amount|abs)|compact(t.currency, true) }}
+                        </p>
+                    </div>
+                {% else %}
+                    <p class="text-sm text-slate-400 py-4">No transactions yet. Record the first one on the Transactions page.</p>
+                {% endfor %}
+            </div>
+        </div>
+    {% endif %}
+
+    <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
+        <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
+        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <script>
+        const D = {{ chart|tojson }};
+
+        // Group accounts by institution: credit accounts are what you owe, everything else is what you have
+        const banks = {};
+        D.accts.forEach(a => {
+            const key = a.name.trim().toLowerCase();
+            const b = banks[key] ??= { name: a.name.trim(), have: 0, owe: 0 };
+            if (a.type === "credit") b.owe -= a.base;   // credit balances are negative
+            else b.have += a.base;
+        });
+        const bankList = Object.values(banks).sort((x, y) => (y.have + y.owe) - (x.have + x.owe));
+        let charts = [];
+        function draw() {
+            charts.forEach(c => c.destroy());
+            charts = [];
+            
+            // Fallback colors for Tailwind
+            const colors = {
+                pos: '#10b981',
+                neg: '#ef4444',
+                blue: '#2563eb',
+                mute: '#64748b',
+                line: '#e2e8f0'
+            };
+            
+            Chart.defaults.color = colors.mute;
+            Chart.defaults.borderColor = colors.line;
+            Chart.defaults.font.family = "Inter, system-ui, sans-serif";
+
+            // Tooltip: same content as before, just cleaner
+            const fmt = v => v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " " + D.base;
+            const tip = Chart.defaults.plugins.tooltip;
+            Object.assign(tip, {
+                backgroundColor: "#0f172a",
+                titleColor: "#f8fafc",
+                bodyColor: "#cbd5e1",
+                padding: { x: 14, y: 12 },
+                cornerRadius: 12,
+                caretSize: 6,
+                caretPadding: 10,
+                boxPadding: 6,
+                usePointStyle: true,
+                titleFont: { weight: "600", size: 13 },
+                bodyFont: { size: 12 },
+                titleMarginBottom: 8,
+                bodySpacing: 6
+            });
+            tip.callbacks.label = ctx => {
+                const v = ctx.parsed.y ?? ctx.parsed;
+                const name = ctx.chart.config.type === "doughnut"
+                    ? ctx.label
+                    : ctx.dataset.label.replace(/\s*\(.*\)$/, "");
+                return " " + name + ": " + fmt(v);
+            };
+            tip.callbacks.labelColor = ctx => {
+                const ds = ctx.dataset;
+                const c = Array.isArray(ds.backgroundColor) ? ds.backgroundColor[ctx.dataIndex] : (ds.borderColor || ds.backgroundColor);
+                return { borderColor: c, backgroundColor: c, borderWidth: 0, borderRadius: 99 };
+            };
+            tip.callbacks.labelPointStyle = () => ({ pointStyle: "circle", rotation: 0 });
+            const opt = { responsive: true, maintainAspectRatio: false };
+
+            // Today: a bold dashed vertical line on the income vs expenses chart. The x axis lists days ("2026-11-13")
+            // or months ("2026-11"); today falls on its label or between two, and is placed in proportion.
+            const pad = n => String(n).padStart(2, "0");
+            const now = new Date();
+            const todayIso = now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate());
+            const dayOf = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +(iso.slice(8, 10) || 1)) / 864e5;
+            function todayIndex(labels) {
+                if (!labels || !labels.length) return null;
+                if (labels[0].length === 7) {                         // months: on this month
+                    const i = labels.indexOf(todayIso.slice(0, 7));
+                    return i < 0 ? null : i;
+                }
+                const t = dayOf(todayIso);
+                for (let i = 0; i < labels.length; i++) {
+                    const a = dayOf(labels[i]);
+                    if (t === a) return i;
+                    if (i + 1 < labels.length) {
+                        const b = dayOf(labels[i + 1]);
+                        if (t > a && t < b) return i + (t - a) / (b - a);
+                    }
+                }
+                return null;                                          // before the first day or after the last
+            }
+            const todayLine = {
+                id: "todayLine",
+                afterDatasetsDraw(chart) {
+                    const at = todayIndex(chart.data.labels);
+                    if (at === null) return;
+                    const x0 = chart.scales.x, area = chart.chartArea, i = Math.floor(at);
+                    const p0 = x0.getPixelForValue(i);
+                    const x = at === i ? p0 : p0 + (x0.getPixelForValue(i + 1) - p0) * (at - i);
+                    // always the day colour: in night mode the whole page is turned around (personal/_base.html,
+                    // invert + hue-rotate), charts included, so this dark ink shows light there
+                    const ink = "#334155";
+                    const g = chart.ctx;
+                    g.save();
+                    g.beginPath();
+                    g.setLineDash([8, 6]);
+                    g.lineWidth = 3;
+                    g.strokeStyle = ink;
+                    g.moveTo(x, area.top + 16);
+                    g.lineTo(x, area.bottom);
+                    g.stroke();
+                    g.setLineDash([]);
+                    g.font = "600 11px Inter, system-ui, sans-serif";
+                    g.fillStyle = ink;
+                    const label = {{ _('Today')|tojson }};
+                    const w = g.measureText(label).width;
+                    g.textAlign = x + w / 2 > area.right ? "right" : (x - w / 2 < area.left ? "left" : "center");
+                    g.textBaseline = "top";
+                    g.fillText(label, x, area.top);
+                    g.restore();
+                }
+            };
+            const mk = (id, cfg) => {
+                const el = document.getElementById(id);
+                if (el) charts.push(new Chart(el, cfg));
+            };
+            mk("cInc", {
+                type: "line",
+                data: {
+                    labels: D.labels,
+                    datasets: [
+                        {
+                            label: "Income",
+                            data: D.income,
+                            borderColor: colors.pos,
+                            backgroundColor: colors.pos + "22",
+                            fill: true,
+                            tension: .4,
+                            pointRadius: D.byTx ? 3 : 0,
+                            pointBackgroundColor: colors.pos,
+                            pointHoverRadius: 5,
+                            pointHoverBackgroundColor: "#fff",
+                            pointHoverBorderWidth: 2
+                        },
+                        {
+                            label: "Expenses",
+                            data: D.expenses,
+                            borderColor: colors.neg,
+                            borderDash: [6, 5],
+                            tension: .4,
+                            pointRadius: D.byTx ? 3 : 0,
+                            pointBackgroundColor: colors.neg,
+                            pointHoverRadius: 5,
+                            pointHoverBackgroundColor: "#fff",
+                            pointHoverBorderWidth: 2
+                        }
+                    ]
+                },
+                options: { ...opt, interaction: { mode: "index", intersect: false }, plugins: { legend: { display: false } } },
+                plugins: [todayLine]
+            });
+            mk("cCat", {
+                type: "doughnut",
+                data: {
+                    labels: D.catLabels,
+                    datasets: [{
+                        data: D.catValues,
+                        borderWidth: 0,
+                        backgroundColor: ["#2563eb", "#10b981", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"]
+                    }]
+                },
+                options: { ...opt, cutout: "65%", plugins: { legend: { position: "bottom" } } }
+            });
+            mk("cSrc", {
+                type: "doughnut",
+                data: {
+                    labels: D.srcLabels,
+                    datasets: [{
+                        data: D.srcValues,
+                        borderWidth: 0,
+                        backgroundColor: ["#10b981", "#2563eb", "#f59e0b", "#8b5cf6", "#ef4444", "#06b6d4"]
+                    }]
+                },
+                options: { ...opt, cutout: "65%", plugins: { legend: { position: "bottom" } } }
+            });
+            mk("cBal", {
+                type: "bar",
+                data: {
+                    labels: bankList.map(b => b.name),
+                    datasets: [
+                        { label: "Have", data: bankList.map(b => +b.have.toFixed(2)), backgroundColor: colors.pos, borderRadius: 6 },
+                        { label: "Owe",  data: bankList.map(b => +b.owe.toFixed(2)),  backgroundColor: colors.neg, borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    ...opt,
+                    interaction: { mode: "index", intersect: false },
+                    plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8 } } }
+                }
+            });
+        }
+        draw();
+        document.addEventListener("themechange", draw);
+    </script>
+{% endblock %}
