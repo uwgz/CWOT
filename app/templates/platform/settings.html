@@ -63,7 +63,9 @@
             <option value="on" {{ 'selected' if values[s.key] == 'on' }}>On</option>
           </select>
           {% elif s.kind == 'long' %}
-          <textarea name="{{ s.key }}" class="input" rows="{{ 10 if group == 'flora' else 4 }}" maxlength="1000" placeholder="{{ s.placeholder }}">{{ values[s.key] }}</textarea>
+          <textarea name="{{ s.key }}" class="input {{ 'h-[340px]' if group == 'flora' else 'h-32' }} resize-y py-2.5 leading-relaxed" maxlength="1000" placeholder="{{ s.placeholder }}"
+                    data-count="{{ s.key }}">{{ values[s.key] }}</textarea>
+          <small class="text-[12px] text-faint text-right" data-count-for="{{ s.key }}">{{ values[s.key]|length }} / 1000</small>
           {% else %}
           <input name="{{ s.key }}" class="input" value="{{ values[s.key] }}" placeholder="{{ s.placeholder }}" maxlength="300"
                  {% if s.kind == 'email' %}type="email" autocomplete="off"{% elif s.kind == 'phone' %}type="tel"{% elif s.kind == 'url' %}type="url"{% elif s.kind in ('fee', 'optional_fee') %}inputmode="decimal"{% endif %}>
@@ -108,6 +110,13 @@
   </form>
 </section>
 <script>
+(function () {
+  // long texts: how many characters are left (1000 at most)
+  document.querySelectorAll('textarea[data-count]').forEach(function (box) {
+    var out = document.querySelector('[data-count-for="' + box.dataset.count + '"]');
+    box.addEventListener('input', function () { if (out) out.textContent = box.value.length + ' / 1000'; });
+  });
+})();
 (function () {
   // Changing the currency: Save asks first, and says what happens to the payments already recorded
   var form = document.querySelector('[data-settings]'); if (!form) return;
