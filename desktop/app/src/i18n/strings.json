@@ -1769,8 +1769,6 @@
     "Choose what the auditor checks and who does it. Auditors see the job when they sign in.": "Choisissez ce que l'auditeur vérifie et qui le fait. Les auditeurs voient la mission en se connectant.",
     "Close the job": "Fermer la mission",
     "Closed: nobody can pick it or change it": "Fermée : personne ne peut la prendre ni la modifier",
-    "For": "Pour",
-    "Give the job": "Donner la mission",
     "In progress": "En cours",
     "Last saved": "Dernier enregistrement",
     "Later (nobody can pick it yet)": "Plus tard (personne ne peut encore la prendre)",
@@ -1788,6 +1786,12 @@
     "Who does it": "Qui la fait",
     "for {name}, not picked yet": "pour {name}, pas encore prise",
     "not given to anyone yet": "donnée à personne pour l'instant",
-    "picked by {name}": "prise par {name}"
+    "picked by {name}": "prise par {name}",
+    "Assign": "Attribuer",
+    "Assign the job": "Attribuer la mission",
+    "Only this auditor can pick it and do it. They are told.": "Seul cet auditeur peut la prendre et la faire. Il est prévenu.",
+    "Picked: the job stays theirs until they send it": "Prise : la mission reste la sienne jusqu'à son envoi",
+    "Sent: the job is locked": "Envoyée : la mission est verrouillée",
+    "For {name}": "Pour {name}"
   }
 }

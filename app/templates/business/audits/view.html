@@ -1,6 +1,7 @@
 {% extends "business/base.html" %}
 {% from "_ui.html" import page_head, card_head, empty_state, kpi, kpis, hint, asks_first, delete_with_confirmation %}
-{# One audit job: its code, who it is for and who picked it, progress, then what the auditor found next to what the books said. #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{# One audit job: who it is for (Assign) and who picked it, progress, then what the auditor found next to what the books said. #}
 {% set by_target = {} %}
 {% for p in photos %}{% set _ = by_target.setdefault(p.target, []).append(p) %}{% endfor %}
 {# A photo opens on top of this page (app.js photo viewer); ‹ › go through all the audit's photos. #}
@@ -41,28 +42,18 @@
   <a class="btn" href="{{ url_for('audits.download', code=audit.token, fmt='xlsx') }}">{{ icon('download') }}Excel</a>
 {% endcall %}
 
-{# ---- the job: its code, who it is for, who picked it ---- #}
+{# ---- the job: who it is for (Assign), who picked it ---- #}
+{% set may_assign = not audit.is_taken and audit.status != 'submitted' %}
 <div class="card mb-3 flex flex-col gap-3">
   <div class="flex flex-wrap items-center gap-2">
-    <b class="rounded-lg border border-line bg-subtle px-2.5 py-1 font-mono text-[14px] tracking-wide">{{ audit.code }}</b>
     {% if audit.status == 'open' %}<span class="badge {{ 'badge-good' if audit.is_taken else '' }}">{{ _('In progress' if audit.is_taken else ('Not picked yet' if audit.assigned_id else 'Not given to anyone yet')) }}</span>
     {% elif audit.status == 'submitted' %}<span class="badge badge-warn">{{ icon('lock') }}{{ _('Sent by the auditor') }} · {{ audit.submitted_at|short_date }}</span>
     {% else %}<span class="badge badge-bad">{{ _('Closed: nobody can pick it or change it') }}</span>{% endif %}
+    {% if audit.assigned_name %}<span class="badge">{{ _m('For {name}', name=audit.assigned_name) }}</span>{% endif %}
     {% if audit.blind %}<span class="badge">{{ _('Blind count') }}</span>{% endif %}
+    <button type="button" class="btn btn-sm btn-pri ml-auto" {% if may_assign %}data-open-modal="assignModal"{% else %}disabled data-tip="{{ _('Picked: the job stays theirs until they send it') if audit.is_taken else _('Sent: the job is locked') }}"{% endif %}>{{ icon('people') }}{{ _('Assign') }}</button>
   </div>
   <dl class="grid gap-x-6 gap-y-1.5 text-[13px] sm:grid-cols-[max-content_1fr]">
-    <dt class="text-muted">{{ _('For') }}</dt>
-    <dd>{% if not audit.is_taken and audit.status != 'submitted' %}
-      <form method="post" action="{{ url_for('audits.give', code=audit.token) }}" class="flex flex-wrap items-center gap-2">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <select class="input w-auto py-1 text-[13px]" name="assigned" aria-label="{{ _('Who does it') }}">
-          <option value="later" {{ 'selected' if not audit.assigned_id }}>{{ _('Later (nobody can pick it yet)') }}</option>
-          {% for u in auditors %}<option value="{{ u.id }}" {{ 'selected' if audit.assigned_id == u.id }}>{{ u.full_name }}</option>{% endfor %}
-        </select>
-        <button type="submit" class="btn btn-sm">{{ icon('check') }}{{ _('Give the job') if not audit.assigned_id else _('Change') }}</button>
-        {% if not auditors %}<span class="{{ hint }}">{{ _('Nobody has the Auditor role yet: add one in Team (access: Auditor).') }}</span>{% endif %}
-      </form>
-      {% else %}{{ audit.assigned_name or '—' }}{% endif %}</dd>
     <dt class="text-muted">{{ _('Picked by') }}</dt>
     <dd>{% if audit.auditor_name %}<b>{{ audit.auditor_name }}</b>{% if audit.auditor_detail %} <span class="text-muted">· {{ audit.auditor_detail }}</span>{% endif %}{% if audit.started_at %} <span class="text-muted">· {{ audit.started_at|time_ago }}</span>{% endif %}
         {% else %}<span class="text-muted">{{ _('Not picked yet') }}</span>{% endif %}</dd>
@@ -83,6 +74,25 @@
                                 form_class='ml-auto') }}
   </div>
 </div>
+
+{% if may_assign %}
+{% call modal('assignModal', false, action=url_for('audits.give', code=audit.token), size='narrow', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Assign the job', 'Only this auditor can pick it and do it. They are told.', 'people') }}
+  <div class="m-body flex flex-col gap-2">
+    <label class="{{ label_cls }}" for="assignWho">{{ _('Who does it') }}</label>
+    <select class="input" id="assignWho" name="assigned">
+      <option value="later" {{ 'selected' if not audit.assigned_id }}>{{ _('Later (nobody can pick it yet)') }}</option>
+      {% for u in auditors %}<option value="{{ u.id }}" {{ 'selected' if audit.assigned_id == u.id }}>{{ u.full_name }}</option>{% endfor %}
+    </select>
+    {% if not auditors %}<p class="{{ hint }}">{{ _('Nobody has the Auditor role yet: add one in Team (access: Auditor).') }}</p>{% endif %}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save') }}</button>
+  </div>
+{% endcall %}
+{% endif %}
 
 {# ---- the numbers ---- #}
 <div class="{{ kpis }}">

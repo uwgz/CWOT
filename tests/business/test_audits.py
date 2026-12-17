@@ -97,12 +97,12 @@ def test_an_administrator_makes_an_audit_and_managers_cannot(app, client, make_u
     sign_in()
     buy(client)
     a = make_audit(client)
-    assert a.blind and a.sections == ["stock", "cash", "checklist"] and a.code == a.token and len(a.code) == 10
+    assert a.blind and a.sections == ["stock", "cash", "checklist"] and len(a.token) == 10
     line = a.expected["stock"][0]
     assert line["name"] == "Oil filter" and line["quantity"] == 20 and line["cost"] == 11500
     assert [q["text"] for q in a.expected["checklist"]] == ["Receipts given?", "Cash banked daily?"]
     page = client.get(URL + a.token).get_data(as_text=True)
-    assert a.code in page and "Not picked yet" in page and "/a/" not in page
+    assert "Not picked yet" in page and "/a/" not in page and ">" + a.token + "<" not in page   # the code: only in the address
     assert client.get(f"/a/{a.token}").status_code == 404                                  # no link any more
     assert "Audits" in client.get("/kigaliretail/surveys/").get_data(as_text=True)          # the tab
     client.post("/firm/logout")
@@ -134,7 +134,7 @@ def test_the_auditor_is_told_and_sees_only_audit_jobs(app, client, make_user, si
     home = jean.get("/")
     assert home.status_code == 302 and home.headers["Location"].endswith("/kigaliretail/audit-jobs/")
     page = jean.get("/kigaliretail/audit-jobs/").get_data(as_text=True)
-    assert a.code in page and "Pick this job" in page and "Garage audit" in page
+    assert "Pick this job" in page and "Garage audit" in page
     assert "/kigaliretail/sales/" not in page and "/kigaliretail/dashboard/" not in page   # one page in the sidebar
     assert jean.get("/kigaliretail/notifications/").status_code == 200           # and the bell
     # every other page of the business is closed to an auditor
@@ -167,7 +167,7 @@ def test_a_job_is_given_to_one_auditor_now_or_later_and_only_they_pick_it(app, c
 
     jean, diane = login(app, "jean.h"), login(app, "diane.m")
     page = jean.get("/kigaliretail/audit-jobs/").get_data(as_text=True)
-    assert later.code in page and "Not given to anyone yet" in page and "For Diane Mukamana" in page
+    assert "Store room" in page and "Not given to anyone yet" in page and "For Diane Mukamana" in page
     assert "Pick this job" not in page                                             # he sees both, can pick neither
     jean.post(job(later) + "/pick")
     jean.post(job(for_diane) + "/pick")
@@ -176,6 +176,8 @@ def test_a_job_is_given_to_one_auditor_now_or_later_and_only_they_pick_it(app, c
     assert jean.get(job(later)).status_code == 302 and jean.post(job(later) + "/save", headers=AJAX, json={}).status_code == 403
 
     g.pop("_login_user", None)
+    page = client.get(URL + later.token).get_data(as_text=True)
+    assert 'data-open-modal="assignModal"' in page and 'id="assignModal"' in page   # Assign opens the pop-up
     client.post(URL + later.token + "/give", data={"assigned": str(jean_id)})       # the owner gives it to Jean
     assert db.session.get(BusinessAudit, later.id).assigned_name == "Jean Habimana"
     assert Notification.query.filter_by(key=f"audit:{later.id}:for:{jean_id}").count() == 1
@@ -191,6 +193,8 @@ def test_a_job_is_given_to_one_auditor_now_or_later_and_only_they_pick_it(app, c
 
     g.pop("_login_user", None)
     client.post(URL + later.token + "/give", data={"assigned": str(diane_id)})      # picked: stays Jean's
+    page = client.get(URL + later.token).get_data(as_text=True)
+    assert 'id="assignModal"' not in page and "disabled" in page.split("Assign</button>")[0][-400:]   # Assign is off
     assert db.session.get(BusinessAudit, later.id).assigned_name == "Jean Habimana"
     page = client.get(URL).get_data(as_text=True)                                  # the owner sees who picked what
     assert "picked by Diane Mukamana" in page and "picked by Jean Habimana" in page

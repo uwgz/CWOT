@@ -1,35 +1,54 @@
-{# /blog: stories of businesses that use CountWell One, and advice (written on the platform: Platform → Blog) #}
+{# /blog, like a newspaper: centred title and Subscribe, the newest story big, then the latest stories (by category).
+   Written on the platform (Platform → Blog); each story in English and French, with its photo. #}
 {% extends "site/_base.html" %}
 {% block title %}{{ _('Stories') }}{% endblock %}
 {% block page %}
-<section class="site-hero">
+<section class="site-hero site-blog-hero" id="subscribe">
   <div class="lp-wrap">
-    <span class="site-badge">{{ _('Stories') }}</span>
-    <h1>{{ _('Businesses that know where their money goes') }}</h1>
-    <p>{{ _('How owners use CountWell One to run their shops from near and far — and what they learned on the way.') }}</p>
-    {% if categories|length > 1 %}
-    <div class="site-filters">
-      <a href="{{ url_for('site.blog') }}" class="{{ 'on' if not category }}">{{ _('All') }}</a>
-      {% for c in categories %}<a href="{{ url_for('site.blog', category=c) }}" class="{{ 'on' if c == category }}">{{ _(c) }}</a>{% endfor %}
-    </div>
-    {% endif %}
+    <h1>{{ _('The CountWell One blog') }}</h1>
+    <p>{{ _('Stories from businesses that use CountWell One to know where their money goes: sales, stock and records, from near and far.') }}</p>
+    <form class="site-subscribe" method="post" action="{{ url_for('site.blog_subscribe') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="text" name="website" tabindex="-1" autocomplete="off" class="site-hp" aria-hidden="true">
+      <input type="email" name="email" required maxlength="255" autocomplete="email" placeholder="{{ _('Enter your email') }}" aria-label="{{ _('Your email') }}">
+      <button type="submit">{{ _('Subscribe') }}</button>
+    </form>
+    {% if subscribed == 'yes' %}<p class="site-subscribe-note good">{{ _('You are subscribed: we sent you a welcome email. New stories come to your inbox.') }}</p>
+    {% elif subscribed == 'already' %}<p class="site-subscribe-note good">{{ _('You are already subscribed.') }}</p>
+    {% elif subscribed == 'no' %}<p class="site-subscribe-note">{{ _('You are unsubscribed: no more emails from the blog.') }}</p>
+    {% elif subscribed == 'bad' %}<p class="site-subscribe-note bad">{{ _('That email address doesn\'t look right. Try again.') }}</p>
+    {% elif subscribed == 'gone' %}<p class="site-subscribe-note bad">{{ _('That link no longer works. Subscribe again above.') }}</p>{% endif %}
   </div>
 </section>
+
 <section class="lp-section" style="padding-top:8px">
   <div class="lp-wrap">
-    {% if posts %}
-      {% set first = posts[0] %}
-      <a class="site-lead" href="{{ url_for('site.blog_post', slug=first.slug) }}" data-reveal="0">
-        <div class="site-story-pic">{% if cover_url(first) %}<img src="{{ cover_url(first) }}" alt="">{% else %}<span>{{ (first.business_name or first.title)[:1] }}</span>{% endif %}</div>
+    {% if lead %}
+      {% set title, summary, _body = lead.words() %}
+      <a class="site-lead" href="{{ url_for('site.blog_post', slug=lead.slug) }}" data-reveal="0">
+        <div class="site-story-pic">{% if cover_url(lead) %}<img src="{{ cover_url(lead) }}" alt="">{% else %}<span>{{ (lead.business_name or title)[:1] }}</span>{% endif %}</div>
         <div class="site-story-body">
-          <span class="site-badge">{{ _(first.category) }}</span>
-          <h2>{{ first.title }}</h2>
-          {% if first.summary %}<p>{{ first.summary }}</p>{% endif %}
-          <small>{{ first.author_name }} · {{ first.published_on.strftime('%d %B %Y') }} · {{ _m('{n} min read', n=first.minutes) }}</small>
+          <span class="site-lead-tags"><b>{{ _('Featured') }}</b><span class="site-badge">{{ _(lead.category) }}</span></span>
+          <h2>{{ title }}</h2>
+          {% if summary %}<p>{{ summary }}</p>{% endif %}
+          <small><b>{{ lead.author_name }}</b> · {{ lead.published_on.strftime('%d %B %Y') }} · {{ _m('{n} min read', n=lead.minutes) }}</small>
         </div>
       </a>
-      {% set stories = posts[1:] %}
-      {% if stories %}<div style="margin-top:28px">{% include "site/_story_cards.html" %}</div>{% endif %}
+
+      {% if posts or category %}
+      <div class="site-latest">
+        <h2>{{ _('Latest stories') }}</h2>
+        {% if categories|length > 1 or category %}
+        <div class="site-filters">
+          <a href="{{ url_for('site.blog') }}" class="{{ 'on' if not category }}">{{ _('All') }}</a>
+          {% for c in categories %}<a href="{{ url_for('site.blog', category=c) }}" class="{{ 'on' if c == category }}">{{ _(c) }}</a>{% endfor %}
+        </div>
+        {% endif %}
+        {% set stories = posts %}
+        {% if stories %}<div style="margin-top:22px">{% include "site/_story_cards.html" %}</div>
+        {% else %}<p class="site-latest-none">{{ _('No other stories in this category yet.') }}</p>{% endif %}
+      </div>
+      {% endif %}
     {% else %}
       <div class="site-empty">{{ icon('note') }}<b>{{ _('The first stories are coming soon.') }}</b>
         <span><a href="{{ url_for('site.contact', about='other') }}">{{ _('Use CountWell One and want to tell yours? Write to us.') }}</a></span></div>

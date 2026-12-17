@@ -12,7 +12,6 @@ import { act, Card, Confirm, Field, Modal, PageHead, Stale, toast } from "../../
 
 interface AuditCard {
   code: string;
-  job_code: string;
   title: string;
   created_at: string | null;
   auditor: string;
@@ -60,7 +59,6 @@ interface Audit {
   auditor: string;
   auditor_detail: string;
   signed: boolean;
-  job_code: string;
   assigned: string;
   assigned_id: number | null;
   picked: boolean;
@@ -147,7 +145,6 @@ export default function Audits({ owner, tabs, onCrumb }: { owner: string; tabs: 
                       </span>
                     </span>
                     <b>{a.title}</b>
-                    <span className="muted small mono">{a.job_code}</span>
                     <span className="muted small">
                       {ago(a.created_at, lang, t)} ·{" "}
                       {a.picked
@@ -480,33 +477,19 @@ function AuditView({ owner, code, onCrumb, onBack }: { owner: string; code: stri
         <div className="survey-link-head">
           {statusLine}
           {a.blind && <span className="status status-off">{t("Blind count")}</span>}
-          <b className="mono">{a.job_code}</b>
+          {a.assigned && <span className="status status-off">{t("For {name}", { name: a.assigned })}</span>}
+          <button
+            type="button"
+            className="btn btn-sm btn-pri audit-assign"
+            disabled={a.picked || a.status === "submitted"}
+            data-tip={a.picked ? t("Picked: the job stays theirs until they send it") : a.status === "submitted" ? t("Sent: the job is locked") : undefined}
+            onClick={() => setGiving(a.assigned_id ? String(a.assigned_id) : "later")}
+          >
+            <Icon name="people" size={14} />
+            {t("Assign")}
+          </button>
         </div>
         <dl className="audit-job">
-          <dt className="muted">{t("For")}</dt>
-          <dd>
-            {!a.picked && a.status !== "submitted" ? (
-              <span className="btn-row">
-                <AuditorPick value={giving ?? (a.assigned_id ? String(a.assigned_id) : "later")} auditors={a.auditors} onChange={setGiving} />
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={giving === null || giving === (a.assigned_id ? String(a.assigned_id) : "later")}
-                  onClick={async () => {
-                    const res = await act(`surveys/audits/${a.code}/give`, { assigned: giving ?? "later" });
-                    setGiving(null);
-                    if (res.ok) reload();
-                  }}
-                >
-                  <Icon name="check" size={14} />
-                  {a.assigned_id ? t("Change") : t("Give the job")}
-                </button>
-              </span>
-            ) : (
-              a.assigned || "—"
-            )}
-            {!a.auditors.length && !a.picked && <span className="hint"> {t("Nobody has the Auditor role yet: add one in Team (access: Auditor).")}</span>}
-          </dd>
           <dt className="muted">{t("Picked by")}</dt>
           <dd>
             {a.picked ? (
@@ -879,6 +862,37 @@ function AuditView({ owner, code, onCrumb, onBack }: { owner: string; code: stri
         )}
       </div>
 
+      {giving !== null && (
+        <Modal
+          title={t("Assign the job")}
+          sub={t("Only this auditor can pick it and do it. They are told.")}
+          icon="people"
+          onClose={() => setGiving(null)}
+          foot={
+            <>
+              <button type="button" className="btn" onClick={() => setGiving(null)}>
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="btn btn-pri"
+                onClick={async () => {
+                  const res = await act(`surveys/audits/${a.code}/give`, { assigned: giving });
+                  setGiving(null);
+                  if (res.ok) reload();
+                }}
+              >
+                <Icon name="check" size={16} />
+                {t("Save")}
+              </button>
+            </>
+          }
+        >
+          <Field label={t("Who does it")} hint={a.auditors.length ? undefined : t("Nobody has the Auditor role yet: add one in Team (access: Auditor).")}>
+            <AuditorPick value={giving} auditors={a.auditors} onChange={setGiving} />
+          </Field>
+        </Modal>
+      )}
       {asking && (
         <Confirm
           title={asking.title}

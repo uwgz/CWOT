@@ -1,53 +1,95 @@
 {# Platform → Settings: contact details, prices and social pages; no defaults; used everywhere within a minute. #}
 {% extends "platform/_base.html" %}
 {% from "_ui.html" import page_head, asks_first %}
-{% from "_form.html" import label_cls, fgrid %}
+{% from "_form.html" import label_cls, fgrid, modal, modal_head %}
 {% block title %}Settings · Platform{% endblock %}
 {% block page %}
 {% call page_head('Settings', 'Contact details, prices and social media — used on the website, by Flora and in billing') %}{% endcall %}
 
-<form method="post" action="{{ url_for('platform.settings_save') }}" class="flex flex-col gap-4" data-loading="Saving…"
-      data-settings data-currency-now="{{ currency_now }}" data-payments="{{ '1' if payments_recorded else '' }}">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {% if problems %}<p class="rounded-lg bg-bad-soft px-3 py-2 text-[13px] font-semibold text-bad" role="alert">Some settings need a look: see below.</p>{% endif %}
-
+{% if problems %}<p class="mb-4 rounded-lg bg-bad-soft px-3 py-2 text-[13px] font-semibold text-bad" role="alert">Some settings need a look. Nothing in that part was saved.</p>{% endif %}
+{# Each part shows what is saved; Change opens its pop-up, where only that part is edited and saved. #}
+<div class="flex flex-col gap-4">
   {% for group, title, about in groups %}
-  <section class="card">
-    <h2 class="text-[15px] font-bold">{{ title }}</h2>
-    <p class="mt-0.5 text-[13px] text-muted">{{ about }}</p>
-    <div class="{{ fgrid }} mt-3">
-      {% for s in settings if s.group == group %}
-      <label class="flex flex-col gap-[5px] {{ 'sm:col-span-2' if s.kind in ('text', 'long') }}">
-        <span class="{{ label_cls }}">{{ s.label }}</span>
-        {% if s.kind == 'currency' %}
-        <select name="{{ s.key }}" class="input" data-currency>
-          <option value="" {{ 'selected' if not values[s.key] }}>— Not set —</option>
-          {% for code, name in currencies.items() %}<option value="{{ code }}" {{ 'selected' if values[s.key] == code }}>{{ code }} — {{ name }}</option>{% endfor %}
-        </select>
-        {% elif s.kind == 'switch' %}
-        <select name="{{ s.key }}" class="input">
-          <option value="" {{ 'selected' if not values[s.key] }}>Off</option>
-          <option value="on" {{ 'selected' if values[s.key] == 'on' }}>On</option>
-        </select>
-        {% elif s.kind == 'long' %}
-        <textarea name="{{ s.key }}" class="input" rows="3" maxlength="1000" placeholder="{{ s.placeholder }}">{{ values[s.key] }}</textarea>
-        {% else %}
-        <input name="{{ s.key }}" class="input" value="{{ values[s.key] }}" placeholder="{{ s.placeholder }}" maxlength="300"
-               {% if s.kind == 'email' %}type="email" autocomplete="off"{% elif s.kind == 'phone' %}type="tel"{% elif s.kind == 'url' %}type="url"{% elif s.kind in ('fee', 'optional_fee') %}inputmode="decimal"{% endif %}>
-        {% endif %}
-        {% if problems[s.key] %}<small class="text-[12px] font-semibold text-bad" role="alert">{{ problems[s.key] }}</small>
-        {% elif s.hint %}<small class="text-[12px] text-faint">{{ s.hint }}</small>{% endif %}
-      </label>
-      {% endfor %}
+  <section class="card scroll-mt-20" id="{{ group }}">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="text-[15px] font-bold">{{ title }}</h2>
+        <p class="mt-0.5 text-[13px] text-muted">{{ about }}</p>
+      </div>
+      <button type="button" class="btn btn-sm flex-none" data-open-modal="settings-{{ group }}">{{ icon('edit') }}Change</button>
     </div>
+    <dl class="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
+      {% for s in settings if s.group == group %}
+      {% set saved = saved_values[s.key] %}
+      <div class="min-w-0 {{ 'sm:col-span-2' if s.kind in ('text', 'long') }}">
+        <dt class="{{ label_cls }}">{{ s.label }}</dt>
+        <dd class="mt-0.5 text-[13.5px] {{ 'whitespace-pre-line' if s.kind == 'long' }} break-words">
+          {%- if not saved -%}<span class="text-faint">{{ 'Off' if s.kind == 'switch' else 'Not set' }}</span>
+          {%- elif s.kind == 'switch' -%}On
+          {%- elif s.kind == 'currency' -%}{{ saved }} — {{ currencies.get(saved, '') }}
+          {%- elif s.kind in ('fee', 'optional_fee') -%}{{ saved }} {{ currency_now }}
+          {%- else -%}{{ saved }}{%- endif -%}
+        </dd>
+      </div>
+      {% endfor %}
+      {% if group == 'contact' %}{# the administrator's own name: shown top right (else the username) #}
+      <div class="min-w-0">
+        <dt class="{{ label_cls }}">Your name</dt>
+        <dd class="mt-0.5 text-[13.5px]">{% if admin_named %}{{ admin.full_name }}{% else %}<span class="text-faint">Not set: your username is shown top right</span>{% endif %}</dd>
+      </div>
+      {% endif %}
+    </dl>
   </section>
-  {% endfor %}
 
-  <div class="flex items-center justify-between gap-3">
-    <p class="text-[12px] text-faint">Saved values are used on every server within a minute. Empty stays empty: nothing is taken from .env (secrets — passwords, keys, the database — stay there).</p>
-    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save settings</button>
-  </div>
-</form>
+  {% call modal('settings-' ~ group, open_modal == 'settings-' ~ group, action=url_for('platform.settings_save') ~ '#' ~ group,
+                size='wide' if group in ('flora', 'ai', 'prices') else '', attrs='data-loading="Saving…"' ~
+                ((' data-settings data-currency-now="' ~ currency_now ~ '" data-payments="' ~ ('1' if payments_recorded else '') ~ '"') if group == 'prices' else '')) %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="group" value="{{ group }}">
+    {{ modal_head(title, about, 'settings', '#0ea5e9') }}
+    <div class="m-body">
+      <div class="{{ fgrid }}">
+        {% for s in settings if s.group == group %}
+        <label class="flex flex-col gap-[5px] {{ 'sm:col-span-2' if s.kind in ('text', 'long') }}">
+          <span class="{{ label_cls }}">{{ s.label }}</span>
+          {% if s.kind == 'currency' %}
+          <select name="{{ s.key }}" class="input" data-currency>
+            <option value="" {{ 'selected' if not values[s.key] }}>— Not set —</option>
+            {% for code, name in currencies.items() %}<option value="{{ code }}" {{ 'selected' if values[s.key] == code }}>{{ code }} — {{ name }}</option>{% endfor %}
+          </select>
+          {% elif s.kind == 'switch' %}
+          <select name="{{ s.key }}" class="input">
+            <option value="" {{ 'selected' if not values[s.key] }}>Off</option>
+            <option value="on" {{ 'selected' if values[s.key] == 'on' }}>On</option>
+          </select>
+          {% elif s.kind == 'long' %}
+          <textarea name="{{ s.key }}" class="input" rows="{{ 10 if group == 'flora' else 4 }}" maxlength="1000" placeholder="{{ s.placeholder }}">{{ values[s.key] }}</textarea>
+          {% else %}
+          <input name="{{ s.key }}" class="input" value="{{ values[s.key] }}" placeholder="{{ s.placeholder }}" maxlength="300"
+                 {% if s.kind == 'email' %}type="email" autocomplete="off"{% elif s.kind == 'phone' %}type="tel"{% elif s.kind == 'url' %}type="url"{% elif s.kind in ('fee', 'optional_fee') %}inputmode="decimal"{% endif %}>
+          {% endif %}
+          {% if problems[s.key] %}<small class="text-[12px] font-semibold text-bad" role="alert">{{ problems[s.key] }}</small>
+          {% elif s.hint %}<small class="text-[12px] text-faint">{{ s.hint }}</small>{% endif %}
+        </label>
+        {% endfor %}
+        {% if group == 'contact' %}
+        <label class="flex flex-col gap-[5px]">
+          <span class="{{ label_cls }}">Your name</span>
+          <input name="full_name" class="input" maxlength="120" value="{{ request.form.full_name if request.method == 'POST' else (admin.full_name if admin_named else '') }}" placeholder="e.g. Jean Habimana">
+          {% if problems.full_name %}<small class="text-[12px] font-semibold text-bad" role="alert">{{ problems.full_name }}</small>
+          {% else %}<small class="text-[12px] text-faint">Shown top right instead of your username. Empty: the username.</small>{% endif %}
+        </label>
+        {% endif %}
+      </div>
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn btn-pri">{{ icon('check') }}Save</button>
+    </div>
+  {% endcall %}
+  {% endfor %}
+  <p class="text-[12px] text-faint">Saved values are used on every server within a minute. Empty stays empty: nothing is taken from .env (secrets — passwords, keys, the database — stay there).</p>
+</div>
 
 {# CountWell Personal's exchange rates (app/utils/fx.py): fetched once a day; here, now #}
 <section class="card mt-4 flex flex-wrap items-center justify-between gap-3">

@@ -78,7 +78,7 @@
         </a>
       </div>
       <button type="button" id="avatarBtn" aria-label="Account menu" aria-haspopup="true"
-              class="relative ml-1.5 flex items-center gap-2 rounded-full py-[3px] pr-2.5 pl-[3px] text-white hover:bg-white/20 max-md:pr-[3px]">
+              class="relative ml-1.5 flex items-center gap-2 rounded-full bg-white/10 py-[3px] pr-2.5 pl-[3px] text-white ring-1 ring-white/15 transition-colors hover:bg-white/25 hover:ring-white/30 max-md:pr-[3px]">
         {% if photo_url(current_user) %}<img class="size-[30px] rounded-full object-cover" src="{{ photo_url(current_user) }}" alt="">
         {% else %}<span class="grid size-[30px] place-items-center rounded-full bg-[#cfe7e3] text-xs font-bold text-[#0a2a31]">{{ current_user.full_name|initials }}</span>{% endif %}
         <span class="text-[13px] font-semibold max-md:hidden">{{ current_user.first_name }}</span>

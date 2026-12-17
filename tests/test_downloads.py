@@ -145,3 +145,21 @@ def test_the_page_says_when_nothing_is_published_yet(client, make_user, sign_in,
     sign_in()
     res = client.get("/firm/download/setup")
     assert res.status_code == 404 and b"isn&#39;t published yet" in res.data
+
+
+def test_people_download_the_installer_as_cwo_exe(client, make_user, sign_in, monkeypatch):
+    setup = {"id": 7, "name": "CountWellOne-win-Setup.exe"}
+    cwo = {"id": 9, "name": "cwo.exe"}
+    monkeypatch.setattr(downloads, "releases", lambda: [{"tag_name": "v1.0.1", "published_at": "2026-12-16T10:00:00Z",
+                                                          "assets": [setup, cwo]}])
+    monkeypatch.setattr(downloads, "asset_location", lambda a: (None, f"file {a['id']}".encode()))
+    b = shop(make_user)
+    jody = User.query.filter_by(username="jody.d").one()
+    desktop_seats.give(jody, b, desktop_seats.next_free(b).id, jody)
+    db.session.commit()
+    sign_in()
+    res = client.get("/firm/download/setup")
+    assert res.data == b"file 9" and 'filename="cwo.exe"' in res.headers["Content-Disposition"]
+    # a release made before cwo.exe existed: its installer, as it is named there
+    monkeypatch.setattr(downloads, "releases", lambda: [{"tag_name": "v1.0.0", "assets": [setup]}])
+    assert client.get("/firm/download/setup").data == b"file 7"

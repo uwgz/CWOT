@@ -357,7 +357,8 @@ def check_once_a_day(app):
 
 def daily_tidy(app):
     """Old counts of the per-visitor limits (app/utils/ratelimit.py) and expired sign-in codes leave the database;
-    depreciation entries due are written (finance/depreciation.py).
+    depreciation entries due are written (finance/depreciation.py); blog stories whose day came are emailed to the
+    subscribers (app/utils/newsletter.py).
     (Exchange rates: the daily cron, or without it the first page of the day — check_once_a_day.)"""
     from app.routes.api.tokens import forget_old as forget_old_tokens
     from app.utils.ratelimit import forget_old
@@ -380,6 +381,13 @@ def daily_tidy(app):
     except Exception:  # noqa: BLE001
         db.session.rollback()
         app.logger.exception("Depreciation entries not written")
+    from app.utils.newsletter import tell_due
+
+    try:                                            # a blog story dated today: its email to the subscribers
+        tell_due()
+    except Exception:  # noqa: BLE001
+        db.session.rollback()
+        app.logger.exception("Blog emails not sent")
 
 
 # ---- A glimpse of each business (counts only — the platform never sees amounts of a business) ----

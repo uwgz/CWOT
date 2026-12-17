@@ -6,7 +6,6 @@
     <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-hover text-muted [&_svg]:size-[26px]">{{ icon('lock') }}</div>
     <h1 class="text-xl font-bold tracking-tight">{{ _('This audit is closed') }}</h1>
     <p class="max-w-[420px] text-[14px] text-muted">{{ _m("“{title}” can't be changed now. If you think it should, ask an administrator of {business}.", title=audit.title, business=business.name) }}</p>
-    <p class="font-mono text-xs text-faint">{{ audit.code }}</p>
     <a class="btn mt-3" href="{{ url_for('audit_jobs.index') }}">{{ icon('back') }}{{ _('Audit jobs') }}</a>
   </div>
 </div>

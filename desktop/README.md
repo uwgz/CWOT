@@ -150,6 +150,7 @@ This builds two installers (Velopack) and uploads them, with the update packages
 |---|---|
 | `CountWellOne-win-Setup.exe` | Small. Installs for the person signed in to Windows (no administrator password) and downloads .NET 10 and WebView2 only if the computer lacks them |
 | `CountWellOne-offline-Setup.exe` | Everything inside (.NET too): for a computer with weak or no internet |
+| `cwo.exe` | A copy of `CountWellOne-win-Setup.exe`: the file people get from the website's download page |
 
 **A paid feature.** The desktop app is the *Desktop app* feature, and working offline the *Offline work* feature
 (it needs the Desktop app), each paid by the month on top of the subscription, on its own dates from the day it was

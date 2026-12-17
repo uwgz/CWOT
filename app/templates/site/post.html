@@ -1,24 +1,33 @@
 {# /blog/<slug>: one story #}
 {% extends "site/_base.html" %}
-{% block title %}{{ post.title }}{% endblock %}
-{% block share_title %}{{ post.title }}{% endblock %}
+{% block title %}{{ post.title_here }}{% endblock %}
+{% block share_title %}{{ post.title_here }}{% endblock %}
 {% block extra_head %}{% if cover_url(post) %}<meta property="og:image" content="{{ cover_url(post, True) }}">{% endif %}
-<meta property="og:description" content="{{ post.summary }}">{% endblock %}
+<meta property="og:description" content="{{ post.summary_here }}">{% endblock %}
 {% block page %}
+{% if preview %}{# Platform → Blog → Preview: only the administrator sees this bar #}
+<div class="site-preview-bar">
+  <b>{{ 'Preview' }}</b>
+  <span>{{ 'Published' if post.is_published else ('Shows on ' ~ post.published_on.strftime('%d %B %Y') if post.published_on else 'Draft: nobody else sees it') }}</span>
+  <a href="{{ url_for('platform.blog_preview', slug=post.slug, **{'in': 'en'}) }}" class="{{ 'on' if g.lang != 'fr' }}">English</a>
+  <a href="{{ url_for('platform.blog_preview', slug=post.slug, **{'in': 'fr'}) }}" class="{{ 'on' if g.lang == 'fr' }}">Français</a>
+  <a href="{{ url_for('platform.blog_edit', slug=post.slug) }}" class="edit">Back to the story</a>
+</div>
+{% endif %}
 <article class="site-post">
   <div class="lp-wrap site-post-head">
     <nav class="site-crumb"><a href="{{ url_for('site.blog') }}">{{ _('Stories') }}</a>{{ icon('back') }}<span>{{ _(post.category) }}</span></nav>
     <span class="site-badge">{{ _(post.category) }}</span>
-    <h1>{{ post.title }}</h1>
-    {% if post.summary %}<p class="site-post-sum">{{ post.summary }}</p>{% endif %}
+    <h1>{{ post.title_here }}</h1>
+    {% if post.summary_here %}<p class="site-post-sum">{{ post.summary_here }}</p>{% endif %}
     <div class="site-post-meta">
       <span class="site-avatar">{{ post.author_name|initials }}</span>
       <div><b>{{ post.author_name }}</b>
-        <small>{% if post.author_role %}{{ post.author_role }} · {% endif %}{{ post.published_on.strftime('%d %B %Y') }} · {{ _m('{n} min read', n=post.minutes) }}</small></div>
+        <small>{% if post.author_role %}{{ post.author_role }} · {% endif %}{{ (post.published_on or today).strftime('%d %B %Y') }} · {{ _m('{n} min read', n=post.minutes) }}</small></div>
       <div class="site-share">
-        <a href="https://wa.me/?text={{ (post.title ~ ' ' ~ share_url)|urlencode }}" target="_blank" rel="noopener" aria-label="WhatsApp">{{ icon('chat') }}</a>
+        <a href="https://wa.me/?text={{ (post.title_here ~ ' ' ~ share_url)|urlencode }}" target="_blank" rel="noopener" aria-label="WhatsApp">{{ icon('chat') }}</a>
         <a href="https://www.linkedin.com/sharing/share-offsite/?url={{ share_url|urlencode }}" target="_blank" rel="noopener" aria-label="LinkedIn"><b>in</b></a>
-        <a href="https://x.com/intent/post?url={{ share_url|urlencode }}&text={{ post.title|urlencode }}" target="_blank" rel="noopener" aria-label="X"><b>𝕏</b></a>
+        <a href="https://x.com/intent/post?url={{ share_url|urlencode }}&text={{ post.title_here|urlencode }}" target="_blank" rel="noopener" aria-label="X"><b>𝕏</b></a>
         <button type="button" data-copy-link="{{ share_url }}" aria-label="{{ _('Copy the link') }}">{{ icon('copy') }}</button>
       </div>
     </div>

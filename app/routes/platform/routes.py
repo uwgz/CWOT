@@ -634,6 +634,47 @@ def change_password():
     return _render(password_form=form, open_modal="passwordModal", status=422)
 
 
+# ---- Profile (name and picture, shown in the title bar) -----------------------------------------
+@bp.route("/profile", methods=["POST"])
+@platform_required
+def profile():
+    """The administrator's own name and picture. A picture is optional; "remove" takes it away (initials then)."""
+    from app.utils.images import ImageError, photo_jpeg
+    from app.utils.security import safe_next_url
+
+    admin = g.platform_admin
+    back = safe_next_url(request.form.get("next")) or url_for("platform.index")
+    name = " ".join((request.form.get("full_name") or "").split())[:120]
+    if len(name) < 2:
+        flash("Write your name (at least 2 letters).", "error")
+        return redirect(back)
+    admin.full_name = name
+    if request.form.get("remove") == "1":
+        admin.photo, admin.photo_version = None, None
+    elif request.files.get("photo") and request.files["photo"].filename:
+        try:
+            admin.photo = photo_jpeg(request.files.get("photo"))
+        except ImageError as e:
+            db.session.rollback()
+            flash(str(e), "error")
+            return redirect(back)
+        admin.photo_version = (admin.photo_version or 0) + 1
+    db.session.commit()
+    flash("Your profile is saved.", "success")
+    return redirect(back)
+
+
+@bp.route("/profile/photo.jpg")
+@platform_required
+def profile_photo():
+    data = g.platform_admin.photo if g.platform_admin.photo_version else None
+    if not data:
+        abort(404)
+    from flask import Response
+
+    return Response(data, mimetype="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+
 # ---- Forgot password (platform administrator) --------------------------------------------------
 RESET_PURPOSE = "platform-reset"
 

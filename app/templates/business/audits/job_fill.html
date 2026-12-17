@@ -58,7 +58,7 @@
       <div class="flex items-center gap-3">
         <span class="grid size-11 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[22px]">{{ icon('audit') }}</span>
         <div class="min-w-0"><h1 class="text-lg font-bold leading-tight tracking-tight">{{ audit.title }}</h1>
-          <p class="text-xs text-muted"><span class="font-mono">{{ audit.code }}</span> · {{ business.name }}{% if audit.created_by_name %} · {{ _m('asked by {name}', name=audit.created_by_name) }}{% endif %}</p></div>
+          <p class="text-xs text-muted">{{ business.name }}{% if audit.created_by_name %} · {{ _m('asked by {name}', name=audit.created_by_name) }}{% endif %}</p></div>
       </div>
       {% if audit.note %}<p class="whitespace-pre-line rounded-lg bg-subtle px-3 py-2 text-[13px]">{{ audit.note }}</p>{% endif %}
       <p class="text-xs text-muted">{{ _('Everything is saved as you type, so you can stop and come back to it from Audit jobs. Prefer paper?') }}

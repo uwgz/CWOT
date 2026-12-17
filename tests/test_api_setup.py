@@ -111,7 +111,7 @@ def test_an_audit_from_the_app(client, make_user):
     listing = get(client, "/audits", token).get_json()["audits"]
     assert listing[0]["code"] == audit.token and listing[0]["status"] == "open" and listing[0]["total"] >= 2
     one = get(client, f"/audits/{audit.token}", token).get_json()
-    assert one["job_code"] == audit.code and not one["picked"] and one["results"]["stock"]["rows"][0]["name"] == "Oil filter"
+    assert "job_code" not in one and not one["picked"] and one["results"]["stock"]["rows"][0]["name"] == "Oil filter"
     assert one["results"]["checklist"]["rows"][0]["text"] == "Receipts given?" and one["photos"] == []
     assert get(client, f"/web/surveys/audits/{audit.token}/sheet.pdf", token).data[:4] == b"%PDF"
     assert get(client, f"/web/surveys/audits/{audit.token}/report.xlsx", token).data[:2] == b"PK"

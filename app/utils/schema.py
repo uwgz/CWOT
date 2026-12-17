@@ -66,7 +66,7 @@ def add_missing_indexes(database=None):
 
 
 # Raise it when a table, column or index is added: the first request after a deploy then adds it.
-SCHEMA_VERSION = "2026-12-16"
+SCHEMA_VERSION = "2026-12-17b"
 _checked = False
 
 

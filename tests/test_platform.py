@@ -79,3 +79,29 @@ def test_platform_lockout(client, app):
     for _ in range(app.config["MAX_FAILED_LOGINS"]):
         platform_sign_in(client, "wrong")
     assert b"Too many wrong attempts" in platform_sign_in(client).data   # even the right password waits
+
+
+def test_the_platform_administrator_sets_their_name_and_picture(client):
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.models import PlatformAdmin
+
+    platform_sign_in(client)
+    page = client.get("/altar/").get_data(as_text=True)
+    assert 'data-open-modal="profileModal"' in page and "Open CountWell Personal" not in page   # (gone from the menu)
+    jpg = BytesIO()
+    Image.new("RGB", (600, 400), "teal").save(jpg, "JPEG")
+    jpg.seek(0)
+    res = client.post("/altar/profile", data={"full_name": "  Jean   Habimana ", "photo": (jpg, "me.jpg"), "next": "/altar/settings"},
+                      content_type="multipart/form-data")
+    assert res.status_code == 302 and res.headers["Location"].endswith("/altar/settings")
+    admin = PlatformAdmin.query.one()
+    assert admin.full_name == "Jean Habimana" and admin.photo_version == 1
+    page = client.get("/altar/").get_data(as_text=True)
+    assert "Jean Habimana" in page and "/altar/profile/photo.jpg" in page                 # the name, not the username
+    assert client.get("/altar/profile/photo.jpg").data[:2] == b"\xff\xd8"
+    client.post("/altar/profile", data={"full_name": "Jean Habimana", "remove": "1"})
+    assert PlatformAdmin.query.one().photo_version is None
+    assert client.get("/altar/profile/photo.jpg").status_code == 404

@@ -8,12 +8,17 @@ from tests.test_platform import platform_sign_in
 
 def test_the_platform_writes_changes_and_removes_announcements(client):
     platform_sign_in(client)
+    client.post("/altar/announcements", data={"kind": "coming", "title": "Receipts are here", "body": "Print one after every sale."})
+    assert Announcement.query.count() == 0                                     # French is needed too
     client.post("/altar/announcements", data={"kind": "coming", "title": "Receipts are here", "body": "Print one after every sale.",
                                               "title_fr": "Les reçus sont là"})
+    assert Announcement.query.count() == 0                                     # …the text too
+    client.post("/altar/announcements", data={"kind": "coming", "title": "Receipts are here", "body": "Print one after every sale.",
+                                              "title_fr": "Les reçus sont là", "body_fr": "Imprimez-en un après chaque vente."})
     a = Announcement.query.one()
     assert (a.kind, a.title, a.title_fr, a.starts_on, a.stopped_at) == ("coming", "Receipts are here", "Les reçus sont là", date.today(), None)
     assert "Receipts are here" in client.get("/altar/announcements").get_data(as_text=True)
-    client.post("/altar/announcements", data={"id": str(a.id), "kind": "news", "title": "Receipts are here!"})
+    client.post("/altar/announcements", data={"id": str(a.id), "kind": "news", "title": "Receipts are here!", "title_fr": "Les reçus sont là !"})
     assert Announcement.query.one().title == "Receipts are here!"
     client.post("/altar/announcements", data={"id": str(a.id), "action": "stop"})
     assert not Announcement.query.one().showing() and Announcement.current() == []

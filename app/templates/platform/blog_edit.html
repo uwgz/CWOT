@@ -5,6 +5,7 @@
 {% block page %}
 {% call page_head(post.title if post else 'New story', 'Only real stories, told with the business\'s agreement') %}
   <a class="btn" href="{{ url_for('platform.blog_list') }}">{{ icon('back') }}All stories</a>
+  {% if post %}<a class="btn" href="{{ url_for('platform.blog_preview', slug=post.slug) }}" target="_blank" rel="noopener">{{ icon('eye') }}Preview</a>{% endif %}
   {% if post and post.is_published %}<a class="btn" href="{{ url_for('site.blog_post', slug=post.slug) }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open</a>{% endif %}
 {% endcall %}
 {% set v = request.form if request.method == 'POST' else {} %}
@@ -19,6 +20,16 @@
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">The story</span>
       <textarea name="body" class="input h-[420px] resize-y py-2 font-normal leading-relaxed" placeholder="Paragraphs separated by an empty line.">{{ v.body or (post.body if post) or '' }}</textarea>
       <span class="{{ hint }}">An empty line between paragraphs. A line starting with <b>## </b> is a heading, <b>&gt; </b> a quote, <b>- </b> a list; <b>**words**</b> in bold.</span></label>
+    {# French: needed to publish (people reading the site in French see it) #}
+    <div class="mt-2 flex flex-col gap-3.5 border-t border-line pt-4">
+      <div><b class="text-[15px]">En français</b> <span class="{{ hint }}">· needed to publish: people reading the site in French see this</span></div>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Titre</span>
+        <input name="title_fr" class="input text-base font-semibold" maxlength="160" value="{{ v.title_fr or (post.title_fr if post) or '' }}" placeholder="ex. Comment une quincaillerie de Juru suit ses ventes depuis Kigali"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Résumé</span>
+        <textarea name="summary_fr" class="input h-16 resize-y py-2" maxlength="300" placeholder="Une ou deux phrases sous le titre">{{ v.summary_fr or (post.summary_fr if post) or '' }}</textarea></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">L'histoire</span>
+        <textarea name="body_fr" class="input h-[420px] resize-y py-2 font-normal leading-relaxed" placeholder="Des paragraphes séparés par une ligne vide.">{{ v.body_fr or (post.body_fr if post) or '' }}</textarea></label>
+    </div>
   </div>
   <div class="card col-span-12 xl:col-span-4 flex flex-col gap-3.5">
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Category</span>
@@ -35,7 +46,7 @@
       {% if post and post.cover_version %}<img class="rounded-xl" src="{{ url_for('site.blog_cover', slug=post.slug, v=post.cover_version) }}" alt="" onerror="this.remove()">
         <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="remove_cover" value="1" class="size-4 accent-brand">Remove it</label>{% endif %}
       <input type="file" name="cover" accept="image/png,image/jpeg,image/webp" class="block w-full rounded-lg border border-line bg-subtle px-3 py-2 text-[13px]">
-      <span class="{{ hint }}">A wide photo of the business or the owner, with their agreement. Up to 4 MB.</span></div>
+      <span class="{{ hint }}">A wide photo of the business or the owner, with their agreement. Up to 4 MB. Needed to publish: every story has its photo.</span></div>
     <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 has-checked:border-brand has-checked:bg-brand-soft">
       <input type="checkbox" name="publish" value="1" class="mt-0.5 size-4 accent-brand" {{ 'checked' if (v.publish if v else (post and post.published_on)) }}>
       <span><b class="block text-[14px]">Published</b><span class="text-[13px] text-muted">Off: a draft nobody sees.</span>

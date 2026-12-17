@@ -9,17 +9,19 @@
 {% set tool_btn = "relative grid size-9 place-items-center rounded-lg text-white hover:bg-white/20" %}
 {% set menu_item = "flex w-full items-center gap-2.5 rounded-lg px-2 py-[9px] text-left text-ink no-underline hover:bg-hover [&_svg]:size-[18px] [&_svg]:text-muted" %}
 {% set nav = [
-  {"key": "businesses", "endpoint": "platform.index", "icon": "building", "label": "Businesses", "detail": "Every business on CountWell One"},
-  {"key": "subscriptions", "endpoint": "platform.subscriptions", "icon": "cash", "label": "Subscriptions", "detail": "Who paid, month by month"},
-  {"key": "personal", "endpoint": "platform.personal", "icon": "wallet", "label": "Personal", "detail": "CountWell Personal accounts"},
+  {"key": "businesses", "endpoint": "platform.index", "icon": "office", "label": "Businesses", "detail": "Every business on CountWell One"},
+  {"key": "subscriptions", "endpoint": "platform.subscriptions", "icon": "receipt", "label": "Subscriptions", "detail": "Who paid, month by month"},
+  {"key": "personal", "endpoint": "platform.personal", "icon": "person_card", "label": "Personal", "detail": "CountWell Personal accounts"},
   {"key": "downloads", "endpoint": "platform.downloads", "icon": "download", "label": "Downloads", "detail": "Codes for the Windows app"},
-  {"key": "blog", "endpoint": "platform.blog_list", "icon": "note", "label": "Blog", "detail": "Stories on /blog"},
-  {"key": "announcements", "endpoint": "platform.announcements", "icon": "sparkle", "label": "Announcements", "detail": "What people read before signing in"},
+  {"key": "blog", "endpoint": "platform.blog_list", "icon": "newspaper", "label": "Blog", "detail": "Stories on /blog"},
+  {"key": "subscribers", "endpoint": "platform.subscribers", "icon": "mail", "label": "Subscribers", "detail": "Who gets the stories and our news"},
+  {"key": "announcements", "endpoint": "platform.announcements", "icon": "megaphone", "label": "Announcements", "detail": "What people read before signing in"},
   {"key": "notifications", "endpoint": "platform.notifications", "icon": "bell", "label": "Notifications", "detail": "Payments due and accounts switched off", "divider": true},
   {"key": "settings", "endpoint": "platform.settings", "icon": "settings", "label": "Settings", "detail": "Contact details, prices and social media"},
 ] %}
 {% set here = nav|selectattr('key', 'equalto', page)|first %}
-{% set who = admin.email.split('@')[0] %}
+{% set who = admin.full_name if admin.full_name and admin.full_name != 'Platform administrator' else admin.email.split('@')[0] %}
+{% set admin_photo = url_for('platform.profile_photo', v=admin.photo_version) if admin.photo_version else none %}
 <div class="flex min-h-0 flex-1 flex-col">
   <header data-cw-top="bar" class="relative z-40 flex h-[52px] flex-none items-center gap-3 bg-bar max-md:sticky max-md:top-[env(safe-area-inset-top)] pr-3 pl-3.5 text-white max-md:gap-2 max-md:pl-1.5">
     <button type="button" data-side-toggle aria-controls="sidebar" aria-expanded="false" aria-label="Open the menu"
@@ -43,17 +45,19 @@
         {% if unread %}<span class="absolute top-[3px] right-px grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-bar bg-orange-500 px-1 text-[10px] font-bold">{{ unread if unread < 100 else '99+' }}</span>{% endif %}
       </a>
       <button type="button" id="avatarBtn" aria-label="Account menu" aria-haspopup="true"
-              class="ml-1.5 flex items-center gap-2 rounded-full py-[3px] pr-2.5 pl-[3px] text-white hover:bg-white/20">
-        <span class="grid size-[30px] place-items-center rounded-full bg-[#c8d6e5] text-xs font-bold text-[#0b4a85] uppercase">{{ who[:2] }}</span>
+              class="ml-1.5 flex items-center gap-2 rounded-full bg-white/10 py-[3px] pr-2.5 pl-[3px] text-white ring-1 ring-white/15 transition-colors hover:bg-white/25 hover:ring-white/30">
+        {% if admin_photo %}<img class="size-[30px] rounded-full object-cover" src="{{ admin_photo }}" alt="">
+        {% else %}<span class="grid size-[30px] place-items-center rounded-full bg-[#c8d6e5] text-xs font-bold text-[#0b4a85] uppercase">{{ who|initials }}</span>{% endif %}
         <span class="max-w-[160px] truncate text-[13px] font-semibold max-md:hidden">{{ who }}</span>
       </button>
       <div id="menuPop" hidden class="absolute top-[46px] right-0 z-20 w-[270px] rounded-xl border border-line bg-surface p-2 text-ink shadow-pop">
         <div class="mb-1.5 flex items-center gap-2.5 border-b border-line px-2 pt-2 pb-3">
-          <span class="grid size-10 flex-none place-items-center rounded-full bg-[#c8d6e5] text-sm font-bold text-[#0b4a85] uppercase">{{ who[:2] }}</span>
-          <div class="min-w-0"><b class="block truncate">{{ admin.email }}</b><small class="text-xs text-muted">Platform administrator</small></div>
+          {% if admin_photo %}<img class="size-10 flex-none rounded-full object-cover" src="{{ admin_photo }}" alt="">
+          {% else %}<span class="grid size-10 flex-none place-items-center rounded-full bg-[#c8d6e5] text-sm font-bold text-[#0b4a85] uppercase">{{ who|initials }}</span>{% endif %}
+          <div class="min-w-0"><b class="block truncate">{{ who }}</b><small class="block truncate text-xs text-muted">{{ admin.email }} · Platform administrator</small></div>
         </div>
+        <button type="button" class="{{ menu_item }}" data-open-modal="profileModal">{{ icon('user') }}Profile</button>
         <button type="button" class="{{ menu_item }}" data-open-modal="passwordModal">{{ icon('key') }}Change password</button>
-        <a class="{{ menu_item }}" href="{{ url_for('personal.auth.home') }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open CountWell Personal</a>
         <form method="post" action="{{ url_for('platform.logout') }}">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="{{ menu_item }} text-bad! [&_svg]:text-bad!">{{ icon('logout') }}Sign out</button>

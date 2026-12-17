@@ -2,7 +2,7 @@
 {% from "_ui.html" import page_head, empty_state %}
 {% block title %}Blog · Platform{% endblock %}
 {% block page %}
-{% call page_head('Blog', 'Stories of businesses using CountWell One, on /blog') %}
+{% call page_head('Blog', 'Stories of businesses using CountWell One, on /blog · ' ~ subscribers ~ (' subscriber' if subscribers == 1 else ' subscribers') ~ ' by email') %}
   <a class="btn" href="{{ url_for('site.blog') }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open /blog</a>
   <a class="btn btn-pri" href="{{ url_for('platform.blog_new') }}">{{ icon('plus') }}New story</a>
 {% endcall %}
@@ -19,7 +19,9 @@
         <td>{{ p.business_name or '—' }}</td>
         <td>{% if p.is_published %}<span class="text-good">{{ p.published_on|short_date }}</span>
             {% elif p.published_on %}From {{ p.published_on|short_date }}{% else %}<span class="text-muted">Draft</span>{% endif %}</td>
-        <td class="text-right"><a class="btn btn-sm" href="{{ url_for('platform.blog_edit', slug=p.slug) }}">{{ icon('edit') }}Change</a></td>
+        <td class="text-right whitespace-nowrap">
+          <a class="btn btn-sm" href="{{ url_for('platform.blog_preview', slug=p.slug) }}" target="_blank" rel="noopener">{{ icon('eye') }}Preview</a>
+          <a class="btn btn-sm" href="{{ url_for('platform.blog_edit', slug=p.slug) }}">{{ icon('edit') }}Change</a></td>
       </tr>
     {% endfor %}
     </tbody>

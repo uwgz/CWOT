@@ -13,8 +13,12 @@ from app.routes.platform.routes import _shared, platform_required
 @bp.route("/blog")
 @platform_required
 def blog_list():
+    from app.models import NewsSubscriber
+
     posts = BlogPost.query.order_by(BlogPost.published_on.desc().nullsfirst(), BlogPost.id.desc()).all()
-    return render_template("platform/blog.html", page="blog", posts=posts, today=date.today(), **_shared())
+    subscribers = NewsSubscriber.query.filter(NewsSubscriber.unsubscribed_at.is_(None)).count()
+    return render_template("platform/blog.html", page="blog", posts=posts, today=date.today(), subscribers=subscribers,
+                           **_shared())
 
 
 def _form(post, error=None, status=200):
@@ -44,6 +48,43 @@ def blog_edit(slug):
     return _form(post)
 
 
+@bp.route("/blog/<slug>/preview")
+@platform_required
+def blog_preview(slug):
+    """The story as readers will see it on /blog/<slug>, drafts too (only the platform administrator sees this).
+    ?in=fr or ?in=en: in that language."""
+    from flask import g
+
+    from app.routes.site import site_context, story_html
+
+    post = BlogPost.query.filter_by(slug=slug).first() or abort(404)
+    if request.args.get("in") in ("en", "fr"):
+        g.lang = request.args["in"]
+
+    def cover(p, external=False):
+        return (url_for("platform.blog_preview_cover", slug=p.slug, v=p.cover_version, _external=external)
+                if p.cover_version else None)
+
+    more = [p for p in BlogPost.published().limit(4) if p.id != post.id][:3]
+    return render_template("site/post.html", post=post, body=story_html(post.words()[2]), more=more, cover_url=cover,
+                           share_url=url_for("site.blog_post", slug=post.slug, _external=True), preview=True, today=date.today(),
+                           page_title=post.title_here, **site_context())
+
+
+@bp.route("/blog/<slug>/preview/cover.jpg")
+@platform_required
+def blog_preview_cover(slug):
+    from app.routes.business.media import _send
+
+    post = BlogPost.query.filter_by(slug=slug).first()
+    data = post.cover if post is not None and post.cover_version else None
+    if not data:
+        abort(404)
+    response = _send(data, "image/jpeg")
+    response.headers["Cache-Control"] = "private, no-cache"
+    return response
+
+
 def _clean(name, limit):
     return " ".join((request.form.get(name) or "").split())[:limit]
 
@@ -65,6 +106,9 @@ def _save(post):
     post.author_name = _clean("author_name", 80) or "CountWell One"
     post.author_role = _clean("author_role", 80) or None
     post.business_name = _clean("business_name", 120) or None
+    post.title_fr = _clean("title_fr", 160) or None
+    post.summary_fr = _clean("summary_fr", 300) or None
+    post.body_fr = (request.form.get("body_fr") or "").replace("\r\n", "\n").strip()[:60000] or None
     if request.form.get("publish"):
         try:
             post.published_on = date.fromisoformat(request.form.get("published_on") or "")
@@ -82,9 +126,21 @@ def _save(post):
         post.cover_version = (post.cover_version or 0) + 1
     if request.form.get("remove_cover"):
         post.cover, post.cover_version = None, None
+    if post.published_on is not None:                      # published: in both languages, with its photo
+        missing = [what for what, ok in (("the French title", post.title_fr), ("the French story", post.body_fr),
+                                         ("the French summary", post.summary_fr or not post.summary),
+                                         ("the cover photo", post.cover_version)) if not ok]
+        if missing:
+            db.session.rollback()
+            return _form(post if post.id else None, "To publish, add " + ", ".join(missing) + ". Or untick Published "
+                         "to keep it as a draft.", 422)
     if post.id is None:
         db.session.add(post)
     db.session.commit()
+    if post.is_published and post.notified_on is None:     # its day: the subscribers get it by email (once)
+        from app.utils.newsletter import tell_subscribers
+
+        tell_subscribers(post)
     flash("Story published: it is on /blog." if post.is_published else
           ("Story saved. It shows on its day." if post.published_on else "Draft saved: nobody sees it yet."), "success")
     return redirect(url_for("platform.blog_edit", slug=post.slug))

@@ -130,6 +130,22 @@ foreach ($c in $channels) {
     if ($LASTEXITCODE -ne 0) { throw "vpk upload failed (channel $($c.Name))" }
   }
 }
+# What people download from the website: the small installer, as cwo.exe (a copy of CountWellOne-win-Setup.exe
+# in the same release; the website's /download page gives this one). Updates don't use it.
+$setup = Join-Path $releases "CountWellOne-win-Setup.exe"
+$download = Join-Path $releases "cwo.exe"
+if (Test-Path $setup) { Copy-Item $setup $download -Force }
+if ($Publish) {
+  if (-not (Test-Path $download)) { throw "CountWellOne-win-Setup.exe wasn't made, so cwo.exe can't be uploaded." }
+  $slug = ($repo -replace '^https://github\.com/', '').TrimEnd('/')
+  $headers = @{ Authorization = "Bearer $token"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
+  $rel = Invoke-RestMethod -Headers $headers -Uri "https://api.github.com/repos/$slug/releases/tags/v$Release"
+  $old = $rel.assets | Where-Object { $_.name -eq "cwo.exe" }
+  if ($old) { Invoke-RestMethod -Method Delete -Headers $headers -Uri "https://api.github.com/repos/$slug/releases/assets/$($old.id)" | Out-Null }
+  Invoke-RestMethod -Method Post -Headers $headers -ContentType "application/octet-stream" -InFile $download `
+    -Uri "https://uploads.github.com/repos/$slug/releases/$($rel.id)/assets?name=cwo.exe" | Out-Null
+  Write-Host "     uploaded cwo.exe (the website's download)" -ForegroundColor Cyan
+}
 Write-Host "Done: $releases" -ForegroundColor Green
-Get-ChildItem $releases -Filter "*Setup.exe" | ForEach-Object { Write-Host ("  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
+Get-ChildItem $releases | Where-Object { $_.Name -like "*Setup.exe" -or $_.Name -eq "cwo.exe" } | ForEach-Object { Write-Host ("  {0}  {1:N1} MB" -f $_.Name, ($_.Length / 1MB)) }
 if (-not $Publish) { Write-Host "Not uploaded: add -Publish to make it the GitHub release v$Release." -ForegroundColor Yellow }

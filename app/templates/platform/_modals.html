@@ -64,6 +64,24 @@
 })();
 </script>
 
+{# The administrator's name and picture (title bar) #}
+{% call modal('profileModal', open_modal == 'profileModal', action=url_for('platform.profile'), size='narrow', attrs='enctype="multipart/form-data" data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="next" value="{{ request.full_path.rstrip('?') }}">
+  {{ modal_head('Profile', admin.email, 'user', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-3.5">
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Your name</span>
+      <input class="input" name="full_name" maxlength="120" required value="{{ admin.full_name if admin.full_name != 'Platform administrator' else '' }}" placeholder="e.g. Jean Habimana"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Profile picture</span>
+      <input type="file" name="photo" accept="image/*" class="input py-1.5 file:mr-3 file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1 file:text-xs file:font-semibold file:text-brand"></label>
+    {% if admin.photo_version %}<label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="remove" value="1" class="size-4 accent-brand"> {{ _('Remove the picture (your initials are shown)') }}</label>{% endif %}
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+
 {% call modal('passwordModal', open_modal == 'passwordModal', action=url_for('platform.change_password'), size='narrow', attrs='data-loading="Saving…"') %}
   {{ password_form.hidden_tag() }}
   {{ modal_head('Change password', admin.email, 'key', '#64748b') }}

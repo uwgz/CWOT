@@ -4793,6 +4793,9 @@ textarea.input,
 .audit-progress .bar-fill {
   display: block;
 }
+.audit-assign {
+  margin-left: auto;
+}
 .audit-job {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);

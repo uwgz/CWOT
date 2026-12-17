@@ -6,7 +6,7 @@
     <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-good-soft text-good [&_svg]:size-[26px]">{{ icon('check') }}</div>
     <h1 class="text-xl font-bold tracking-tight">{{ _('Thank you!') }}</h1>
     <p class="max-w-[420px] text-[14px] text-muted">{{ _m('The audit “{title}” was signed and sent to {business}. It can no longer be changed.', title=audit.title, business=business.name) }}</p>
-    <p class="font-mono text-xs text-faint">{{ audit.code }} · {{ audit.auditor_name }} · {{ audit.submitted_at|short_date }}</p>
+    <p class="text-xs text-faint">{{ audit.auditor_name }} · {{ audit.submitted_at|short_date }}</p>
     <a class="btn mt-3" href="{{ url_for('audit_jobs.index') }}">{{ icon('back') }}{{ _('Audit jobs') }}</a>
   </div>
 </div>

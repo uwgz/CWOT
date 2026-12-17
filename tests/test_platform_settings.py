@@ -232,3 +232,38 @@ def test_a_price_is_never_zero(client):
     for key in ("SUBSCRIPTION_MONTHLY_FEE", "PERSONAL_SUBSCRIPTION_MONTHLY_FEE", "DESKTOP_MONTHLY_FEE", "OFFLINE_MONTHLY_FEE"):
         res = client.post("/altar/settings", data=dict(FORM, **{key: "0"}))
         assert res.status_code == 422 and "zero" in res.get_data(as_text=True), key
+
+
+def test_each_part_has_its_own_save_and_the_others_stay(app, client):
+    platform_sign_in(client)
+    client.post("/altar/settings", data=FORM)
+    page = client.get("/altar/settings").get_data(as_text=True)
+    assert page.count('action="/altar/settings#') == len(platform_settings.GROUPS)        # one pop-up form per part
+    assert page.count('data-open-modal="settings-') == len(platform_settings.GROUPS)       # each opened by its Change
+    assert "+250 788 888 888</dd>" in page.replace("\n", "").replace("  ", "")             # what is saved, shown
+    social = {k: v for k, v in FORM.items() if k.startswith("SOCIAL_")}
+    res = client.post("/altar/settings", data=dict(social, SOCIAL_INSTAGRAM="https://instagram.com/countwellone"))
+    assert res.status_code == 302
+    assert db.session.get(PlatformSetting, "SOCIAL_INSTAGRAM").value == "https://instagram.com/countwellone"
+    assert db.session.get(PlatformSetting, "CONTACT_PHONE").value == "+250 788 888 888"      # Contact untouched
+    assert db.session.get(PlatformSetting, "SUBSCRIPTION_MONTHLY_FEE").value == "9.99"       # Prices untouched
+    res = client.post("/altar/settings", data={"CONTACT_EMAIL": "not-an-email"})            # a problem in one part
+    page = res.get_data(as_text=True)
+    assert res.status_code == 422 and "+250 788 888 888" in page and "instagram.com/countwellone" in page
+    res = client.post("/altar/settings", data={"group": "contact", "CONTACT_EMAIL": "not-an-email"})
+    page = res.get_data(as_text=True)
+    assert 'id="settings-contact" data-autofocus' in page                                   # its pop-up opens again
+
+
+def test_the_administrator_sets_their_name_in_contact(app, client):
+    from app.models import PlatformAdmin
+
+    platform_sign_in(client)
+    page = client.get("/altar/settings").get_data(as_text=True)
+    assert "Your name" in page and "Not set: your username is shown" in page
+    contact = {k: v for k, v in FORM.items() if k.startswith("CONTACT_")}
+    assert client.post("/altar/settings", data=dict(contact, group="contact", full_name="Jean  Habimana")).status_code == 302
+    assert PlatformAdmin.query.one().full_name == "Jean Habimana"
+    assert "Jean Habimana" in client.get("/altar/").get_data(as_text=True)            # top right
+    client.post("/altar/settings", data=dict(contact, group="contact", full_name=""))  # empty: the username again
+    assert PlatformAdmin.query.one().full_name == "Platform administrator"

@@ -39,16 +39,20 @@ def announcement_save():
         return redirect(url_for("platform.announcements"))
     title = " ".join((request.form.get("title") or "").split())[:100]
     body = " ".join((request.form.get("body") or "").split())[:600]
-    if not title:
-        flash("Give the announcement a title.", "error")
+    title_fr = " ".join((request.form.get("title_fr") or "").split())[:100]
+    body_fr = " ".join((request.form.get("body_fr") or "").split())[:600]
+    if not title or not title_fr:
+        flash("Give the announcement a title in English and in French.", "error")
+        return redirect(url_for("platform.announcements"))
+    if bool(body) != bool(body_fr):
+        flash("Write the text in both languages (or in neither).", "error")
         return redirect(url_for("platform.announcements"))
     if row is None:
         row = Announcement(starts_on=date.today())
         db.session.add(row)
     row.kind = request.form.get("kind") if request.form.get("kind") in KINDS else "news"
     row.title, row.body = title, body
-    row.title_fr = " ".join((request.form.get("title_fr") or "").split())[:100] or None
-    row.body_fr = " ".join((request.form.get("body_fr") or "").split())[:600] or None
+    row.title_fr, row.body_fr = title_fr, body_fr or None
     db.session.commit()
     flash("Announcement saved. People see it after typing their business username, until you stop it."
           if row.showing() else "Announcement saved. It is stopped: Show it again when you want.", "success")

@@ -10,7 +10,6 @@
       <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[19px]">{{ icon('audit') }}</span>
       <span class="min-w-0 flex-1">
         <b class="block truncate">{{ a.title }}</b>
-        <span class="block truncate font-mono text-xs text-muted">{{ a.code }}</span>
         <span class="block truncate text-xs text-muted">{{ a.created_at|short_date }}{% if a.created_by_name %} · {{ _m('asked by {name}', name=a.created_by_name) }}{% endif %}</span>
       </span>
       {{ caller() }}

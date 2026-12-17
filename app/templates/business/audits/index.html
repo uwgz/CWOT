@@ -17,7 +17,6 @@
         <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[19px]">{{ icon('audit') }}</span>
         <span class="min-w-0 flex-1">
           <b class="block truncate group-hover:text-brand group-hover:underline">{{ a.title }}</b>
-          <span class="block truncate font-mono text-xs text-muted">{{ a.code }}</span>
           <span class="block truncate text-xs text-muted">{{ a.created_at|short_date }} · {% if a.auditor_name %}{{ _m('picked by {name}', name=a.auditor_name) }}{% else %}{% if a.assigned_name %}{{ _m('for {name}, not picked yet', name=a.assigned_name) }}{% else %}{{ _('not given to anyone yet') }}{% endif %}{% endif %}</span>
         </span>
         {% if a.status == 'submitted' %}
