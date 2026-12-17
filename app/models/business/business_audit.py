@@ -22,7 +22,7 @@ What the books said is frozen when the audit is made (`expected`); the auditor's
                 "checklist": {"c1": {"answer": "yes" | "no" | "na", "note": ""}},
                 "notes": "…"}
 
-Each audit is a job with its own code (`token`). Auditors (Role.AUDITOR) sign in and see the open jobs; one is
+Each audit is a job; its code (`token`) is only in its address, never shown. Auditors (Role.AUDITOR) sign in and see the open jobs; one is
 given to one auditor (`assigned_id`), when it is made or later; only that auditor can pick it (`auditor_id`), and a
 job given to nobody yet is seen by the auditors but can't be picked. A picked job stays theirs until they sign and send
 it, which locks it.
@@ -85,11 +85,6 @@ class BusinessAudit(TenantMixin, TimestampMixin, db.Model):
     business = db.relationship("Business")
     photos = db.relationship("BusinessAuditPhoto", back_populates="audit", cascade="all, delete-orphan",
                              passive_deletes=True, order_by="BusinessAuditPhoto.id")
-
-    @property
-    def code(self):
-        """The job's code: the 10 letters and digits of its address, e.g. h7trv3vwky (no 0/o, 1/l/i)."""
-        return self.token
 
     @property
     def is_taken(self):

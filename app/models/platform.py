@@ -4,6 +4,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 from app.models.mixins import TimestampMixin, as_utc
+from app.utils.blobstore import StoredFile
 
 
 class PlatformAdmin(TimestampMixin, db.Model):
@@ -18,6 +19,9 @@ class PlatformAdmin(TimestampMixin, db.Model):
     # the last activity of the signed-in session (unix time): a later copy of a timed-out session is refused
     idle_out = db.Column(db.Float)
     last_login_at = db.Column(db.DateTime(timezone=True))
+    # Profile picture (JPEG, 256 × 256, in Vercel Blob), deferred: loaded only when served; empty = initials
+    photo = db.deferred(db.Column(StoredFile("photos", "image/jpeg")))
+    photo_version = db.Column(db.Integer)
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)

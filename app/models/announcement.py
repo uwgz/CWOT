@@ -15,7 +15,7 @@ class Announcement(TimestampMixin, db.Model):
     kind = db.Column(db.String(12), nullable=False, default="news")
     title = db.Column(db.String(100), nullable=False)
     body = db.Column(db.String(600), nullable=False, default="")
-    title_fr = db.Column(db.String(100))                 # in French (shown to people using French), optional
+    title_fr = db.Column(db.String(100))                 # in French (shown to people using French); required when saved
     body_fr = db.Column(db.String(600))
     starts_on = db.Column(db.Date, nullable=False, default=date.today)    # the day it was written (shown under it)
     ends_on = db.Column(db.Date)                         # (not used: it shows until the platform stops it)

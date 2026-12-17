@@ -69,15 +69,15 @@ def new():
                        assigned=values["assigned"])
         db.session.flush()
         svc.tell_auditors(a)
-        log("audit.create", f"Audit {a.title} ({a.code})")
+        log("audit.create", f"Audit {a.title}")
         db.session.commit()
     except svc.AuditError as e:
         db.session.rollback()
         return _form(str(e), values, 422)
     if a.assigned_id:
-        flash(f"Audit job {a.code} made for {a.assigned_name}. They were told; it shows in their Audit jobs.", "success")
+        flash(f"Audit job “{a.title}” made for {a.assigned_name}. They were told; it shows in their Audit jobs.", "success")
     else:
-        flash(f"Audit job {a.code} made. Give it to an auditor when you are ready: until then nobody can pick it.", "success")
+        flash(f"Audit job “{a.title}” made. Give it to an auditor when you are ready: until then nobody can pick it.", "success")
     return redirect(url_for("audits.view", code=a.token))
 
 
@@ -128,16 +128,16 @@ def give(code):
         who = svc.give(a, request.form.get("assigned", ""))
         if who is not None:
             svc.tell_auditors(a)
-        log("audit.give", f"Audit {a.title} ({a.code}): {who.full_name if who else 'nobody yet'}")
+        log("audit.give", f"Audit {a.title}: {who.full_name if who else 'nobody yet'}")
         db.session.commit()
     except svc.AuditError as e:
         db.session.rollback()
         flash(str(e), "error")
         return redirect(url_for("audits.view", code=a.token))
     if who is not None:
-        flash(f"{a.code} is now for {who.full_name}. They were told and can pick it.", "success")
+        flash(f"“{a.title}” is now for {who.full_name}. They were told and can pick it.", "success")
     else:
-        flash(f"{a.code} is given to nobody yet: no auditor can pick it.", "success")
+        flash(f"“{a.title}” is given to nobody yet: no auditor can pick it.", "success")
     return redirect(url_for("audits.view", code=a.token))
 
 

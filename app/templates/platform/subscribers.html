@@ -1,0 +1,63 @@
+{# Platform → Subscribers: who subscribed on /blog, and news sent to all of them (English and French). #}
+{% extends "platform/_base.html" %}
+{% from "_ui.html" import page_head, empty_state, asks_first %}
+{% from "_form.html" import modal, modal_head, label_cls, fgrid %}
+{% block title %}Subscribers · Platform{% endblock %}
+{% block page %}
+{% call page_head('Subscribers', active ~ (' person gets' if active == 1 else ' people get') ~ ' the blog\'s stories and our news by email') %}
+  <button type="button" class="btn btn-pri" data-open-modal="newsModal" {{ 'disabled' if not active }}>{{ icon('send') }}Send news</button>
+{% endcall %}
+<div class="card">
+  {% if people %}
+  <div class="tbl"><table>
+    <thead><tr><th>Email</th><th>Language</th><th>Since</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for s in people %}
+      <tr class="{{ 'opacity-60' if not s.active }}">
+        <td class="font-semibold">{{ s.email }}</td>
+        <td>{{ 'French' if s.lang == 'fr' else 'English' }}</td>
+        <td>{{ s.created_at|short_date }}</td>
+        <td>{% if s.active %}<span class="text-good">Subscribed</span>{% else %}<span class="text-muted">Unsubscribed {{ s.unsubscribed_at|short_date }}</span>{% endif %}</td>
+        <td class="text-right">
+          <form method="post" action="{{ url_for('platform.subscribers_remove', sub_id=s.id) }}" class="inline"
+                {{ asks_first('Remove ' ~ s.email ~ '?', 'Remove', explain='They get no more emails. They can subscribe again on the blog.', danger=true) }}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="btn btn-sm text-bad">{{ icon('trash') }}Remove</button>
+          </form>
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}
+    {{ empty_state('send', 'No subscribers yet', 'People subscribe on the blog (/blog) with their email. They get a welcome email at once, then each new story and the news you send from here.', card=false, compact=true) }}
+  {% endif %}
+</div>
+<p class="mt-3 text-[12px] text-faint">Every email ends with a one-click Unsubscribe link. A new story is emailed by itself on its day.</p>
+
+{% call modal('newsModal', false, action=url_for('platform.subscribers_send'), size='wide', attrs='data-loading="Sending…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Send news', 'To all ' ~ active ~ ' subscribers, each in their language', 'mail', '#0ea5e9') }}
+  <div class="m-body">
+    <div class="{{ fgrid }}">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Subject (English)</span>
+        <input name="subject" class="input" maxlength="160" required placeholder="e.g. New: receipts after every sale"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Objet (français)</span>
+        <input name="subject_fr" class="input" maxlength="160" required placeholder="ex. Nouveau : des reçus après chaque vente"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Text (English)</span>
+        <textarea name="text" class="input h-40 resize-y py-2" maxlength="5000" required placeholder="Paragraphs separated by an empty line."></textarea></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Texte (français)</span>
+        <textarea name="text_fr" class="input h-40 resize-y py-2" maxlength="5000" required placeholder="Des paragraphes séparés par une ligne vide."></textarea></label>
+      <label class="flex flex-col gap-[5px] sm:col-span-2"><span class="{{ label_cls }}">Link (optional)</span>
+        <input name="link" class="input" maxlength="500" list="storyLinks" placeholder="e.g. /blog/… or https://…">
+        <datalist id="storyLinks">{% for p in stories %}<option value="/blog/{{ p.slug }}">{{ p.title }}</option>{% endfor %}</datalist>
+        <small class="text-[12px] text-faint">An "Open" button in the email: a story, a page, anything about us.</small></label>
+    </div>
+    <p class="mt-2 text-[12px] text-faint">Both languages are needed: each subscriber gets the one they read the site in. The unsubscribe link is added by itself.</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('send') }}Send</button>
+  </div>
+{% endcall %}
+{% endblock %}

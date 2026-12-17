@@ -24,7 +24,9 @@ bp = Blueprint("downloads", __name__)
 
 # 16 characters people can read out and type: no 0/O, 1/I/L
 ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
-# Velopack names its installers <id>-<channel>-Setup.exe: the small one (channel win) and the offline one
+# Velopack names its installers <id>-<channel>-Setup.exe: the small one (channel win) and the offline one. The release
+# also holds a copy of the small one named cwo.exe (desktop/build.ps1): that is what people download.
+DOWNLOAD_NAME = "cwo.exe"
 FILES = {                     # people download the installer only (the build still makes the offline one)
     "setup": lambda n: n.lower().endswith("setup.exe") and "offline" not in n.lower(),
 }
@@ -168,7 +170,9 @@ def file(kind):
     if why:
         return _refuse(why)
     try:
-        asset, _ = find_asset(match=FILES[kind])
+        asset, _ = find_asset(name=DOWNLOAD_NAME) if kind == "setup" else (None, None)
+        if asset is None:                                  # a release made before cwo.exe existed
+            asset, _ = find_asset(match=FILES[kind])
     except HTTPException as e:                             # GitHub not set up or not answering: say so on the page
         return _page(problem=e.description), 503
     if asset is None:

@@ -14,6 +14,7 @@ from app.extensions import csrf, db
 from app.models import BusinessAudit, BusinessAuditPhoto, Role
 from app.routes.business.audits import jobs_bp as bp
 from app.routes.business.audits import services as svc
+from app.routes.business.audits.routes import _safe_name
 from app.routes.business.media import logo_url
 from app.utils.audit import audit as log
 from app.utils.i18n import translate
@@ -67,21 +68,21 @@ def pick(code):
     if _mine(a):
         return redirect(url_for("audit_jobs.view", code=a.token))
     if a.is_taken:
-        flash(f"{a.code} was already picked by {a.auditor_name}.", "error")
+        flash(f"“{a.title}” was already picked by {a.auditor_name}.", "error")
         return redirect(url_for("audit_jobs.index"))
     if a.assigned_id is None:
-        flash(f"{a.code} isn't given to anyone yet. You can pick it once an administrator gives it to you.", "error")
+        flash(f"“{a.title}” isn't given to anyone yet. You can pick it once an administrator gives it to you.", "error")
         return redirect(url_for("audit_jobs.index"))
     if a.assigned_id != current_user.id:
-        flash(f"{a.code} is for {a.assigned_name}. You can only pick the jobs given to you.", "error")
+        flash(f"“{a.title}” is for {a.assigned_name}. You can only pick the jobs given to you.", "error")
         return redirect(url_for("audit_jobs.index"))
     if not svc.pick(a, current_user, _now()):
         db.session.rollback()
-        flash(f"{a.code} can't be picked now: it was closed.", "error")
+        flash(f"“{a.title}” can't be picked now: it was closed.", "error")
         return redirect(url_for("audit_jobs.index"))
-    log("audit.pick", f"Audit {a.title} ({a.code})")
+    log("audit.pick", f"Audit {a.title}")
     db.session.commit()
-    flash(f"{a.code} is yours. Everything is saved as you go; sign and send it when you are done.", "success")
+    flash(f"“{a.title}” is yours. Everything is saved as you go; sign and send it when you are done.", "success")
     return redirect(url_for("audit_jobs.view", code=a.token))
 
 
@@ -92,16 +93,16 @@ def view(code):
     a = _job(code)
     if not _mine(a):
         if a.is_taken:
-            flash(f"{a.code} was picked by {a.auditor_name}.", "error")
+            flash(f"“{a.title}” was picked by {a.auditor_name}.", "error")
         elif a.status == "open":
-            flash(f"Pick {a.code} first." if a.may_pick(current_user)
-                  else f"{a.code} is for {a.assigned_name}." if a.assigned_id
-                  else f"{a.code} isn't given to anyone yet.", "error")
+            flash(f"Pick “{a.title}” first." if a.may_pick(current_user)
+                  else f"“{a.title}” is for {a.assigned_name}." if a.assigned_id
+                  else f"“{a.title}” isn't given to anyone yet.", "error")
         return redirect(url_for("audit_jobs.index"))
     if a.status == "submitted":
-        return render_template("business/audits/job_done.html", audit=a, business=a.business, page_title=a.code)
+        return render_template("business/audits/job_done.html", audit=a, business=a.business, page_title=a.title)
     if not a.accepting:
-        return render_template("business/audits/job_closed.html", audit=a, business=a.business, page_title=a.code)
+        return render_template("business/audits/job_closed.html", audit=a, business=a.business, page_title=a.title)
     done, total = svc.progress(a)
     return render_template("business/audits/job_fill.html", audit=a, business=a.business, logo=logo_url(a.business),
                            done=done, total=total, currency=a.business.currency,
@@ -210,12 +211,12 @@ def submit(code):
     if "documents" in res and res["documents"]["missing"]:
         bits.append(f"{res['documents']['missing']} missing receipts")
     title = f"Audit sent: {a.title}"
-    body = f"{a.auditor_name} finished {a.code}" + (f" ({', '.join(bits)})." if bits else ".")
+    body = f"{a.auditor_name} finished “{a.title}”" + (f" ({', '.join(bits)})." if bits else ".")
     notify(a.business_id, people_with_role(a.business_id, Role.ADMIN), kind="audit", key=f"audit:{a.id}:sent",
            title=title, body=body, link=f"{BUSINESS_PREFIX}/surveys/audits/{a.token}",
            email={"subject": title, "tone": "info",
                   "button": ("Open the audit", f"/{a.business.username}/surveys/audits/{a.token}")})
-    log("audit.submit", f"Audit {a.title} ({a.code})")
+    log("audit.submit", f"Audit {a.title}")
     db.session.commit()
     return jsonify(ok=True, next=url_for("audit_jobs.view", code=a.token))
 
@@ -230,5 +231,5 @@ def sheet(code):
     a = _job(code)
     if not _mine(a):
         abort(403)
-    return send_file(BytesIO(count_sheet(a)), as_attachment=True, download_name=f"{a.code} count sheet.pdf",
+    return send_file(BytesIO(count_sheet(a)), as_attachment=True, download_name=f"{_safe_name(a.title)} - count sheet.pdf",
                      mimetype="application/pdf")

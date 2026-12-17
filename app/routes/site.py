@@ -155,12 +155,40 @@ def cover_url(post, external=False):
 
 @bp.route("/blog")
 def blog():
+    """Like a newspaper: the newest story big at the top, then the others (a category chosen: only those)."""
     posts = BlogPost.published().all()
     category = request.args.get("category")
-    shown = [p for p in posts if not category or p.category == category]
-    categories = sorted({p.category for p in posts})
-    return render_template("site/blog.html", posts=shown, categories=categories, category=category, cover_url=cover_url,
-                           page_title="Blog", **site_context())
+    lead = posts[0] if posts else None
+    shown = [p for p in posts[1:] if not category or p.category == category]
+    categories = sorted({p.category for p in posts[1:]})
+    return render_template("site/blog.html", lead=lead, posts=shown, categories=categories, category=category,
+                           cover_url=cover_url, subscribed=request.args.get("subscribed"), page_title="Blog",
+                           **site_context())
+
+
+@bp.route("/blog/subscribe", methods=["POST"])
+def blog_subscribe():
+    """Subscribe: subscribed at once, with a welcome email (and a one-click unsubscribe link in every email)."""
+    from app.utils import ratelimit
+    from app.utils.i18n import current
+    from app.utils.newsletter import subscribe
+
+    if request.form.get("website"):                         # hidden from people; robots fill in every field
+        return redirect(url_for("site.blog", subscribed="yes") + "#subscribe")
+    email = "".join((request.form.get("email") or "").split()).lower()[:255]
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        return redirect(url_for("site.blog", subscribed="bad") + "#subscribe")
+    ratelimit.check("contact")
+    _, new = subscribe(email, current())
+    return redirect(url_for("site.blog", subscribed="yes" if new else "already") + "#subscribe")
+
+
+@bp.route("/unsubscribe/<token>")
+def news_unsubscribe(token):
+    """The link at the bottom of every email: one click, no sign-in."""
+    from app.utils.newsletter import unsubscribe
+
+    return redirect(url_for("site.blog", subscribed="no" if unsubscribe(token) else "gone") + "#subscribe")
 
 
 @bp.route("/blog/<slug>")
@@ -169,9 +197,9 @@ def blog_post(slug):
     if post is None or not post.is_published:
         abort(404)
     more = [p for p in BlogPost.published().limit(4) if p.id != post.id][:3]
-    return render_template("site/post.html", post=post, body=story_html(post.body), more=more, cover_url=cover_url,
+    return render_template("site/post.html", post=post, body=story_html(post.words()[2]), more=more, cover_url=cover_url,
                            share_url=url_for("site.blog_post", slug=post.slug, _external=True),
-                           page_title=post.title, **site_context())
+                           page_title=post.title_here, **site_context())
 
 
 @bp.route("/blog/<slug>/cover.jpg")

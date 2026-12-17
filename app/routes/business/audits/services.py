@@ -161,7 +161,7 @@ def tell_auditors(audit):
     if not people:
         return 0
     title = f"New audit job: {audit.title}"
-    body = f"{audit.code} is for you. Sign in and pick it from Audit jobs."
+    body = f"“{audit.title}” is for you. Sign in and pick it from Audit jobs."
     return notify(audit.business_id, people, kind="audit", key=f"audit:{audit.id}:for:{audit.assigned_id}",
                   title=title, body=body,
                   link=f"{BUSINESS_PREFIX}/audit-jobs/{audit.token}",

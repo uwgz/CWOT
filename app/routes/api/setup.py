@@ -165,7 +165,7 @@ def audits_page():
     out = []
     for a in scoped(BusinessAudit).order_by(BusinessAudit.created_at.desc()).all():
         done, total = svc.progress(a)
-        out.append({"code": a.token, "job_code": a.code, "title": a.title, "created_at": _iso(a.created_at),
+        out.append({"code": a.token, "title": a.title, "created_at": _iso(a.created_at),
                     "auditor": a.auditor_name or "", "assigned": a.assigned_name or "", "picked": a.is_taken,
                     "status": _audit_status(a), "done": done, "total": total})
     return {"audits": out}
@@ -220,7 +220,7 @@ def audit_page(code):
             "applied_by": a.applied_by_name or "", "auditor": a.auditor_name or "", "auditor_detail": a.auditor_detail or "",
             "signed": a.status == "submitted" and bool(a.signature),
             # no link or access code: the job is given to one auditor, who signs in on the website and picks it
-            "job_code": a.code, "assigned": a.assigned_name or "", "assigned_id": a.assigned_id, "picked": a.is_taken,
+            "assigned": a.assigned_name or "", "assigned_id": a.assigned_id, "picked": a.is_taken,
             "auditors": [{"id": u.id, "name": u.full_name} for u in svc.auditors(a.business_id)],
             "done": done, "total": total, "applied": len(applied), "locations": (a.expected or {}).get("locations") or [],
             "currency": current_user.business.currency, "results": res,

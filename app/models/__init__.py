@@ -43,13 +43,13 @@ from app.models.business.proof import Proof
 from app.models.business.payment_detail import PaymentDetail
 from app.models.announcement import Announcement
 from app.models.platform_setting import PlatformSetting
-from app.models.blog import BlogPost
+from app.models.blog import BlogPost, NewsSubscriber
 from app.models.business.seen import SeenMark
 from app.models.business.stock import Location, Product, ProductLocation, ProductPhoto, StockMovement, StockTransfer
 from app.models.subscription import PersonalSubscriptionPayment, PlatformNotification, SubscriptionPayment
 from app.models.business.user import Role, User
 
-__all__ = ["InsightText", "PersonalFeaturePayment", "PaymentDetail", "Proof", "RecordEvent", "FxRate", "SubmitOnce", "ReturnLine", "StockReturn", "ProductionRun", "ProductionUse", "Recipe", "RecipeInput", "ApiToken", "TaxRate", "Announcement", "PlatformSetting", "BlogPost", "FeaturePayment", "RateHit", "Attendance", "Message", "MessageRead", "ProductPhoto", "BusinessAudit", "BusinessAuditPhoto", "OwnerLink", "OwnerTransfer", "WorkReport", "WorkReportFile", "WorkReportForm", "Quote", "BusinessTracker", "PersonalTracker", "Survey", "SurveyResponse", "AuditLog", "TxnCounter", "DownloadCode", "OfflineSession", "RentalItem", "SchemaMark", "BusinessDocument", "PersonalSubscriptionPayment", "LoginCode", "Location", "ProductLocation", "StockTransfer", "Business", "FinanceSettings", "Notification", "Partner", "PlatformAdmin", "Employee", "Product", "Role", "SalaryPayment", "Sale", "SaleItem", "OrderStep", "SeenMark",
+__all__ = ["InsightText", "PersonalFeaturePayment", "PaymentDetail", "Proof", "RecordEvent", "FxRate", "SubmitOnce", "ReturnLine", "StockReturn", "ProductionRun", "ProductionUse", "Recipe", "RecipeInput", "ApiToken", "TaxRate", "Announcement", "PlatformSetting", "BlogPost", "NewsSubscriber", "FeaturePayment", "RateHit", "Attendance", "Message", "MessageRead", "ProductPhoto", "BusinessAudit", "BusinessAuditPhoto", "OwnerLink", "OwnerTransfer", "WorkReport", "WorkReportFile", "WorkReportForm", "Quote", "BusinessTracker", "PersonalTracker", "Survey", "SurveyResponse", "AuditLog", "TxnCounter", "DownloadCode", "OfflineSession", "RentalItem", "SchemaMark", "BusinessDocument", "PersonalSubscriptionPayment", "LoginCode", "Location", "ProductLocation", "StockTransfer", "Business", "FinanceSettings", "Notification", "Partner", "PlatformAdmin", "Employee", "Product", "Role", "SalaryPayment", "Sale", "SaleItem", "OrderStep", "SeenMark",
            "StockMovement", "Transaction", "User", "PlatformNotification", "SubscriptionPayment",
            "PersonalAccount", "PersonalGoal", "PersonalJournalEntry", "PersonalLoan", "PersonalNotification",
            "PersonalPasswordReset", "PersonalProfilePhoto", "PersonalProperty", "PersonalPropertyDocument",
