@@ -1,5 +1,6 @@
 {% extends "platform/_base.html" %}
 {% from "_ui.html" import page_head, kpi, kpis, empty_state, asks_first %}
+{% from "_form.html" import modal, modal_head, label_cls %}
 {% block title %}Businesses · Platform{% endblock %}
 {% block page %}
 {% call page_head('Businesses', '') %}
@@ -138,6 +139,7 @@
         <div class="flex items-center justify-end gap-1.5">
           <button type="button" class="btn btn-sm" data-open-modal="paymentModal" data-pay-business="{{ b.username }}" data-menu-main data-menu-label="Record payment">{{ icon('cash') }}</button>
           <a class="btn btn-sm" href="{{ url_for('platform.subscriptions', business=b.username) }}" aria-label="Payments from {{ b.name }}" data-menu-label="Payments">{{ icon('history') }}</a>
+          <button type="button" class="btn btn-sm" data-open-modal="renameModal" data-rename='{{ {"action": url_for("platform.rename_business", ref=b.username), "name": b.name, "username": b.username}|tojson|forceescape }}' data-menu-label="Rename">{{ icon('edit') }}</button>
           <form method="post" action="{{ url_for('platform.business_on_site', ref=b.username) }}">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="on" value="{{ '' if b.on_site else '1' }}">
@@ -188,4 +190,29 @@
 {% endif %}
 
 {% include "platform/_feature_modal.html" %}
+{# Rename a business: its new name everywhere; its username (sign-in) stays #}
+{% call modal('renameModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="renameForm"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Rename the business', 'Its pages, receipts, reports and emails show the new name at once', 'edit', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-2">
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Name</span>
+      <input name="name" class="input" maxlength="120" required placeholder="e.g. One Transport LTD"></label>
+    <p class="text-[12px] text-faint">The username <b class="font-mono" data-rename-username></b> stays the same, so everyone signs in as before.</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}Save</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('renameForm'); if (!form) return;
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-rename]'); if (!b) return;
+    const d = JSON.parse(b.dataset.rename);
+    form.action = d.action; form.elements.name.value = d.name;
+    form.querySelector('[data-rename-username]').textContent = d.username;
+  }, true);
+})();
+</script>
 {% endblock %}

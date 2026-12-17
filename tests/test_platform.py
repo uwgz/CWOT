@@ -105,3 +105,23 @@ def test_the_platform_administrator_sets_their_name_and_picture(client):
     client.post("/altar/profile", data={"full_name": "Jean Habimana", "remove": "1"})
     assert PlatformAdmin.query.one().photo_version is None
     assert client.get("/altar/profile/photo.jpg").status_code == 404
+
+
+def test_the_platform_renames_a_business_everywhere(client, make_user):
+    from app.models import Business
+    from app.utils import branches
+
+    make_user()                                                   # Kigali Retail (kigaliretail)
+    company = Business.query.filter_by(username="kigaliretail").one()
+    branch = branches.create(company, name="Nyamata", slug="nyamata")
+    from app.extensions import db
+    db.session.commit()
+    platform_sign_in(client)
+    page = client.get("/altar/").get_data(as_text=True)
+    assert 'data-open-modal="renameModal"' in page and "/altar/businesses/kigaliretail/rename" in page
+    client.post("/altar/businesses/kigaliretail/rename", data={"name": "x"})            # too short: unchanged
+    assert db.session.get(Business, company.id).name == "Kigali Retail"
+    client.post("/altar/businesses/kigaliretail/rename", data={"name": "  One   Transport LTD "})
+    assert db.session.get(Business, company.id).name == "One Transport LTD"
+    assert db.session.get(Business, branch.id).name == "One Transport LTD"            # its branches too
+    assert db.session.get(Business, company.id).username == "kigaliretail"            # the sign-in stays

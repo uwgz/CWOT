@@ -573,6 +573,27 @@ def business_on_site(ref):
     return redirect(url_for("platform.index"))
 
 
+@bp.route("/businesses/<ref>/rename", methods=["POST"])
+@platform_required
+def rename_business(ref):
+    """A new name for the business: its pages, top bar, receipts, reports and emails use it at once (each branch
+    carries the company's name too). The username, and so its sign-in address, stays."""
+    business = business_or_404(ref)
+    company = business.company
+    name = " ".join((request.form.get("name") or "").split())[:120]
+    if len(name) < 2:
+        flash("Write the business's new name (at least 2 letters).", "error")
+        return redirect(url_for("platform.index"))
+    old = company.name
+    if name != old:
+        company.name = name
+        for branch in Business.query.filter_by(parent_id=company.id):
+            branch.name = name
+        db.session.commit()
+        flash(f"{old} is now called {name}. Its username stays {company.username}.", "success")
+    return redirect(url_for("platform.index"))
+
+
 @bp.route("/businesses/<ref>/delete", methods=["POST"])
 @platform_required
 def delete_business_route(ref):
