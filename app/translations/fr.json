@@ -5271,5 +5271,8 @@
   "Show all products": "Voir tous les produits",
   "Hide": "Masquer",
   "All products": "Tous les produits",
-  "top {n} of {all}": "les {n} premiers sur {all}"
+  "top {n} of {all}": "les {n} premiers sur {all}",
+  "1 product": "1 produit",
+  "sales": "ventes",
+  "cost": "coût"
 }

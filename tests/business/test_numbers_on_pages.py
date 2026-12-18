@@ -32,7 +32,7 @@ def test_the_pages_show_the_numbers_worked_out_by_hand(app, client, make_user, s
     assert "240,000 RWF" in orders and "300,000 1 returned" in orders
     _, fin = text(client, B + "/finance/?period=all")
     for shown in ("Sales 240,000", "Cost of goods sold 172,000", "Gross profit · 28.3% 68,000", "Other income 20,000",
-                  "Salaries 370,000", "−332,000 RWF", "Stock purchases 860K", "Rice 50kg 4 240K 68K 28%"):
+                  "Salaries 370,000", "−332,000 RWF", "Stock purchases 860K", "Rice 50kg 4 240,000 68,000 28%"):
         assert shown in fin, shown
     from datetime import date
     from app.extensions import db
@@ -59,3 +59,20 @@ def test_profit_by_product_shows_five_and_the_rest_behind_a_button(app, client, 
     hidden = page.split("Show all products", 1)[1].split("Money out by category", 1)[0]
     assert card.count("<tr data-tip") == 5 and hidden.count("<tr data-tip") == 12              # 5, then all 12
     assert "<details open" not in page                                                           # closed at first
+
+
+def test_the_product_total_counts_every_product_and_matches_profit_and_loss(app, client, make_user, sign_in):
+    from app.routes.business.finance.profit import profit_summary
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    sign_in()
+    for i in range(7):
+        sell(client, add_product(user, name=f"Item {i:02d}", qty=10, cost=1000, sku=f"ITEM{i:02d}"), qty=2, price=1500 + i * 100)
+    pl = profit_summary(user.business_id)
+    page = client.get(B + "/finance/").get_data(as_text=True)
+    card = page.split("Profit by product", 1)[1].split("Show all products", 1)[0]
+    foot = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", card.split("<tfoot>", 1)[1].split("</tfoot>", 1)[0])))
+    # 5 rows shown, but the total is all 7: 14 sold, the sales and gross profit of Profit & loss
+    assert pl["sales"] == 25_200 and pl["gross"] == 11_200
+    assert "Total · 7 products 14 25,200 11,200 44.4%" in foot, foot

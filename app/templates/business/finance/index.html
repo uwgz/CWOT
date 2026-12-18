@@ -58,12 +58,22 @@
       <tbody>
       {% for r in rows %}
         <tr data-tip="{{ r.name }} · sales {{ r.revenue|amount }} − cost {{ r.cost|amount }} = {{ r.profit|amount }} {{ cur }}">
-          <td><b>{{ r.name }}</b></td><td class="num">{{ r.quantity|money }}</td><td class="num">{{ r.revenue|short_amount }}</td>
-          <td class="num"><b class="{{ 'text-good' if r.profit >= 0 else 'text-bad' }}">{{ r.profit|short_amount }}</b></td>
+          <td><b>{{ r.name }}</b></td><td class="num">{{ r.quantity|money }}</td><td class="num">{{ r.revenue|amount }}</td>
+          <td class="num"><b class="{{ 'text-good' if r.profit >= 0 else 'text-bad' }}">{{ r.profit|amount }}</b></td>
           <td class="num">{{ '%.0f'|format(r.margin) ~ '%' if r.margin is not none else '—' }}</td>
         </tr>
       {% endfor %}
       </tbody>
+      {# the total of every product of the period, not only the rows shown: as Sales and Gross profit beside it #}
+      {% set sold = product_profit|sum(attribute='quantity') %}{% set sales = product_profit|sum(attribute='revenue') %}
+      {% set profit = product_profit|sum(attribute='profit') %}
+      {# like Net profit beside it: green (red for a loss), bold, the full numbers #}
+      <tfoot><tr class="font-bold [&>td]:py-3 [&>td]:border-t-0 {{ 'bg-good-soft text-good' if profit >= 0 else 'bg-bad-soft text-bad' }}" data-tip="{{ _('All products') }} ({{ product_profit|length }}) · {{ _('sales') }} {{ sales|amount }} − {{ _('cost') }} {{ (sales - profit)|amount }} = {{ profit|amount }} {{ cur }}">
+        <td>{{ _('Total') }} <span class="font-normal opacity-80">· {{ _m('{n} products', n=product_profit|length) if product_profit|length != 1 else _('1 product') }}</span></td>
+        <td class="num">{{ sold|money }}</td><td class="num">{{ sales|amount }}</td>
+        <td class="num text-lg">{{ '−' if profit < 0 }}{{ profit|abs|amount }}</td>
+        <td class="num"><span class="font-normal opacity-80">{{ '%.1f'|format(profit * 100 / sales) ~ '%' if sales else '—' }}</span></td>
+      </tr></tfoot>
     </table></div>
   {%- endmacro %}
   <div class="card {{ span.s6 }}">

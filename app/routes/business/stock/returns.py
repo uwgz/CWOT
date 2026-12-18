@@ -33,7 +33,7 @@ def may_return(user, recorded_by_id):
 
 
 # Why items come back (from a customer) or go back (to a supplier): picked from this list, nothing typed
-REASONS = ("Damaged", "Wrong item", "Expired", "Not wanted", "Other")
+REASONS = ("Damaged", "Wrong item", "Expired", "Not wanted")
 
 
 def _check(occurred_on, since, reason):
