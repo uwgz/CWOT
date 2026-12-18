@@ -264,6 +264,17 @@ def edit(ref):
 def delete(ref):
     sale = sale_or_404(ref)
     number, sale_id = sale.invoice_no, sale.id
+    from app.routes.business.stock.returns import has_returns
+    from app.utils import confirm_code
+
+    returned = has_returns(sale=sale) is not None
+    if returned:
+        # items came back: its returns and refunds go too, so the administrator's password first
+        try:
+            confirm_code.check_password(current_user, request.form.get("password"), "delete_order")
+        except confirm_code.ConfirmError as exc:
+            flash(str(exc), "error")
+            return redirect(url_for("sales.index"))
     try:
         delete_sale(current_user, sale)
         history.forget("order", sale_id)
@@ -271,10 +282,11 @@ def delete(ref):
         db.session.rollback()
         flash(str(exc), "error")
         return redirect(url_for("sales.index"))
-    audit("sale_deleted", number)
+    audit("sale_deleted", number + (" (with its returns)" if returned else ""))
     sync_alerts(current_user.business_id)   # low stock / return on investment: alert (and email) now
     db.session.commit()
-    flash(f"Order {number} deleted — its items are back in stock.", "success")
+    flash(f"Order {number} deleted, with its returns." if returned else f"Order {number} deleted — its items are back in stock.",
+          "success")
     return redirect(url_for("sales.index"))
 
 
@@ -425,7 +437,7 @@ def return_items(ref):
     if not may_return(current_user, sale.created_by_id):
         abort(403)
     if not (request.form.get("reason") or "").strip() and not request.environ.get("cw.bridged"):
-        return _render(open_modal="returnModal", return_error="Give a reason, e.g. damaged.", return_sale=sale, status=422)
+        return _render(open_modal="returnModal", return_error="Pick a reason.", return_sale=sale, status=422)
     wanted = {}
     for item_id, qty in zip(request.form.getlist("item_id"), request.form.getlist("item_qty")):
         if (item_id or "").isdigit() and (qty or "").strip():

@@ -101,11 +101,17 @@
             {% if is_admin %}
               <button type="button" data-open-modal="saleModal" data-sale-edit='{{ sale_data(s, (later or {}).get(s.id, 0))|tojson }}'
                       aria-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
+              {% if back %}
+              {# items came back: the returns go too, so the password first (_delete_modal.html) #}
+              <button type="button" class="danger" aria-label="{{ _('Delete') }}" data-open-modal="deleteOrderModal"
+                      data-delete-order='{{ {"action": url_for("sales.delete", ref=s.ref), "no": s.invoice_no, "returns": back.numbers|join(", ")}|tojson }}'>{{ icon('trash') }}</button>
+              {% else %}
               <form method="post" action="{{ url_for('sales.delete', ref=s.ref) }}">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="danger" aria-label="{{ _('Delete') }}"
                         {{ asks_first(_m('Delete {no}?', no=s.invoice_no), 'Delete order', explain="Its items go back to stock and the income is removed from Finance. This can't be undone.", danger=true) }}>{{ icon('trash') }}</button>
               </form>
+              {% endif %}
             {% endif %}
           </td>
         </tr>
@@ -157,6 +163,7 @@
 {% include "business/sales/_receipt_modal.html" %}
 {% include "business/sales/_return_modal.html" %}
 {% include "business/sales/_customer_modal.html" %}
+{% if is_admin %}{% include "business/sales/_delete_modal.html" %}{% endif %}
 {% include "business/_history_modal.html" %}
 {% include "business/_proof_modal.html" %}
 {% endblock %}

@@ -1,0 +1,35 @@
+{# Delete an order that had returns: its returns and refunds go too, so the administrator's password first #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% call modal('deleteOrderModal', false, action='', size='narrow', attrs='data-loading="Deleting…" id="deleteOrderForm"', stay=True) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Delete order', 'With its returns', 'trash', '#ef4444') }}
+  <div class="m-body flex flex-col gap-2">
+    <p class="text-[13px] text-ink" id="deleteOrderText"></p>
+    <ul class="list-disc pl-5 text-xs text-muted">
+      <li>{{ _('Items still out come back into stock.') }}</li>
+      <li>{{ _('The sale, its payments and refunds leave Finance.') }}</li>
+      <li>{{ _("This can't be undone.") }}</li>
+    </ul>
+    <label for="deleteOrderPassword" class="{{ label_cls }} mt-1">{{ _('Your password') }}</label>
+    <input class="input" type="password" id="deleteOrderPassword" name="password" autocomplete="current-password" required>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-danger">{{ icon('trash') }}{{ _('Delete order') }}</button>
+  </div>
+{% endcall %}
+<script>
+(function () {
+  const form = document.getElementById('deleteOrderForm'); if (!form) return;
+  const text = document.getElementById('deleteOrderText'), pw = document.getElementById('deleteOrderPassword');
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-delete-order]'); if (!b) return;
+    const d = JSON.parse(b.dataset.deleteOrder);
+    form.action = d.action;
+    text.textContent = {{ _('{no} had items returned ({returns}). Deleting it removes them too.')|tojson }}
+      .replace('{no}', d.no).replace('{returns}', d.returns);
+    pw.value = '';
+    setTimeout(() => pw.focus(), 50);
+  }, true);
+})();
+</script>

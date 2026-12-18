@@ -56,8 +56,8 @@ def test_no_more_than_was_sold_and_the_sale_is_then_fixed(client, make_user, sig
     res = give_back(client, sale, 2)
     assert res.status_code == 422 and b"at most 1." in res.data
     assert StockReturn.query.count() == 1
-    res = client.post(f"{B}/sales/{sale.ref}/delete", follow_redirects=True)
-    assert b"can no longer be changed or deleted" in res.data and db.session.get(Sale, sale.id) is not None
+    res = client.post(f"{B}/sales/{sale.ref}/delete", follow_redirects=True)          # items came back: the password first
+    assert b"That password isn" in res.data and db.session.get(Sale, sale.id) is not None
 
 
 def test_a_reason_and_a_sensible_date(client, make_user, sign_in):
@@ -96,7 +96,7 @@ def test_items_go_back_to_the_supplier(client, make_user, sign_in):
     sign_in()
     client.post(B + "/stock/buy", data=purchase(quantity="100", unit_cost="38000"))
     bought = StockMovement.query.filter_by(kind="purchase").one()
-    res = client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "5", "occurred_on": TODAY, "reason": "Torn bags"})
+    res = client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "5", "occurred_on": TODAY, "reason": "Damaged"})
     assert res.status_code == 302
     ret = StockReturn.query.one()
     assert ret.txn_no == "R-P-01" and ret.kind == "purchase" and ret.refund == 190_000
@@ -107,7 +107,7 @@ def test_items_go_back_to_the_supplier(client, make_user, sign_in):
     p = profit_summary(user.business_id)
     assert p["other_income_total"] == 0 and p["net"] == 0                  # undoes part of a purchase: no profit
     # no more than what is left of it; the purchase can't be edited any more
-    res = client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "96", "occurred_on": TODAY, "reason": "x"})
+    res = client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "96", "occurred_on": TODAY, "reason": "Expired"})
     assert res.status_code == 422 and b"At most 95." in res.data
     res = client.post(f"{B}/stock/purchases/{bought.id}/delete", follow_redirects=True)
     assert b"can no longer be changed or deleted" in res.data
@@ -121,7 +121,7 @@ def test_a_purchase_goes_back_at_what_was_paid_not_the_average(client, make_user
     rice = Product.query.one()
     client.post(B + "/stock/buy", data=purchase(mode="refill", product_id=str(rice.id), name="", quantity="10", unit_cost="120"))
     dear = StockMovement.query.filter_by(kind="purchase", unit_cost=120).one()
-    client.post(f"{B}/stock/purchases/{dear.id}/return", data={"quantity": "5", "occurred_on": TODAY, "reason": "Wrong size"})
+    client.post(f"{B}/stock/purchases/{dear.id}/return", data={"quantity": "5", "occurred_on": TODAY, "reason": "Wrong item"})
     rice = db.session.get(Product, rice.id)
     assert rice.quantity == 15 and rice.stock_value == 2_200 - 600            # the 5 left at 120 each, not at 110
 
@@ -187,7 +187,7 @@ def test_sending_the_dearer_items_back_after_selling_never_leaves_value_without_
     client.post(B + "/stock/buy", data=purchase(mode="refill", product_id=str(rice.id), name="", quantity="10", unit_cost="200"))
     assert client.post(B + "/sales/new", data=sale_data([(rice.id, 10, 300)])).status_code == 302
     dear = StockMovement.query.filter_by(kind="purchase", unit_cost=200).one()
-    res = client.post(f"{B}/stock/purchases/{dear.id}/return", data={"quantity": "10", "occurred_on": TODAY, "reason": "Wrong"})
+    res = client.post(f"{B}/stock/purchases/{dear.id}/return", data={"quantity": "10", "occurred_on": TODAY, "reason": "Wrong item"})
     assert res.status_code == 302
     rice = db.session.get(Product, rice.id)
     assert rice.quantity == 0 and rice.stock_value == 0
@@ -206,5 +206,52 @@ def test_a_purchase_sent_back_bit_by_bit_gives_back_exactly_what_was_paid(client
     bought.total_cost = 1_000                    # (paid 1,000 for 3: as recorded before unit costs were whole)
     db.session.commit()
     for _ in range(3):
-        client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "1", "occurred_on": TODAY, "reason": "x"})
+        client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "1", "occurred_on": TODAY, "reason": "Expired"})
     assert sum(r.refund for r in StockReturn.query.all()) == 1_000
+
+
+def test_an_order_with_returns_is_deleted_with_its_password_as_if_never_made(client, make_user, sign_in):
+    from tests.conftest import PASSWORD
+
+    user = make_user()
+    sign_in()
+    rice = add_product(user, qty=50, cost=38000)
+    before = profit_summary(user.business_id)
+    sale = sell(client, rice, qty=3)
+    give_back(client, sale, 3)                                    # everything came back
+    assert db.session.get(Product, rice.id).quantity == 50
+    page = client.get(B + "/sales/").get_data(as_text=True)
+    assert 'data-delete-order=' in page and 'id="deleteOrderModal"' in page
+    res = client.post(f"{B}/sales/{sale.ref}/delete", data={"password": "wrong"}, follow_redirects=True)
+    assert b"That password isn" in res.data and db.session.get(Sale, sale.id) is not None
+    res = client.post(f"{B}/sales/{sale.ref}/delete", data={"password": PASSWORD}, follow_redirects=True)
+    assert b"deleted, with its returns" in res.data
+    assert Sale.query.count() == 0 and StockReturn.query.count() == 0
+    assert Transaction.query.filter(Transaction.kind.in_(("sale", "refund"))).count() == 0
+    assert StockMovement.query.filter(StockMovement.kind.in_(("sale", "sale_return"))).count() == 0
+    assert db.session.get(Product, rice.id).quantity == 50 and db.session.get(Product, rice.id).stock_value == 50 * 38000
+    after = profit_summary(user.business_id)
+    assert (after["sales"], after["returns"], after["cogs"], after["net"]) == (before["sales"], before["returns"], before["cogs"], before["net"])
+
+
+def test_part_returned_order_deleted_puts_only_what_was_still_out_back(client, make_user, sign_in):
+    from tests.conftest import PASSWORD
+
+    user = make_user()
+    sign_in()
+    rice = add_product(user, qty=50, cost=38000)
+    sale = sell(client, rice, qty=5)
+    give_back(client, sale, 2)
+    assert db.session.get(Product, rice.id).quantity == 47
+    client.post(f"{B}/sales/{sale.ref}/delete", data={"password": PASSWORD})
+    assert db.session.get(Product, rice.id).quantity == 50 and StockReturn.query.count() == 0
+
+
+def test_a_return_reason_comes_from_the_list(client, make_user, sign_in):
+    user = make_user()
+    sign_in()
+    sale = sell(client, add_product(user, qty=50), qty=3)
+    res = give_back(client, sale, 1, reason="Because")
+    assert res.status_code == 422 and StockReturn.query.count() == 0
+    page = client.get(B + "/sales/").get_data(as_text=True)
+    assert '<select name="reason" class="input" id="retReason" required>' in page and '<option value="Wrong item">' in page

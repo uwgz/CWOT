@@ -27,3 +27,13 @@ def test_every_desktop_action_is_allowed_by_the_bridge():
             if path not in ACCOUNT and not any(any(p.match(s) for p in ALLOWED) for s in samples(path)):
                 refused.append(f"{path} ({os.path.basename(name)})")
     assert len(found) > 60 and not refused, refused
+
+
+def test_the_desktop_return_reasons_are_the_websites():
+    import json
+
+    from app.routes.business.stock.returns import REASONS
+
+    text = open(os.path.join(ROOT, "pages", "sales", "Returns.tsx"), encoding="utf-8").read()
+    listed = json.loads(re.search(r"const RETURN_REASONS = (\[[^\]]*\]);", text).group(1))
+    assert tuple(listed) == REASONS

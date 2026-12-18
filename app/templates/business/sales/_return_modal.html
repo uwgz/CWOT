@@ -20,7 +20,7 @@
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
         <input type="date" name="occurred_on" class="input" id="retDate"></label>
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Reason') }}</span>
-        <input name="reason" class="input" id="retReason" maxlength="200" required placeholder="{{ _('e.g. damaged') }}"></label>
+        <select name="reason" class="input" id="retReason" required><option value="">{{ _('Choose…') }}</option>{% for r in return_reasons %}<option value="{{ r }}">{{ _(r) }}</option>{% endfor %}</select></label>
     </div>
   </div>
   <div class="m-foot">

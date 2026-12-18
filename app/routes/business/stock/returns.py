@@ -32,6 +32,10 @@ def may_return(user, recorded_by_id):
     return user.has_role(Role.ADMIN) or (recorded_by_id is not None and recorded_by_id == user.id)
 
 
+# Why items come back (from a customer) or go back (to a supplier): picked from this list, nothing typed
+REASONS = ("Damaged", "Wrong item", "Expired", "Not wanted", "Other")
+
+
 def _check(occurred_on, since, reason):
     if occurred_on is None:
         raise ReturnError("Pick the date of the return.", "occurred_on")
@@ -39,8 +43,8 @@ def _check(occurred_on, since, reason):
         raise ReturnError("The date can't be in the future.", "occurred_on")
     if occurred_on < since:
         raise ReturnError("A return can't be before what it returns.", "occurred_on")
-    if not (reason or "").strip():
-        raise ReturnError("Give a reason, e.g. damaged.", "reason")
+    if (reason or "").strip() not in REASONS:
+        raise ReturnError("Pick a reason.", "reason")
 
 
 # ---------------------------------------------------------------- what was already returned

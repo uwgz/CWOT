@@ -128,7 +128,7 @@ class FinancePage:
 
     @property
     def profit_of_each_product(self):
-        return profit_by_product(self.business_id, self.start, self.end)
+        return profit_by_product(self.business_id, self.start, self.end, limit=None)     # all: the page shows 10, the rest on request
 
     @property
     def loss_we_can_afford(self):

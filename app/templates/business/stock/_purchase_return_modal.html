@@ -14,7 +14,7 @@
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
       <input type="date" name="occurred_on" class="input" id="pretDate"></label>
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Reason') }}</span>
-      <input name="reason" class="input" id="pretReason" maxlength="200" required placeholder="{{ _('e.g. damaged') }}"></label>
+      <select name="reason" class="input" id="pretReason" required><option value="">{{ _('Choose…') }}</option>{% for r in return_reasons %}<option value="{{ r }}">{{ _(r) }}</option>{% endfor %}</select></label>
   </div>
   <div class="m-foot">
     <div class="{{ total_cls }}" id="pretTotal">{{ _('Money back') }}<b>0 {{ cur }}</b></div>

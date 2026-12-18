@@ -5259,5 +5259,17 @@
   "owner money, loans and refunds received make up the rest": "l'argent des propriétaires, les prêts et les remboursements reçus font le reste",
   "rent, bills, transport…": "loyer, factures, transport…",
   "stock, salaries, property, refunds and owner money make up the rest": "le stock, les salaires, les biens, les remboursements et l'argent des propriétaires font le reste",
-  "1 order": "1 commande"
+  "1 order": "1 commande",
+  "Wrong item": "Mauvais article",
+  "Expired": "Périmé",
+  "Not wanted": "Plus voulu",
+  "Pick a reason.": "Choisissez une raison.",
+  "Items still out come back into stock.": "Les articles encore dehors reviennent en stock.",
+  "The sale, its payments and refunds leave Finance.": "La vente, ses paiements et remboursements quittent la Finance.",
+  "With its returns": "Avec ses retours",
+  "{no} had items returned ({returns}). Deleting it removes them too.": "{no} a eu des retours ({returns}). La supprimer les retire aussi.",
+  "Show all products": "Voir tous les produits",
+  "Hide": "Masquer",
+  "All products": "Tous les produits",
+  "top {n} of {all}": "les {n} premiers sur {all}"
 }

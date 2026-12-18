@@ -52,13 +52,11 @@
       <b class="text-lg">{{ '−' if pl.net < 0 }}{{ pl.net|abs|amount }} {{ cur }}</b></div>
   </div>
 
-  <div class="card {{ span.s6 }}">
-    {% call card_head('Profit by product') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}
-    {% if product_profit %}
+  {% macro product_rows(rows) -%}
     <div class="tbl"><table>
       <thead><tr><th>Product</th><th class="num">Sold</th><th class="num">Sales</th><th class="num">Profit</th><th class="num">Margin</th></tr></thead>
       <tbody>
-      {% for r in product_profit %}
+      {% for r in rows %}
         <tr data-tip="{{ r.name }} · sales {{ r.revenue|amount }} − cost {{ r.cost|amount }} = {{ r.profit|amount }} {{ cur }}">
           <td><b>{{ r.name }}</b></td><td class="num">{{ r.quantity|money }}</td><td class="num">{{ r.revenue|short_amount }}</td>
           <td class="num"><b class="{{ 'text-good' if r.profit >= 0 else 'text-bad' }}">{{ r.profit|short_amount }}</b></td>
@@ -67,8 +65,25 @@
       {% endfor %}
       </tbody>
     </table></div>
+  {%- endmacro %}
+  <div class="card {{ span.s6 }}">
+    {% call card_head('Profit by product') %}<span class="{{ hint }}">{{ _(period_text) }}{% if product_profit|length > 10 %} · {{ _m('top {n} of {all}', n=10, all=product_profit|length) }}{% endif %}</span>{% endcall %}
+    {# 10 at most: about as tall as Profit & loss beside it; the rest under "Show all products" below #}
+    {% if product_profit %}{{ product_rows(product_profit[:10]) }}
     {% else %}<p class="{{ hint }}">No orders in this period.</p>{% endif %}
   </div>
+
+  {% if product_profit|length > 10 %}
+  <details class="group {{ span.s12 }}">
+    <summary class="mx-auto flex w-fit cursor-pointer list-none items-center gap-1.5 rounded-full border border-line bg-surface px-4 py-1.5 text-[13px] font-semibold text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+      <span class="group-open:hidden">{{ _('Show all products') }} ({{ product_profit|length }})</span><span class="hidden group-open:inline">{{ _('Hide') }}</span>
+    </summary>
+    <div class="card mt-3">
+      {% call card_head('All products') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}
+      {{ product_rows(product_profit) }}
+    </div>
+  </details>
+  {% endif %}
 
   <div class="card {{ span.s6 }}">
     {% call card_head('Money out by category') %}<span class="{{ hint }}">{{ _(period_text) }}</span>{% endcall %}

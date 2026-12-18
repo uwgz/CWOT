@@ -203,6 +203,28 @@ def _put_back(sale, products):
         db.session.delete(m)
 
 
+def _undo_return(ret, products):
+    """Take a customer return out again (its order is being deleted): the items it put back leave stock, its
+    movements and refund go."""
+    from app.models import StockMovement, Transaction
+
+    for m in for_business(StockMovement, ret.business_id).filter(StockMovement.kind == "sale_return",
+                                                                   StockMovement.txn_no == ret.txn_no):
+        product = products.get(m.product_id)
+        if product is not None and m.quantity > 0:
+            n = min(m.quantity, product.quantity)
+            locations.take(product, n)
+            product.quantity -= n
+        db.session.delete(m)
+    for tx in for_business(Transaction, ret.business_id).filter(Transaction.source == "sale_return",
+                                                                 Transaction.source_id == ret.id):
+        from app.routes.business.seen.services import forget
+
+        forget(ret.business_id, "transaction", tx.id)
+        db.session.delete(tx)
+    db.session.delete(ret)
+
+
 def _no_returns(sale):
     from app.routes.business.stock.returns import has_returns
 
@@ -285,11 +307,17 @@ def pending_sales(business_id):
 
 def delete_sale(user, sale):
     """Administrators remove a sale made by mistake: items back to stock, income removed.
-    The invoice number is not reused, so a gap shows it was deleted."""
-    _no_returns(sale)
+    The invoice number is not reused, so a gap shows it was deleted.
+    Items that came back (returns) go too, as if the order had never been made: everything sold is back in stock
+    once, the returns and their refunds are removed from Finance (the route asks for the password first)."""
+    from app.models import StockReturn
+
     ids = {i.product_id for i in sale.items if i.product_id}
     products = _lock_products(user.business_id, ids)
     _put_back(sale, products)
+    db.session.flush()
+    for ret in for_business(StockReturn, sale.business_id).filter(StockReturn.sale_id == sale.id).all():
+        _undo_return(ret, products)
     db.session.flush()
     for product in products.values():
         recost(product)

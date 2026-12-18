@@ -227,6 +227,8 @@ def _register_blueprints(app):
 
 
 def _register_template_helpers(app):
+    from app.routes.business.stock.returns import REASONS
+    app.jinja_env.globals["return_reasons"] = REASONS          # Return pop-ups: why items come back (a list)
     from app.navigation import NAV_BY_KEY, visible_nav
     from app.utils import ui
 

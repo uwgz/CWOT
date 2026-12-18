@@ -43,3 +43,19 @@ def test_the_pages_show_the_numbers_worked_out_by_hand(app, client, make_user, s
     sections = build("stock", biz, user, date(2000, 1, 1), date(2100, 1, 1), "All time").sections
     rows = [r["cells"] if isinstance(r, dict) else r for s in sections for r in s.rows]
     assert any(c[1] == "Rice 50kg" and c[2:5] == [16, 43000, 688000] for c in rows), rows       # 16 × average 43,000
+
+
+def test_profit_by_product_shows_ten_and_the_rest_behind_a_button(app, client, make_user, sign_in):
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    sign_in()
+    for i in range(12):
+        sell(client, add_product(user, name=f"Item {i:02d}", qty=10, cost=1000, sku=f"ITEM{i:02d}"), qty=1, price=1500 + i)
+    _, fin = text(client, B + "/finance/")
+    assert "top 10 of 12" in fin and "Show all products (12)" in fin
+    page = client.get(B + "/finance/").get_data(as_text=True)
+    card = page.split("Profit by product", 1)[1].split("Show all products", 1)[0]
+    hidden = page.split("Show all products", 1)[1].split("Money out by category", 1)[0]
+    assert card.count("<tr data-tip") == 10 and hidden.count("<tr data-tip") == 12             # 10, then all 12
+    assert "<details open" not in page                                                           # closed at first
