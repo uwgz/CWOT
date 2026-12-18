@@ -18,10 +18,10 @@ from app.utils.search import clean_search_text
 from app.utils.periods import day_period, day_range
 from app.utils.tenant import scoped
 
-KINDS = [("all", "All"), ("income", "Income"), ("expense", "Expenses"), ("stock", "Stock"), ("property", "Property"),
+KINDS = [("all", "All"), ("sale", "Sales"), ("income", "Other income"), ("expense", "Expenses"), ("stock", "Stock"), ("property", "Property"),
          ("financing", "Owner & loans"), ("refund", "Refunds"), ("salary", "Salaries"), ("depreciation", "Depreciation")]
 # each tab's kinds; a second kind is counted with a minus sign (owner & loans: in − out, refunds: given − received)
-TAB_KINDS = {"income": ("income",), "expense": ("expense",), "stock": ("stock",), "property": ("property",),
+TAB_KINDS = {"sale": ("sale",), "income": ("income",), "expense": ("expense",), "stock": ("stock",), "property": ("property",),
              "financing": ("fin_in", "fin_out"), "refund": ("refund", "refund_in"), "salary": ("salary",),
              "depreciation": NO_CASH_KINDS}
 # All lists money that moved: depreciation entries are on their own tab

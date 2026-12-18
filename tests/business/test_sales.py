@@ -40,7 +40,7 @@ def test_sale_reduces_stock_and_records_income(client, make_user, sign_in):
     assert rice.quantity == 47 and oil.quantity == 8
     assert StockMovement.query.filter_by(kind="sale").count() == 2
     income = Transaction.query.one()
-    assert income.kind == "income" and income.amount == sale.total and income.source == "sale"
+    assert income.kind == "sale" and income.amount == sale.total and income.source == "sale"
 
 
 def test_notes_are_required(client, make_user, sign_in):

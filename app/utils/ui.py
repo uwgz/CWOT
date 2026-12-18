@@ -128,7 +128,7 @@ def user_avatar(user, extra_class="", name=None):
 
 # Status word -> badge tone (see .badge-* in app/assets/tailwind.css)
 BADGE_TONES = {
-    "active": "good", "ok": "good", "paid": "good", "income": "good",
+    "active": "good", "ok": "good", "paid": "good", "sale": "good", "income": "good",
     "low": "bad", "expired": "bad", "overdue": "bad", "expense": "bad", "left": "bad",
     "pending": "warn", "expiringsoon": "warn", "soon": "warn", "onleave": "warn", "inactive": "warn",
     "invited": "brand", "new": "brand", "free": "brand", "cancelled": "bad",

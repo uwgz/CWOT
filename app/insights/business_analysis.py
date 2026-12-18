@@ -79,7 +79,7 @@ class Spoiled:
 @dataclass
 class MoneyEntry:
     day: date
-    kind: str                     # income · expense · salary · stock · property · fin_in · fin_out · refund · refund_in
+    kind: str                     # sale · income · expense · salary · stock · property · fin_in · fin_out · refund · refund_in
     category: str
     source: str
     amount: float

@@ -16,8 +16,9 @@
 <div class="mb-3 max-sm:hidden">{{ period_menu(pick.c, period, period_text) }}</div>
 
 <div class="{{ kpis }}">
-  {{ kpi('Income', 'arrow_down', totals.income.amount|short_amount, ' ' ~ cur, totals.income.count ~ ' entr' ~ ('y' if totals.income.count == 1 else 'ies'), 'good',
-         tip=period_text ~ ': ' ~ totals.income.amount|amount ~ ' ' ~ cur ~ ' (sales and other income — not owner money or loans)') }}
+  {% set came = totals.sale.amount + totals.income.amount %}{% set entries = totals.sale.count + totals.income.count %}
+  {{ kpi('Income', 'arrow_down', came|short_amount, ' ' ~ cur, entries ~ ' entr' ~ ('y' if entries == 1 else 'ies'), 'good',
+         tip=period_text ~ ': ' ~ came|amount ~ ' ' ~ cur ~ ' (sales ' ~ totals.sale.amount|amount ~ ' and other income ' ~ totals.income.amount|amount ~ ' — not owner money or loans)') }}
   {{ kpi('Expenses', 'arrow_up', totals.expense.amount|short_amount, ' ' ~ cur, totals.expense.count ~ ' entr' ~ ('y' if totals.expense.count == 1 else 'ies'), 'flat',
          tip=period_text ~ ': ' ~ totals.expense.amount|amount ~ ' ' ~ cur ~ ' (rent, bills, transport… — stock and property bought are not expenses)') }}
   {{ kpi('Salaries paid', 'wallet', totals.salary.amount|short_amount, ' ' ~ cur, paid_this_month ~ ' of ' ~ employees_count ~ ' paid for ' ~ this_month_label,
@@ -107,8 +108,8 @@
           <td>{{ _(t.category) }}</td>
           <td><span class="inline-block max-w-[300px] truncate align-middle font-semibold">{{ t.description }}</span>{% if t.source in sources %}<span class="ml-1.5 text-[11px] font-semibold text-faint">{{ sources[t.source] }}</span>{% endif %}</td>
           <td>{{ t.party or '—' }}</td>
-          {% set came_in = t.kind in ('income', 'fin_in', 'refund_in') %}
-          <td class="num"><b class="{{ 'text-good' if t.kind == 'income' else 'text-bad' if t.kind in ('expense', 'salary') else 'text-ink' }}">{{ '+' if came_in else '−' }}{{ t.amount|amount }}</b></td>
+          {% set came_in = t.kind in ('sale', 'income', 'fin_in', 'refund_in') %}
+          <td class="num"><b class="{{ 'text-good' if t.kind in ('sale', 'income') else 'text-bad' if t.kind in ('expense', 'salary') else 'text-ink' }}">{{ '+' if came_in else '−' }}{{ t.amount|amount }}</b></td>
           {% set key = tx_key(t) %}
           <td class="row-actions"><div class="flex items-center justify-end gap-1">
             {{ seen_eye(key[0], key[1], seen.get(key), is_admin, {'sale': 'sales', 'purchase': 'stock'}.get(key[0], '')) }}

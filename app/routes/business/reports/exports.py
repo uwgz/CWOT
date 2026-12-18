@@ -16,7 +16,7 @@ EXPORTS = {
     "transactions": ("Transactions", Role.ADMIN, "Every money entry in the period — income, expenses, stock, property, owner & loans, refunds and salaries — with its number"),
     "employees": ("Team", Role.MANAGER, "Everyone on the team with their contact details and salary, and the salary payments in the period"),
 }
-KINDS = {"income": "Income", "expense": "Expense", "salary": "Salary", "stock": "Stock bought", "property": "Property bought",
+KINDS = {"sale": "Sale", "income": "Income", "expense": "Expense", "salary": "Salary", "stock": "Stock bought", "property": "Property bought",
          "fin_in": "Owner & loans in", "fin_out": "Owner & loans out", "refund": "Refund to a customer",
          "refund_in": "Refund from a supplier"}
 MOVES = {"opening": "Opening stock", "purchase": "Purchase", "sale": "Order", "audit": "Audit correction"}

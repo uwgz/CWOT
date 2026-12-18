@@ -19,7 +19,7 @@ def test_where_each_type_counts_in_profit():
     assert classify("property", "Equipment", "rental_purchase") is None            # its depreciation entries instead
     assert classify("deprec", "Depreciation of equipment", "depreciation") == "running"
     assert classify("expense", "Rent & utilities", "manual") == "running"
-    assert classify("income", "Sales", "sale") is None                              # the order itself is counted
+    assert classify("sale", "Sales", "sale") is None                                # the order itself is counted
     assert classify("income", "Service fees", "manual") == "other_income"
     assert classify("salary", "Salary", "salary_payment") == "salaries"
     for kind in ("fin_in", "fin_out", "refund", "refund_in"):                       # cash, never profit

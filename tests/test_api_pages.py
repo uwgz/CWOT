@@ -98,7 +98,7 @@ def test_finance_for_administrators(client, make_user):
     assert data["kpis"]["income"] == 5000 and data["kpis"]["expense"] == 15000 and data["kpis"]["net"] == -10000
     assert {"name": "Transport & fuel", "amount": 15000} in data["money_out"]
     assert len(data["transactions"]) == 2 and Transaction.query.count() == 2
-    assert {k["key"] for k in data["kinds"]} == {"all", "income", "expense", "stock", "property", "financing", "refund",
+    assert {k["key"] for k in data["kinds"]} == {"all", "sale", "income", "expense", "stock", "property", "financing", "refund",
                                                   "salary", "depreciation"}
     only = get(client, "/finance?kind=income", token).get_json()
     assert [t["kind"] for t in only["transactions"]] == ["income"]

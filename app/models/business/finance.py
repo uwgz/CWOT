@@ -4,22 +4,24 @@ from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin
 
 # Transaction.kind. The kind carries the direction; profit treats each kind its own way (finance/rules.py).
+#   sale      money for an order (made by Orders: when it is made, and each later payment); its sales count in profit
+#   income    other money in, typed in Finance (Add income: service fees, rent received, interest…)
 #   stock     goods bought to sell (and production costs): cost of goods sold when they sell
 #   property  equipment or rental property: cash the day it is paid, profit through its depreciation
 #   deprec    one month's depreciation of one property (finance/depreciation.py): profit only, no money moves
 #   fin_in / fin_out    owner & loans: cash, never profit
 #   refund / refund_in  to a customer (lowers sales) / from a supplier (undoes a purchase)
-KINDS = ("income", "expense", "salary", "stock", "property", "deprec", "fin_in", "fin_out", "refund", "refund_in")
+KINDS = ("sale", "income", "expense", "salary", "stock", "property", "deprec", "fin_in", "fin_out", "refund", "refund_in")
 NO_CASH_KINDS = ("deprec",)
-MONEY_IN_KINDS = ("income", "fin_in", "refund_in")
+MONEY_IN_KINDS = ("sale", "income", "fin_in", "refund_in")
 MONEY_OUT_KINDS = tuple(k for k in KINDS if k not in MONEY_IN_KINDS + NO_CASH_KINDS)
-KIND_LABELS = {"income": "Income", "expense": "Expense", "salary": "Salary", "stock": "Stock", "property": "Property",
+KIND_LABELS = {"sale": "Sale", "income": "Income", "expense": "Expense", "salary": "Salary", "stock": "Stock", "property": "Property",
                "deprec": "Depreciation", "fin_in": "Owner & loans", "fin_out": "Owner & loans", "refund": "Refund",
                "refund_in": "Refund"}
 
 EXPENSE_CATEGORIES = ["Rent & utilities", "Transport & fuel", "Repairs & maintenance", "Marketing", "Office supplies",
                       "Taxes & fees", "Insurance", "Loan interest", "Loan repayment", "Other"]
-INCOME_CATEGORIES = ["Sales", "Service fees", "Rental income", "Interest", "Grants & donations", "Loan received", "Other"]
+INCOME_CATEGORIES = ["Service fees", "Rental income", "Interest", "Grants & donations", "Loan received", "Other"]
 FINANCING_IN = {"Loan received"}            # owner money: only through Finance → Owners (app/utils/owners.py)
 FINANCING_OUT = {"Loan repayment"}
 

@@ -181,7 +181,7 @@ def record_sale(user, *, customer, sold_on, notes, lines, paid_now=None):
     now_low, picks = _add_lines(user, sale, lines, needed, products)
 
     db.session.add(Transaction(
-        business_id=user.business_id, kind="income", category="Sales", description=f"Sale {sale.invoice_no}",
+        business_id=user.business_id, kind="sale", category="Sales", description=f"Sale {sale.invoice_no}",
         amount=received, party=sale.customer_name, occurred_on=sold_on, source="sale", source_id=sale.id,
         txn_no=sale.txn_no, created_by_id=user.id,
     ))                    # money received when the order was made; the rest arrives with record_payment()
@@ -237,7 +237,7 @@ def update_sale(user, sale, *, customer, sold_on, notes, lines, paid_now=None):
 
     tx = sale_transaction(sale)
     if tx is None:
-        tx = Transaction(business_id=sale.business_id, kind="income", category="Sales", source="sale", source_id=sale.id,
+        tx = Transaction(business_id=sale.business_id, kind="sale", category="Sales", source="sale", source_id=sale.id,
                          description=f"Sale {sale.invoice_no}", txn_no=sale.txn_no, created_by_id=sale.created_by_id)
         db.session.add(tx)
     tx.amount, tx.occurred_on, tx.party = received, sale.sold_on, sale.customer_name
@@ -262,7 +262,7 @@ def record_payment(user, sale, *, amount, paid_on, note=None):
         raise SaleError("The date can't be in the future.", "paid_on")
     if paid_on < sale.sold_on:
         raise SaleError("The payment can't be before the order.", "paid_on")
-    tx = Transaction(business_id=sale.business_id, kind="income", category="Sales", source="sale_payment",
+    tx = Transaction(business_id=sale.business_id, kind="sale", category="Sales", source="sale_payment",
                      source_id=sale.id, amount=amount, occurred_on=paid_on, party=sale.customer_name,
                      description=(f"Payment for {sale.invoice_no}" + (f" — {note.strip()[:80]}" if note and note.strip() else "")),
                      txn_no=sale.txn_no, created_by_id=user.id)

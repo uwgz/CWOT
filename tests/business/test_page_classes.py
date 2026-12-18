@@ -85,7 +85,7 @@ def test_the_finance_page_is_the_same_on_the_website_and_in_the_app(app, client,
         assert page.kind == "all"
         assert page.totals["expense"] == {"amount": 21500, "count": 3} and page.totals["income"]["amount"] == 5000
         assert page.net_cash_flow == 5000 - 21500
-        assert page.count_by_kind == {"all": 4, "income": 1, "expense": 3, "stock": 0, "property": 0, "financing": 0,
+        assert page.count_by_kind == {"all": 4, "sale": 0, "income": 1, "expense": 3, "stock": 0, "property": 0, "financing": 0,
                                        "refund": 0, "salary": 0, "depreciation": 0}
         assert page.money_out == [("Transport & fuel", 17500), ("Rent & utilities", 4000)]           # largest first
         assert len(FinancePage(user, kind="expense").listed_transactions) == 3
