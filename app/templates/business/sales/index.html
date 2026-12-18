@@ -22,7 +22,8 @@
 </div>
 
 <div class="{{ grid }}">
-  <div class="card {{ span.s8 }}">
+  {# the orders across the whole width; under them the two charts side by side (and who still has to pay) #}
+  <div class="card {{ span.s12 }}">
     {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter, 'period': period, 'seen': 'no' if unseen else none}) }}{% endcall %}
     {% set chip = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold no-underline' %}
     {# the filters: on a computer only #}
@@ -126,10 +127,21 @@
     {% endif %}
   </div>
 
+  {% from "business/sales/_donut.html" import donut %}
+  <div class="card {{ span.s4 if pending else span.s6 }}">
+    {% call card_head('Top customers') %}<span class="{{ hint }}">{{ _('This year') }}</span>{% endcall %}
+    {% if top_customers %}{{ donut(top_customers, cur, _('Top customers')) }}
+    {% else %}<p class="{{ hint }}">No orders this year yet.</p>{% endif %}
+  </div>
+  <div class="card {{ span.s4 if pending else span.s6 }}">
+    {% call card_head('Top products') %}<span class="{{ hint }}">{{ _('This month') }}</span>{% endcall %}
+    {% if top_products %}{{ donut(top_products, cur, _('Top products')) }}
+    {% else %}<p class="{{ hint }}">No orders this month yet.</p>{% endif %}
+  </div>
+  {% if pending %}
   <div class="card {{ span.s4 }}">
-    {% if pending %}
     {% call card_head('Waiting for payment') %}<b class="text-[13px] text-warn">{{ pending|sum(attribute='pending')|amount }} {{ cur }}</b>{% endcall %}
-    <div class="mb-[18px] flex flex-col divide-y divide-line">
+    <div class="flex flex-col divide-y divide-line">
       {% for s in pending[:8] %}
       <div class="flex items-center gap-2.5 py-2">
         {{ avatar(s.customer_name) }}
@@ -143,19 +155,8 @@
       {% endfor %}
       {% if pending|length > 8 %}<p class="{{ hint }} pt-2">And {{ pending|length - 8 }} more in the list.</p>{% endif %}
     </div>
-    {% endif %}
-    {% call card_head('Top customers') %}<span class="{{ hint }}">This year</span>{% endcall %}
-    {% set top = top_customers[0][1] if top_customers else 1 %}
-    {% for name, amount in top_customers %}
-      {{ bar_row(name, amount * 100 / top, avatar_color(name), amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur ~ ' this year') }}
-    {% else %}<p class="{{ hint }}">No orders this year yet.</p>{% endfor %}
-
-    {% call card_head('Top products', 'mt-[18px]') %}<span class="{{ hint }}">This month</span>{% endcall %}
-    {% set topp = top_products[0][1] if top_products else 1 %}
-    {% for name, amount in top_products %}
-      {{ bar_row(name, amount * 100 / topp, avatar_color(name), amount|short_amount, tip=name ~ ': ' ~ amount|amount ~ ' ' ~ cur ~ ' this month') }}
-    {% else %}<p class="{{ hint }}">No orders this month yet.</p>{% endfor %}
   </div>
+  {% endif %}
 </div>
 
 {% include "business/sales/_sale_modal.html" %}

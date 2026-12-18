@@ -75,4 +75,32 @@ def test_the_product_total_counts_every_product_and_matches_profit_and_loss(app,
     foot = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", card.split("<tfoot>", 1)[1].split("</tfoot>", 1)[0])))
     # 5 rows shown, but the total is all 7: 14 sold, the sales and gross profit of Profit & loss
     assert pl["sales"] == 25_200 and pl["gross"] == 11_200
-    assert "Total · 7 products 14 25,200 11,200 44.4%" in foot, foot
+    assert "Total · 7 products 14 25,200 11,200 44.4% 100%" in foot, foot
+
+
+def test_each_product_shows_its_share_of_all_the_profit(app, client, make_user, sign_in):
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    sign_in()
+    sell(client, add_product(user, name="Big", qty=10, cost=1000, sku="BIG0001"), qty=1, price=4000)      # profit 3,000
+    sell(client, add_product(user, name="Small", qty=10, cost=1000, sku="SMA0001"), qty=1, price=2000)    # profit 1,000
+    _, fin = text(client, B + "/finance/")
+    assert "Big 1 4,000 3,000 75% 75%" in fin and "Small 1 2,000 1,000 50% 25%" in fin                   # 3,000 ÷ 4,000 = 75%
+    assert "Total · 2 products 2 6,000 4,000 66.7% 100%" in fin
+
+
+def test_orders_charts_show_ten_and_the_rest_as_others(app, client, make_user, sign_in):
+    from app.routes.business.sales.services import sales_figures
+    from datetime import date
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    sign_in()
+    for i in range(12):
+        sell(client, add_product(user, name=f"Item {i:02d}", qty=10, cost=1000, sku=f"ITEM{i:02d}"), qty=1, price=2000 + i * 100)
+    top = sales_figures(user.business_id, date.today())["top_products"]
+    assert len(top) == 11 and top[-1] == ("Others", 2000 + 2100)                 # the 2 smallest together
+    assert sum(a for _, a in top) == sum(2000 + i * 100 for i in range(12))       # the chart adds up to all sales
+    page = client.get(B + "/sales/").get_data(as_text=True)
+    assert page.count('role="img" aria-label="Top products"') == 1 and page.count('aria-label="Top customers"') >= 1

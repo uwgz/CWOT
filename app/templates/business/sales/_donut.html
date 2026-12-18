@@ -1,0 +1,30 @@
+{# A donut of [(name, amount)]: each slice its share of the whole, the total in the middle, a legend beside.
+   Drawn here (SVG), no script. The last slice "Others" is everyone after the first 10 (sales/services.py). #}
+{% macro donut(rows, cur, label) -%}
+{% set colors = ['#a855f7', '#ef4444', '#14b8a6', '#eab308', '#ec4899', '#3b82f6', '#f97316', '#22c55e', '#0ea5e9', '#6366f1'] %}
+{% set total = rows|sum(attribute=1) %}
+{% set r, c = 52, 2 * 3.14159265 * 52 %}
+<div class="flex flex-wrap items-center gap-[18px]">
+  <svg class="size-[150px] flex-none" viewBox="0 0 150 150" role="img" aria-label="{{ label }}">
+    {% set ns = namespace(off=0) %}
+    {% for name, amount in rows %}
+      {% set len = amount / total * c if total else 0 %}{% set dash = [len - 2, 0.5]|max %}
+      {% set color = '#94a3b8' if name == 'Others' else colors[loop.index0 % 10] %}
+      <circle class="cursor-pointer transition-[stroke-width] hover:stroke-[22]" r="{{ r }}" cx="75" cy="75" fill="none" stroke="{{ color }}"
+              stroke-width="18" stroke-dasharray="{{ dash }} {{ c - dash }}" stroke-dashoffset="{{ -ns.off }}" transform="rotate(-90 75 75)"
+              data-tip="{{ _(name) if name == 'Others' else name }}: {{ amount|amount }} {{ cur }} · {{ '%.1f'|format(amount * 100 / total) }}%"/>
+      {% set ns.off = ns.off + len %}
+    {% endfor %}
+    <text x="75" y="72" text-anchor="middle" font-size="19" font-weight="700" class="fill-ink">{{ total|short_amount }}</text>
+    <text x="75" y="91" text-anchor="middle" font-size="11" class="fill-faint">{{ cur }}</text>
+  </svg>
+  <div class="min-w-[150px] flex-1 text-[13px]">
+    {% for name, amount in rows %}
+      <div class="flex cursor-default items-center justify-between gap-2 border-b border-dashed border-line py-[5px] last:border-b-0" data-tip="{{ _(name) if name == 'Others' else name }}: {{ amount|amount }} {{ cur }}">
+        <span class="flex min-w-0 items-center gap-2"><i class="size-2.5 flex-none rounded-[3px]" style="background:{{ '#94a3b8' if name == 'Others' else colors[loop.index0 % 10] }}"></i><span class="truncate">{{ _(name) if name == 'Others' else name }}</span></span>
+        <span class="flex-none"><b>{{ amount|amount }}</b> <span class="text-muted">· {{ '%.0f'|format(amount * 100 / total) if total else 0 }}%</span></span>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+{%- endmacro %}

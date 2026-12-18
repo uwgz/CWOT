@@ -336,6 +336,10 @@ def delete_sale(user, sale):
 
 
 # ---------------------------------------------------------------- the figures at the top of Sales
+TOP_N = 10                  # Orders → Top customers / Top products: 10 names, the rest as one slice
+OTHERS = "Others"
+
+
 def sales_figures(business_id, today):
     """The Sales page's figures after returns (a return counts on its own day), as the Dashboard and P&L."""
     from collections import defaultdict
@@ -381,7 +385,10 @@ def sales_figures(business_id, today):
                            .with_entities(ReturnLine.product_name, ReturnLine.quantity, ReturnLine.unit_price)):
         if name in products:
             products[name] -= q * price
-    top = lambda d: sorted(((n, a) for n, a in d.items() if a > 0), key=lambda r: -r[1])[:5]   # noqa: E731
+    def top(d, n=TOP_N):
+        """The n biggest, then the rest together as "Others" (the charts on Orders add up to the whole)."""
+        rows = sorted(((name, a) for name, a in d.items() if a > 0), key=lambda r: -r[1])
+        return rows[:n] + ([(OTHERS, sum(a for _, a in rows[n:]))] if len(rows) > n else [])
     return {"month_total": month_total, "month_orders": month_orders, "last_total": last_total,
             "today_total": today_total, "today_orders": today_orders,
             "average": money.divide_rounding_half_up(month_total, month_orders),

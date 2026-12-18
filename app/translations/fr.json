@@ -5274,5 +5274,8 @@
   "top {n} of {all}": "les {n} premiers sur {all}",
   "1 product": "1 produit",
   "sales": "ventes",
-  "cost": "coût"
+  "cost": "coût",
+  "Profit ÷ sales: how much of what customers paid is profit": "Bénéfice ÷ ventes : la part de ce que les clients ont payé qui est du bénéfice",
+  "Profit ÷ all the profit: what part of the profit this product brings": "Bénéfice ÷ tout le bénéfice : la part du bénéfice que ce produit apporte",
+  "Others": "Autres"
 }
