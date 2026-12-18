@@ -3,7 +3,7 @@
 {% set opt = "flex cursor-pointer items-start gap-3 rounded-xl border-[1.5px] border-line p-3 has-checked:border-brand has-checked:bg-brand-soft has-disabled:cursor-not-allowed has-disabled:opacity-45" %}
 {% call modal('statusModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="statusForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Team member status', 'Who works here and who can sign in', 'people', '#0ea5e9') }}
+  {{ modal_head('Team member status', 'Working, and sign-in', 'people', '#0ea5e9') }}
   <div class="m-body">
     <div class="mb-3 text-[13px] font-semibold" id="statusName"></div>
     <div class="flex flex-col gap-2">

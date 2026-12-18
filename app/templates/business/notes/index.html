@@ -196,7 +196,7 @@
 {% if can_edit_quotes %}
 {% call modal('quoteModal', false, action=url_for('notes.add_quote'), size='narrow', attrs='id="quoteForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Add quote', 'Each day one of your quotes is the quote of the day', 'sparkle', '#f59e0b') }}
+  {{ modal_head('Add quote', 'One a day, in turn', 'sparkle', '#f59e0b') }}
   <div class="m-body flex flex-col gap-3.5">
     <div class="flex flex-col gap-[5px]">
       <label for="quoteText" class="{{ label_cls }}">Quote</label>

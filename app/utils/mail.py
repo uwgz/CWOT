@@ -35,27 +35,30 @@ def absolute(path):
     return base.rstrip("/") + "/" + path.lstrip("/")
 
 
-def render_email(*, title, intro=None, paragraphs=(), rows=(), button=None, tone="info", badge=None, note=None,
+def render_email(*, title, intro=None, paragraphs=(), rows=(), after=(), code=None, button=None, tone="info", badge=None, note=None,
                  footer_quote=True, business=None):
     """(html, text) for one email. rows: [(label, value, monospace?)]; button: (label, path or URL); footer_quote:
-    {"text", "author"}; business: its name and logo head the email (else CountWell One's)."""
+    {"text", "author"}; business: its name and logo head the email (else CountWell One's); after: paragraphs under the
+    rows (a code, then how long it works)."""
     badge_text, badge_fg, badge_bg = TONES.get(tone, TONES["info"])
     rows = [(r[0], r[1], r[2] if len(r) > 2 else False) for r in rows]
     button = (button[0], absolute(button[1])) if button else None
     quote = (footer_quote["text"], footer_quote.get("author") or "", None) if isinstance(footer_quote, dict) else None
     # get_template(): emails don't use the page helpers, so they render the same anywhere
-    html = current_app.jinja_env.get_template("email/message.html").render(title=title, intro=intro, paragraphs=list(paragraphs), rows=rows,
+    html = current_app.jinja_env.get_template("email/message.html").render(title=title, intro=intro, paragraphs=list(paragraphs), rows=rows, after=list(after), code=code,
                            button=button, badge=badge or badge_text, badge_fg=badge_fg, badge_bg=badge_bg,
                            note=note, quote=quote, logo_cid=LOGO_CID,
                            brand=business.name if business is not None else None, home_url=absolute("/"),
                            brand_logo=bool(business is not None and getattr(business, "logo_version", None)))
     lines = [title, "", *([intro, ""] if intro else []), *[p + "\n" for p in paragraphs]]
+    lines += [f"Code: {code}", ""] if code else []
     lines += [f"{label}: {value}" for label, value, _ in rows]
+    lines += ["", *after] if after else []
     if button:
         lines += ["", f"{button[0]}: {button[1]}"]
     if note:
         lines += ["", note]
-    lines += (["", "—", f"“{quote[0]}”" + (f" — {quote[1]}" if quote[1] else "")] if quote else []) + ["", f"Sent by {business.name} through CountWell One ({absolute('/')})" if business is not None else "CountWell One · Built around your success"]
+    lines += (["", "—", f"“{quote[0]}”" + (f" — {quote[1]}" if quote[1] else "")] if quote else []) + ["", f"Sent by {business.name} through CountWell One ({absolute('/')})" if business is not None else "CountWell One · Your business accountant"]
     return html, "\n".join(lines).replace("\n\n\n", "\n\n")
 
 

@@ -1,6 +1,6 @@
 {# Product photos (up to 4): everyone sees; managers and administrators add and remove. Shrunk before sending. #}
 {% from "_form.html" import modal %}
-{% call modal('photosModal', false, size='wide', tag='div') %}
+{% call modal('photosModal', false, size='wide', tag='div', stay=True) %}
 <div id="photosBox" data-can-edit="{{ '1' if can_photo else '' }}"
      data-text='{{ {"of": _("Photos of {name}"), "count": _("{n} of {most} photos"), "none": _("No photo yet"),
                    "busy": _("Sending the photo…"), "full": _("This product has the most photos it can have (4). Remove one to add another."),

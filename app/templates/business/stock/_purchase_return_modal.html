@@ -3,19 +3,18 @@
 {% from "_form.html" import modal, modal_head, label_cls, total_cls %}
 {% set cur = current_business.currency %}
 {% call modal('purchaseReturnModal', open_modal == 'purchaseReturnModal', action=(return_open.action if return_open else '#'),
-              size='narrow', attrs='data-loading="Saving…" id="pretForm"') %}
+              size='narrow', attrs='data-loading="Saving…" id="pretForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Send back', 'Items go back to the supplier, the money comes back', 'return', '#ef4444') }}
+  {{ modal_head('Send back', 'To the supplier', 'return', '#ef4444') }}
   <div class="m-body flex flex-col gap-4">
     <div class="rounded-lg border border-bad/30 bg-bad-soft px-3 py-2.5 text-[13px] font-semibold text-bad" id="pretError" {% if not return_error %}hidden{% endif %}>{{ return_error or '' }}</div>
     <p class="rounded-lg bg-subtle px-3 py-2 text-[13px]" id="pretWhat"></p>
-    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('How many go back') }} (QoP)</span>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Quantity') }}</span>
       <input type="number" name="quantity" class="input" id="pretQty" min="1" step="1"></label>
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
       <input type="date" name="occurred_on" class="input" id="pretDate"></label>
-    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Why they go back') }}</span>
-      <input name="reason" class="input" id="pretReason" maxlength="200" required placeholder="{{ _('e.g. damaged, wrong size') }}"></label>
-    <p class="text-xs text-faint">{{ _('The purchase stays as it was. The return gets its own number, and the money back is recorded in Finance.') }}</p>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Reason') }}</span>
+      <input name="reason" class="input" id="pretReason" maxlength="200" required placeholder="{{ _('e.g. damaged') }}"></label>
   </div>
   <div class="m-foot">
     <div class="{{ total_cls }}" id="pretTotal">{{ _('Money back') }}<b>0 {{ cur }}</b></div>
@@ -35,7 +34,7 @@
     form.action = d.action; each = +d.cost;
     const left = Math.min(d.bought - d.returned, d.in_stock);
     document.getElementById('pretWhat').innerHTML = `<b>${esc(d.name)}</b> · ${esc(d.no)} · ${d.bought} ` + {{ _('bought')|tojson }} +
-      (d.returned ? ` · ${d.returned} ` + {{ _('already sent back')|tojson }} : '') + ` · ${money(d.cost)} ${cur} ` + {{ _('each')|tojson }};
+      (d.returned ? ` · ${d.returned} ` + {{ _('back')|tojson }} : '') + ` · ${money(d.cost)} ${cur} ` + {{ _('each')|tojson }};
     qty.max = left; qty.value = (typed && typed.quantity) || (left > 0 ? 1 : 0);
     const date = document.getElementById('pretDate');
     date.min = d.date; date.max = new Date().toLocaleDateString('en-CA'); date.value = (typed && typed.occurred_on) || date.max;

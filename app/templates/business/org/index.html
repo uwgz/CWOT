@@ -76,7 +76,7 @@
 {% if can_edit %}
 {% call modal('managerModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="managerForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Reports to', 'Who is this person\'s manager?', 'org', '#3b82f6') }}
+  {{ modal_head('Reports to', 'Their manager', 'org', '#3b82f6') }}
   <div class="m-body">
     <div class="mb-3 text-[13px] font-semibold" id="orgName"></div>
     <div class="flex flex-col gap-[5px]">

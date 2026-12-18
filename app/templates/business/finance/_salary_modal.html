@@ -5,7 +5,7 @@
 {% call modal('salaryModal', salary_open, action=url_for('finance.pay'), attrs='data-loading="Saving…" id="salaryForm"') %}
   {{ f.hidden_tag() }}
   <input type="hidden" name="return_to" value="{{ return_to }}">
-  {{ modal_head('Pay salary', 'Added to Finance as a salary payment', 'wallet', '#a855f7') }}
+  {{ modal_head('Pay salary', 'Added to Finance', 'wallet', '#a855f7') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if f.employee_id.errors }}" data-field>

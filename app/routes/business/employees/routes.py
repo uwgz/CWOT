@@ -147,7 +147,7 @@ def _render(form=None, open_modal=None, credentials=None, status=200, salary_ctx
     return render_template(
         "business/employees/index.html",
         page_title="Team",
-        page_detail=f"{len(current)} people",
+        page_detail="1 person" if len(current) == 1 else f"{len(current)} people",
         employees=employees,
         jobs=jobs.most_common(6),
         payroll=sum(e.salary for e in current),

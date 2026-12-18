@@ -1,6 +1,6 @@
 {# ⋮ › Description: view, then Edit and Save. Anyone writes the first; administrators change it ("edit"). #}
 {% from "_form.html" import modal, modal_head %}
-{% call modal('descriptionModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="descForm"') %}
+{% call modal('descriptionModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="descForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="purchase" id="descPurchase" value="">
   {{ modal_head('Description', '', 'note', '#8b5cf6') }}

@@ -24,8 +24,9 @@
 {%- endmacro %}
 
 {# Pop-up shell: {% call modal('saleModal', open_modal == 'saleModal', action=url, wide=true) %} … {% endcall %} #}
-{% macro modal(id, is_open, action=none, size="", tag="form", attrs="") -%}
-<div class="modal-bg" id="{{ id }}" {% if not is_open %}hidden{% else %}data-autofocus{% endif %}>
+{% macro modal(id, is_open, action=none, size="", tag="form", attrs="", stay=false) -%}
+{# stay: closes only with its X or Cancel (not a click outside, not Escape): Orders, returns and Stock #}
+<div class="modal-bg" id="{{ id }}" {% if not is_open %}hidden{% else %}data-autofocus{% endif %}{% if stay %} data-stay{% endif %}>
   <{{ tag }} class="modal {{ {'wide': 'max-w-[720px]', 'narrow': 'max-w-[420px]'}.get(size, '') }}"
     {%- if tag == 'form' %} method="post" action="{{ action }}" novalidate autocomplete="off"{% endif %} {{ attrs|safe }}>
     {{ caller() }}
@@ -45,8 +46,8 @@
 {% set total_cls = "mr-auto text-xs leading-tight text-muted [&_b]:block [&_b]:text-lg [&_b]:text-ink" %}
 
 {# A one-field pop-up opened from a row button with data-edit-url / data-edit-value / data-edit-label (app.js). #}
-{% macro one_field_modal(id, title, sub, icon_name, color, f, label, is_open, item, action, input_type="number") -%}
-{% call modal(id, is_open, action=action, size='narrow', attrs='data-loading="Saving…" data-edit-form') %}
+{% macro one_field_modal(id, title, sub, icon_name, color, f, label, is_open, item, action, input_type="number", stay=false) -%}
+{% call modal(id, is_open, action=action, size='narrow', attrs='data-loading="Saving…" data-edit-form', stay=stay) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {{ modal_head(title, sub, icon_name, color) }}
   <div class="m-body">

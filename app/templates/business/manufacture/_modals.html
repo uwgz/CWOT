@@ -14,7 +14,7 @@
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="recipe" id="rcRef" value="">
   <input type="hidden" name="mode" id="rcMode" value="pick">
-  {{ modal_head('Recipe', 'What one batch takes, and what it makes', 'factory', '#0f6cbd') }}
+  {{ modal_head('Recipe', 'One batch: in and out', 'factory', '#0f6cbd') }}
   <div class="m-body flex flex-col gap-4">
     <div class="{{ err_box }}" id="rcError" {% if not (making_error and open_modal == 'recipeModal') %}hidden{% endif %}>{{ making_error if open_modal == 'recipeModal' }}</div>
 
@@ -70,7 +70,7 @@
 {% call modal('makeModal', open_modal == 'makeModal', action=url_for('manufacture.make'), size='wide',
               attrs='data-loading="Saving…" id="makeForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Make', 'The inputs leave stock, what you made arrives in Bulk H/W', 'factory', '#0f6cbd') }}
+  {{ modal_head('Make', 'Inputs out, product into Bulk H/W', 'factory', '#0f6cbd') }}
   <div class="m-body flex flex-col gap-4">
     <div class="{{ err_box }}" id="mkError" {% if not (making_error and open_modal == 'makeModal') %}hidden{% endif %}>{{ making_error if open_modal == 'makeModal' }}</div>
     <div class="rounded-lg bg-brand-soft px-3 py-2 text-[13px] text-brand" id="mkAgain" hidden></div>

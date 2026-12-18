@@ -4,7 +4,7 @@
 {# New business + first administrator #}
 {% call modal('businessModal', open_modal == 'businessModal', action=url_for('platform.create_business'), attrs='data-loading="Creating…"') %}
   {{ form.hidden_tag() }}
-  {{ modal_head('New business', 'Its administrator gets a temporary password and adds everyone else', 'building', '#3b82f6') }}
+  {{ modal_head('New business', 'Its administrator signs in first', 'building', '#3b82f6') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(form.name, placeholder="e.g. One Transport LTD") }}
@@ -137,7 +137,7 @@
   {{ pf.hidden_tag() }}
   <input type="hidden" name="back" value="{{ {'businesses': 'index', 'personal': 'personal'}.get(page, 'subscriptions') }}">
   <input type="hidden" name="currency" value="{{ fee_cur }}">{# refused if the currency changes while this is open #}
-  {{ modal_head('Record a payment', 'Money a business or a CountWell Personal account paid you', 'cash', '#10b981') }}
+  {{ modal_head('Record a payment', 'Money received', 'cash', '#10b981') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(pf.business, full=true, label='Who paid') }}

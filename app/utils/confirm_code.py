@@ -67,8 +67,8 @@ def send(kind, account, payload, *, subject, intro, business=None):
     db.session.add(row)
     db.session.commit()
     result = send_email(account.email, f"{subject}: {code}", wait=True, tone="security", business=business,
-                        title="Your confirmation code", intro=intro, rows=[("Code", code, True)],
-                        paragraphs=[f"It works for {minutes} minutes, once."],
+                        title="Your confirmation code", intro=intro, code=code,
+                        after=[f"It works for {minutes} minutes, once."],
                         note="If you didn't ask for this, don't share the code with anyone and change your password.")
     if result["sent"] is False and not current_app.testing:
         if current_app.debug and not current_app.config.get("MAIL_SERVER"):

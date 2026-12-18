@@ -2,7 +2,7 @@
 {% from "_form.html" import modal, modal_head, label_cls %}
 {% call modal('timezoneModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="timezoneForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Time zone', 'Their work report reminder comes at 10 PM in it', 'clock', '#0ea5e9') }}
+  {{ modal_head('Time zone', 'For their 10 PM reminder', 'clock', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-2">
     <div class="text-[13px] font-semibold" id="timezoneName"></div>
     <label for="timezoneSelect" class="{{ label_cls }}">Time zone</label>

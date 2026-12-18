@@ -16,11 +16,11 @@
 <div class="mb-3 max-sm:hidden">{{ period_menu(pick.c, period, period_text) }}</div>
 
 <div class="{{ kpis }}">
-  {% set came = totals.sale.amount + totals.income.amount %}{% set entries = totals.sale.count + totals.income.count %}
-  {{ kpi('Income', 'arrow_down', came|short_amount, ' ' ~ cur, entries ~ ' entr' ~ ('y' if entries == 1 else 'ies'), 'good',
-         tip=period_text ~ ': ' ~ came|amount ~ ' ' ~ cur ~ ' (sales ' ~ totals.sale.amount|amount ~ ' and other income ' ~ totals.income.amount|amount ~ ' — not owner money or loans)') }}
-  {{ kpi('Expenses', 'arrow_up', totals.expense.amount|short_amount, ' ' ~ cur, totals.expense.count ~ ' entr' ~ ('y' if totals.expense.count == 1 else 'ies'), 'flat',
-         tip=period_text ~ ': ' ~ totals.expense.amount|amount ~ ' ' ~ cur ~ ' (rent, bills, transport… — stock and property bought are not expenses)') }}
+  {# money in − money out = net cash flow: the four cards add up #}
+  {{ kpi('Money in', 'arrow_down', money_in_total|short_amount, ' ' ~ cur, _('Orders') ~ ' ' ~ totals.sale.amount|short_amount, 'good',
+         tip=period_text ~ ': ' ~ money_in_total|amount ~ ' ' ~ cur ~ ' · ' ~ _('orders') ~ ' ' ~ totals.sale.amount|amount ~ ', ' ~ _('other income') ~ ' ' ~ totals.income.amount|amount ~ ', ' ~ _('owner money, loans and refunds received make up the rest')) }}
+  {{ kpi('Money out', 'arrow_up', money_out_total|short_amount, ' ' ~ cur, _('Expenses') ~ ' ' ~ totals.expense.amount|short_amount, 'flat',
+         tip=period_text ~ ': ' ~ money_out_total|amount ~ ' ' ~ cur ~ ' · ' ~ _('expenses') ~ ' ' ~ totals.expense.amount|amount ~ ' (' ~ _('rent, bills, transport…') ~ '), ' ~ _('stock, salaries, property, refunds and owner money make up the rest')) }}
   {{ kpi('Salaries paid', 'wallet', totals.salary.amount|short_amount, ' ' ~ cur, paid_this_month ~ ' of ' ~ employees_count ~ ' paid for ' ~ this_month_label,
          'good' if employees_count and paid_this_month >= employees_count else 'flat', tip=period_text ~ ': ' ~ totals.salary.amount|amount ~ ' ' ~ cur) }}
   {{ kpi('Net cash flow', 'chart', ('−' if net < 0 else '') ~ (net|abs)|short_amount, ' ' ~ cur, 'More in than out' if net >= 0 else 'More out than in', 'good' if net >= 0 else 'bad',

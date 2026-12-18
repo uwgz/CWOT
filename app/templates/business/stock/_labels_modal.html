@@ -2,9 +2,9 @@
 {% from "_form.html" import modal, modal_head, label_cls %}
 {% set ns = namespace(stocked=0) %}
 {% for loc, n, qty in places %}{% if qty > 0 %}{% set ns.stocked = ns.stocked + 1 %}{% endif %}{% endfor %}
-{% call modal('labelsModal', false, size='wide', tag='div') %}
+{% call modal('labelsModal', false, size='wide', tag='div', stay=True) %}
 <form method="get" action="{{ url_for('stock.location_labels') }}" target="_blank" id="labelsForm" novalidate>
-  {{ modal_head('Print location labels', 'Every location’s name in capitals, as many stickers per page as fit', 'print', '#0ea5e9') }}
+  {{ modal_head('Print location labels', 'One sticker per location', 'print', '#0ea5e9') }}
   <div class="m-body grid gap-4 sm:grid-cols-[1fr_200px]">
     <div class="grid content-start gap-3">
       <div class="grid grid-cols-2 gap-3">

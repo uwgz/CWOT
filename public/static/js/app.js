@@ -238,11 +238,13 @@
     const closer = e.target.closest('[data-close]');
     if (closer) hideModal(closer.closest('.modal-bg'));
   });
-  document.addEventListener('mousedown', e => { if (e.target.classList && e.target.classList.contains('modal-bg')) hideModal(e.target); });
+  document.addEventListener('mousedown', e => {      // a click outside closes it, except a pop-up that stays (data-stay)
+    if (e.target.classList && e.target.classList.contains('modal-bg') && !e.target.hasAttribute('data-stay')) hideModal(e.target);
+  });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;           // a pop-up opened on top of another closes first
     const open = document.querySelectorAll('.modal-bg:not([hidden])');
-    if (open.length) hideModal(open[open.length - 1]);
+    if (open.length && !open[open.length - 1].hasAttribute('data-stay')) hideModal(open[open.length - 1]);
   });
   const openOnLoad = () => {
     const m = document.querySelector('.modal-bg[data-autofocus]:not([hidden])');

@@ -425,7 +425,7 @@ def return_items(ref):
     if not may_return(current_user, sale.created_by_id):
         abort(403)
     if not (request.form.get("reason") or "").strip() and not request.environ.get("cw.bridged"):
-        return _render(open_modal="returnModal", return_error="Say why they came back, e.g. damaged.", return_sale=sale, status=422)
+        return _render(open_modal="returnModal", return_error="Give a reason, e.g. damaged.", return_sale=sale, status=422)
     wanted = {}
     for item_id, qty in zip(request.form.getlist("item_id"), request.form.getlist("item_qty")):
         if (item_id or "").isdigit() and (qty or "").strip():

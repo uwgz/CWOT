@@ -1,7 +1,7 @@
 {# Product codes: name, SKU barcode and purchase-number QR with the logo (js/codes.js). #}
 {% from "_form.html" import modal %}
 {% set own_logo = logo_url(current_business) %}
-{% call modal('codesModal', false, size='narrow', tag='div', attrs='data-logo="' ~ (own_logo or url_for('static', filename='img/logo.svg')) ~ '"') %}{# a URL we made: no quotes in it #}
+{% call modal('codesModal', false, size='narrow', tag='div', attrs='data-logo="' ~ (own_logo or url_for('static', filename='img/logo.svg')) ~ '"', stay=True) %}{# a URL we made: no quotes in it #}
   <div class="flex items-center gap-3 border-b border-line px-5 py-4">
     <span class="grid size-10 flex-none place-items-center rounded-[11px]" style="background:#3b82f622;color:#3b82f6">{{ icon('qr') }}</span>
     <div><h3 class="text-base font-semibold">{{ _('Product codes') }}</h3><p class="mt-0.5 text-xs text-muted">{{ _('Name, SKU barcode and QR code') }}</p></div>

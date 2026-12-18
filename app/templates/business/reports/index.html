@@ -70,7 +70,7 @@
 {# ---- The pop-up: which report, which period, PDF or Excel ---- #}
 {% call modal('reportModal', error is not none or request.args.get('report') in reports|map(attribute=0)|list, tag='div', attrs='role="dialog" aria-modal="true"') %}
 <form method="get" action="{{ url_for('reports.download') }}" id="reportForm" novalidate>
-  {{ modal_head('Generate report', 'Choose the report, the period and the file', 'chart', '#3b82f6') }}
+  {{ modal_head('Generate report', 'Report, period and file', 'chart', '#3b82f6') }}
   <div class="m-body flex flex-col gap-3">
     {% if error %}<div class="{{ error_cls }}">{{ _(error) }}</div>{% endif %}
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Report</span>

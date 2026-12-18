@@ -7,7 +7,7 @@
     <div class="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
             <h2 class="text-base font-bold text-slate-900">Your businesses</h2>
-            <p class="text-sm text-slate-500">Money between you and a business you own, recorded on both sides once both confirm.</p>
+            <p class="text-sm text-slate-500">Recorded once both sides confirm.</p>
         </div>
     </div>
 
@@ -126,7 +126,7 @@
             <button type="button" class="text-slate-400 hover:text-slate-600 p-1" data-close><i class="fa-solid fa-xmark"></i></button>
         </div>
         <form method="post" action="{{ url_for('personal.accounts.link_business') }}" class="space-y-4" autocomplete="off">
-            <p class="text-sm text-slate-500">For a business you own a part of. You confirm with your password and a code sent to your email; then an administrator of the business approves it on their side.</p>
+            <p class="text-sm text-slate-500">A business you part-own. Its administrator approves.</p>
             <div>
                 <label class="{{ label_cls }}">Business username</label>
                 <input name="biz_handle" placeholder="e.g. onetransport" inputmode="text" required autocomplete="off" autocapitalize="off" spellcheck="false"
@@ -168,13 +168,13 @@
             <div data-biz-convert hidden>
                 <label class="{{ label_cls }}">{{ _('The business receives') }} (<span data-biz-cur></span>)</label>
                 <input name="expected" type="number" step="0.01" min="0.01" class="{{ input_cls }}" data-biz-expected>
-                <p class="text-[11px] text-slate-400 mt-1.5">At today's rate. Change it if your bank gives a different rate. The business confirms what really arrived; any difference is recorded as a bank fee.</p>
+                <p class="text-[11px] text-slate-400 mt-1.5">Today's rate. Change it to your bank's.</p>
             </div>
             <div>
                 <label class="{{ label_cls }}">Note (optional)</label>
                 <input name="note" maxlength="200" class="{{ input_cls }}" placeholder="e.g. Capital for the new shop">
             </div>
-            <p class="text-xs text-slate-500">Nothing is recorded until the business confirms it arrived. Then it is a transfer from this account to your stake.</p>
+            <p class="text-xs text-slate-500">Recorded once the business confirms it.</p>
             <div class="flex items-center justify-end gap-3 pt-2">
                 <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
                 <button type="submit" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Send</button>
@@ -201,7 +201,7 @@
             <div>
                 <label class="{{ label_cls }}">{{ _('Amount that arrived') }} (<span data-biz-from-cur></span>)</label>
                 <input name="received" type="number" step="0.01" min="0.01" required class="{{ input_cls }}" data-biz-received>
-                <p class="text-[11px] text-slate-400 mt-1.5">Less than expected? The difference is recorded as a bank fee.</p>
+                <p class="text-[11px] text-slate-400 mt-1.5">Less? The difference is a bank fee.</p>
             </div>
             <div>
                 <label class="{{ label_cls }}">Day it arrived</label>
@@ -232,7 +232,7 @@
             <div>
                 <label class="{{ label_cls }}">{{ _('Amount that left the account') }} (<span data-biz-from-cur></span>)</label>
                 <input name="received" type="number" step="0.01" min="0.01" required class="{{ input_cls }}" data-biz-received>
-                <p class="text-[11px] text-slate-400 mt-1.5">{{ _('More than they received? The difference is recorded as a bank fee.') }}</p>
+                <p class="text-[11px] text-slate-400 mt-1.5">{{ _('More? The difference is a bank fee.') }}</p>
             </div>
             <div class="flex items-center justify-end gap-3 pt-2">
                 <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>

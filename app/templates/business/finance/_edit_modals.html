@@ -6,7 +6,7 @@
 {% call modal('entryModal', open_modal == 'entryModal', action=url_for('finance.edit_entry', tx_id=et.id, period=period) if et else '',
               attrs='data-loading="Saving…" id="entryForm"') %}
   {{ edit_form.hidden_tag() }}
-  {{ modal_head('Edit entry', 'Change what was recorded, or delete it', 'edit', '#3b82f6') }}
+  {{ modal_head('Edit entry', 'Change or delete', 'edit', '#3b82f6') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(edit_form.amount, label='Amount (' ~ cur ~ ')', min="1", step="1") }}

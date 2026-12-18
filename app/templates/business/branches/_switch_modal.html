@@ -3,7 +3,7 @@
 {% set my_places = branch_places() %}
 {% if my_places|length > 1 %}
 {% call modal('switchBranchModal', false, size='narrow', tag='div') %}
-  {{ modal_head('Switch branch', 'Its stock, orders, money and people', 'building', '#f97316') }}
+  {{ modal_head('Switch branch', 'Its own stock and orders', 'building', '#f97316') }}
   <div class="m-body flex flex-col gap-1.5">
     {% for place, row in my_places %}
     {% set here = place.id == current_branch.id %}

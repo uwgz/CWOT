@@ -4,9 +4,9 @@
 {% set pf = price_form %}
 {% set ep = edit_product %}
 {% call modal('priceModal', open_modal == 'priceModal', action=url_for('stock.set_price', ref=ep.ref) if ep else '',
-              attrs='data-loading="Saving…" id="priceForm"') %}
+              attrs='data-loading="Saving…" id="priceForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Set selling price', 'A suggestion from your costs — change it if you need to', 'cash', '#3b82f6') }}
+  {{ modal_head('Set selling price', 'Suggested from your costs', 'cash', '#3b82f6') }}
   <div class="m-body flex flex-col gap-4">
     <div class="rounded-xl bg-subtle px-3.5 py-2.5 text-[13px]" data-price-product>
       <b data-p-name>{{ ep.name if ep }}</b> <span class="text-muted" data-p-sku>{{ ep.sku if ep }}</span>

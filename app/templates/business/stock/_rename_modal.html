@@ -1,6 +1,6 @@
 {# ⋮ › Rename item (Purchases): the product's name changes everywhere; its SKU stays the same #}
 {% from "_form.html" import modal, modal_head, label_cls %}
-{% call modal('renameModal', false, action='', size='narrow', attrs='data-loading="Saving…" data-edit-form id="renameForm"') %}
+{% call modal('renameModal', false, action='', size='narrow', attrs='data-loading="Saving…" data-edit-form id="renameForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="purchase" id="renamePurchase" value="">
   {{ modal_head('Rename item', 'The SKU stays the same', 'edit', '#0ea5e9') }}
@@ -8,7 +8,7 @@
     <div class="text-xs text-muted" data-edit-label></div>
     <label for="renameName" class="{{ label_cls }}">{{ _('New name') }}</label>
     <input class="input" id="renameName" name="name" maxlength="120" required autocomplete="off" data-edit-input>
-    <p class="text-xs text-faint">{{ _('Stock, purchases and recipes show the new name. Orders already made keep the name they had.') }}</p>
+    <p class="text-xs text-faint">{{ _('Past orders keep the old name.') }}</p>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>

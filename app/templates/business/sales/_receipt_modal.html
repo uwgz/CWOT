@@ -1,8 +1,8 @@
 {# Print a receipt: opens after a sale and from each sale's printer button; the receipt page is framed here. #}
 {% from "_form.html" import modal, modal_head %}
 {% set rs = receipt_ref %}
-{% call modal('receiptModal', rs is not none, size='narrow', tag='div', attrs='id="receiptBox"') %}
-  {{ modal_head('Print receipt', 'Give the customer a receipt for this order', 'print', '#0ea5e9') }}
+{% call modal('receiptModal', rs is not none, size='narrow', tag='div', attrs='id="receiptBox"', stay=True) %}
+  {{ modal_head('Print receipt', 'For the customer', 'print', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-2.5">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <b class="text-[13px]" data-receipt-no>{{ rs or '' }}</b>

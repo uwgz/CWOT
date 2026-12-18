@@ -31,7 +31,7 @@
         <!-- ================= Row 1 left: Profile photo ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
             <h2 class="text-lg font-semibold text-slate-900 mb-1">Profile photo</h2>
-            <p class="text-sm text-slate-500 mb-6">Shown in the sidebar and the top bar. We crop it to a square for you.</p>
+            <p class="text-sm text-slate-500 mb-6">Cropped to a square.</p>
 
             <form id="photo-form" method="post" action="{{ url_for('personal.settings.upload_photo') }}" enctype="multipart/form-data"
                   class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
@@ -116,7 +116,7 @@
         <!-- ================= Row 2 left: Base currency ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
             <h2 class="text-lg font-semibold text-slate-900 mb-1">Base currency</h2>
-            <p class="text-sm text-slate-500 mb-5">All amounts across the app are shown in this currency.</p>
+            <p class="text-sm text-slate-500 mb-5">Every amount is shown in it.</p>
 
             <form method="post" action="{{ url_for('personal.settings.currency') }}" class="space-y-4 max-w-md">
                 <div>
@@ -182,7 +182,7 @@
         <!-- ================= Row 3 left: Password ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
             <h2 class="text-lg font-semibold text-slate-900 mb-1">Password</h2>
-            <p class="text-sm text-slate-500 mb-5">Enter your current password to choose a new one.</p>
+            <p class="text-sm text-slate-500 mb-5">Your current password first.</p>
 
             <form method="post" action="{{ url_for('personal.settings.password') }}" class="space-y-4 max-w-md">
                 <div>
@@ -383,7 +383,7 @@
                 </div>
                 <div class="min-w-0">
                     <h2 class="text-lg font-bold text-slate-900">Delete your account?</h2>
-                    <p class="text-sm text-slate-500 mt-1">All your data will be removed for good. This cannot be undone.</p>
+                    <p class="text-sm text-slate-500 mt-1">All your data goes. This can't be undone.</p>
                 </div>
             </div>
 
@@ -412,7 +412,7 @@
 
     <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
         <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
-        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+        <span>Some features need a larger screen.</span>
     </div>
 {% endblock %}
 

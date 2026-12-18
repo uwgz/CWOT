@@ -42,7 +42,7 @@
 {# + Cash transfer: whose, the type (type to search, Add when it isn't there), the number, the password #}
 {% call modal('payDetailModal', false, action=url_for('documents.add_payment_detail'), size='narrow', attrs='data-loading="Sending a code…" id="payDetailForm" autocomplete="off"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Cash transfer', 'Where money can be sent. Saved with your password and a code from your email.', 'wallet', '#10b981') }}
+  {{ modal_head('Cash transfer', 'Where money can be sent', 'wallet', '#10b981') }}
   <div class="m-body flex flex-col gap-3">
     <div class="flex flex-col gap-[5px]">
       <label for="payOwner" class="{{ label_cls }}">{{ _('Whose') }}</label>

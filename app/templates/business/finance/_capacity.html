@@ -16,7 +16,7 @@
 
   {% if not c.configured %}
     <div class="flex flex-wrap items-center gap-4 rounded-xl bg-brand-soft px-4 py-3.5">
-      <p class="min-w-0 flex-1 text-[13px] text-ink">Enter the cash the business has today to see how much loss it can afford.</p>
+      <p class="min-w-0 flex-1 basis-56 text-[13px] text-ink">Enter the cash the business has today to see how much loss it can afford.</p>
       <button type="button" class="btn btn-pri" data-open-modal="cashModal">{{ icon('wallet') }}Enter cash position</button>
     </div>
   {% else %}
@@ -63,7 +63,7 @@
 {# ---- Cash position pop-up #}
 {% call modal('cashModal', open_modal == 'cashModal', action=url_for('finance.set_cash', period=period), attrs='data-loading="Saving…"') %}
   {{ cash_form.hidden_tag() }}
-  {{ modal_head('Cash position', 'What the business has and owes today', 'wallet', '#10b981') }}
+  {{ modal_head('Cash position', 'Has and owes today', 'wallet', '#10b981') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(cash_form.cash_on_hand, label='Cash on hand today (' ~ cur ~ ')', min="0", step="1", placeholder="Bank + mobile money + cash",

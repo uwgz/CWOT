@@ -193,7 +193,7 @@
 {# Rename a business: its new name everywhere; its username (sign-in) stays #}
 {% call modal('renameModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="renameForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Rename the business', 'Its pages, receipts, reports and emails show the new name at once', 'edit', '#0ea5e9') }}
+  {{ modal_head('Rename the business', 'The username stays', 'edit', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-2">
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Name</span>
       <input name="name" class="input" maxlength="120" required placeholder="e.g. One Transport LTD"></label>

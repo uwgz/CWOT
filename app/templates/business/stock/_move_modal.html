@@ -2,9 +2,9 @@
 {% from "_form.html" import field, modal, modal_head, fgrid, label_cls, error_cls %}
 {% set mf = move_form %}
 {% set err = (mf.product_id.errors|list + mf.from_location.errors|list + mf.to_location.errors|list + mf.new_location.errors|list + mf.quantity.errors|list) %}
-{% call modal('moveModal', open_modal == 'moveModal', action=url_for('stock.move'), size='narrow', attrs='data-loading="Moving…" id="moveForm"') %}
+{% call modal('moveModal', open_modal == 'moveModal', action=url_for('stock.move'), size='narrow', attrs='data-loading="Moving…" id="moveForm"', stay=True) %}
   {{ mf.hidden_tag() }}
-  {{ modal_head('Move stock', 'The total stays the same; only where it is kept changes', 'arrow', '#3b82f6') }}
+  {{ modal_head('Move stock', 'Same total, new place', 'arrow', '#3b82f6') }}
   <div class="m-body">
     <div class="mb-3 text-[13px] font-semibold" id="moveProduct">—</div>
     <div class="grid gap-3">

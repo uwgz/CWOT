@@ -1,9 +1,9 @@
 {% from "_ui.html" import asks_first %}
 {% from "_form.html" import field, modal, modal_head, fgrid, error_cls, total_cls, label_cls %}
 {% set cur = current_business.currency %}
-{% call modal('saleModal', open_modal == 'saleModal', action=url_for('sales.create'), size='wide', attrs='data-loading="Saving…" id="saleForm"') %}
+{% call modal('saleModal', open_modal == 'saleModal', action=url_for('sales.create'), size='wide', attrs='data-loading="Saving…" id="saleForm"', stay=True) %}
   {{ form.hidden_tag() }}
-  {{ modal_head('Create order', 'Its items leave stock; it is added to Finance as income', 'cart', '#3b82f6') }}
+  {{ modal_head('Create order', 'Items leave stock', 'cart', '#3b82f6') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {# Walk-in customer (pays in full now), or a saved partner (pays later, from the order's ⋮ menu; gets steps) #}
@@ -164,7 +164,7 @@
     held = data ? data.held : {};
     form.action = data ? data.action : createUrl;
     title.textContent = data ? {{ _('Edit order')|tojson }} + ' ' + data.no : {{ _('Create order')|tojson }};
-    sub.textContent = data ? {{ _('Items go back to stock, then the new list comes out')|tojson }} : {{ _('Its items leave stock; it is added to Finance as income')|tojson }};
+    sub.textContent = data ? {{ _('Items go back to stock, then the new list comes out')|tojson }} : {{ _('Items leave stock')|tojson }};
     save.textContent = data ? {{ _('Save changes')|tojson }} : {{ _('Create order')|tojson }};
     if (del) { del.hidden = !data; if (data) del.formAction = data.delete; }
     if (!keepFields && (data || mode === 'edit')) {          // switching: fill (or clear) the boxes

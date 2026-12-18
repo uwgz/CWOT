@@ -126,7 +126,7 @@
 
 {% call modal('ownerReceiveModal', false, action=url_for('finance.owner_receive'), size='narrow', attrs='data-loading="Recording…" data-owner-modal') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Money from an owner', 'Money an owner put into the business', 'arrow', '#10b981') }}
+  {{ modal_head('Money from an owner', 'Into the business', 'arrow', '#10b981') }}
   <div class="m-body flex flex-col gap-3">
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owner') }}</span>
       <select name="owner" class="input" required data-owner-pick>
@@ -146,7 +146,7 @@
 
 {% call modal('ownerSendModal', false, action=url_for('finance.owner_send'), size='narrow', attrs='data-loading="Sending…" data-owner-modal') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Send money to an owner', 'Capital back or a share of profit', 'arrow', '#3b82f6') }}
+  {{ modal_head('Send money to an owner', 'Capital or profit share', 'arrow', '#3b82f6') }}
   <div class="m-body flex flex-col gap-3">
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owner') }}</span>
       <select name="owner" class="input" required data-owner-pick>

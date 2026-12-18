@@ -2,9 +2,9 @@
 {% set cur = current_business.currency %}
 {% set is_new = form.mode.data == 'new' %}
 {% set mode_btn = "flex items-start gap-2.5 rounded-xl border-[1.5px] border-line p-3 text-left text-muted transition disabled:opacity-50 [&.on]:border-brand [&.on]:bg-brand-soft [&.on]:text-brand [&_b]:block [&_b]:text-[13px] [&_b]:text-ink [&_span]:text-xs [&_span]:text-muted" %}
-{% call modal('buyModal', open_modal == 'buyModal', action=url_for('stock.buy'), attrs='data-loading="Saving…" id="buyForm"') %}
+{% call modal('buyModal', open_modal == 'buyModal', action=url_for('stock.buy'), attrs='data-loading="Saving…" id="buyForm"', stay=True) %}
   {{ form.hidden_tag() }}
-  {{ modal_head('Buy stock', 'Recorded in Finance as an expense', 'box', '#10b981') }}
+  {{ modal_head('Buy stock', 'Into Bulk H/W, counted as Stock', 'box', '#10b981') }}
   <div class="m-body">
     <div class="mb-[18px] grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       <button type="button" data-mode="refill" class="{{ mode_btn }} {{ '' if is_new else 'on' }}" {% if not products %}disabled{% endif %}>

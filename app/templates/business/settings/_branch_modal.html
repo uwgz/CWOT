@@ -4,7 +4,7 @@
 {% call modal('branchModal', false, action=url_for('settings.branch_create'), attrs='data-loading="Saving…" id="branchForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="next" value="{{ request.path }}">
-  {{ modal_head('Create branch', 'Its own stock, orders, money and team members; it starts empty', 'building', '#f97316') }}
+  {{ modal_head('Create branch', 'It starts empty', 'building', '#f97316') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Name</span>
@@ -16,7 +16,7 @@
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Phone</span>
         <input name="phone" class="input" maxlength="40" placeholder="{{ current_business.contact_phone or 'e.g. +250 788 000 000' }}" data-b="phone"></label>
     </div>
-    <p class="mt-3 text-xs text-faint" data-b-note>{{ _("Everyone still signs in at your business username. Left empty, the address and phone are the main branch's; give this branch its own if they differ.") }}</p>
+    <p class="mt-3 text-xs text-faint" data-b-note>{{ _("Empty: the main branch's address and phone.") }}</p>
     <div class="mt-4 rounded-lg bg-bad-soft/50 px-3 py-2.5 text-[13px]" data-b-delete hidden>
       <span class="text-bad" data-b-delete-text></span>
       <div class="mt-2 flex flex-wrap items-center gap-2">
@@ -36,7 +36,7 @@
   const form = document.getElementById('branchForm'); if (!form) return;
   const del = document.getElementById('branchDeleteForm');
   const T = {{ {'new': _('Create branch'), 'edit': _('Change branch'), 'save': _('Save'),
-                'newSub': _('Its own stock, orders, money and team members; it starts empty'), 'editSub': _('Name, short name, address and phone'),
+                'newSub': _('It starts empty'), 'editSub': _('Name, short name, address and phone'),
                 'del': _('To delete {name} and everything in it (stock, orders, money, team members), type {key}:')}|tojson }};
   const createAction = form.action;
   // the short name follows the name (Nyamata Shop -> nyamatashop) until it is typed by hand

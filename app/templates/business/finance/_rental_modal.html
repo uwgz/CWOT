@@ -4,7 +4,7 @@
 {% call modal('rentalModal', open_modal == 'rentalModal', action=url_for('finance.add_rental', period=period, kind=None if kind == 'all' else kind),
               attrs='data-loading="Saving…" id="rentalForm"') %}
   {{ f.csrf_token }}
-  {{ modal_head('Rental', 'Rent received for an item you rent out, or money spent on it', 'key', '#10b981') }}
+  {{ modal_head('Rental', 'Rent received, or money spent', 'key', '#10b981') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(f.item_id, full=true) }}

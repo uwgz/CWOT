@@ -1,7 +1,7 @@
 {% from "_form.html" import field, modal, modal_head, fgrid %}
 {% call modal('employeeModal', open_modal == 'employeeModal', action=url_for('employees.create'), attrs='data-loading="Creating…"') %}
   {{ form.hidden_tag() }}
-  {{ modal_head('Add team member', 'A username and temporary password are created for them', 'user_plus', '#a855f7') }}
+  {{ modal_head('Add team member', 'They get a temporary password', 'user_plus', '#a855f7') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       {{ field(form.first_name, placeholder="e.g. Marie") }}

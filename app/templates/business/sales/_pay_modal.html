@@ -2,9 +2,9 @@
 {% from "_form.html" import field, modal, modal_head, fgrid %}
 {% set f = payment_form %}
 {% call modal('payModal', open_modal == 'payModal', action=(url_for('sales.payment', ref=pay_sale.ref) if pay_sale else '#'),
-              attrs='data-loading="Saving…" id="payForm"') %}
+              attrs='data-loading="Saving…" id="payForm"', stay=True) %}
   {{ f.csrf_token }}
-  {{ modal_head('Receive payment', 'Money a customer pays for an order that was part paid', 'cash', '#10b981') }}
+  {{ modal_head('Receive payment', 'For an order not fully paid', 'cash', '#10b981') }}
   <div class="m-body">
     <p class="mb-3 rounded-lg bg-subtle px-3 py-2 text-[13px]" id="payWho">
       {% if pay_sale %}<b>{{ pay_sale.customer_name }}</b> · {{ pay_sale.invoice_no }} · still to pay <b>{{ pay_sale.pending|amount }} {{ current_business.currency }}</b>{% endif %}
@@ -14,7 +14,7 @@
       {{ field(f.paid_on) }}
       {{ field(f.note, full=true, placeholder="e.g. MoMo or cash", required=true) }}
     </div>
-    <p class="mt-2 text-xs text-faint">Profit doesn't change (the order already counted); the money goes into Finance as Sales income on this date.</p>
+    <p class="mt-2 text-xs text-faint">Recorded in Finance as a Sale on this date.</p>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>Cancel</button>

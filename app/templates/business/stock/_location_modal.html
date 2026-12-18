@@ -1,9 +1,9 @@
 {# Add a location, or rename one (managers). Opened from buttons with data-location='{"id": …, "name": …}'. #}
 {% from "_form.html" import field, modal, modal_head %}
 {% set lf = location_form %}
-{% call modal('locationModal', open_modal == 'locationModal', action=url_for('stock.save_location'), size='narrow', attrs='data-loading="Saving…" id="locationForm"') %}
+{% call modal('locationModal', open_modal == 'locationModal', action=url_for('stock.save_location'), size='narrow', attrs='data-loading="Saving…" id="locationForm"', stay=True) %}
   {{ lf.hidden_tag() }}
-  {{ modal_head('Location', 'A place where stock is kept: a shelf, a room, a fridge…', 'box', '#3b82f6') }}
+  {{ modal_head('Location', 'A shelf, a room, a fridge…', 'box', '#3b82f6') }}
   <div class="m-body">
     {{ field(lf.name, placeholder="e.g. Shelf A") }}
   </div>

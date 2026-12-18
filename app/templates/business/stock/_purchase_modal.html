@@ -3,9 +3,9 @@
 {% from "_form.html" import field, modal, modal_head, fgrid, total_cls %}
 {% set ep = edit_purchase %}
 {% call modal('purchaseModal', open_modal == 'purchaseModal', action=url_for('stock.edit_purchase', movement_id=ep.id) if ep else '',
-              attrs='data-loading="Saving…" id="purchaseForm"') %}
+              attrs='data-loading="Saving…" id="purchaseForm"', stay=True) %}
   {{ purchase_form.hidden_tag() }}
-  {{ modal_head('Edit purchase', 'Stock and the expense in Finance change with it', 'edit', '#f97316') }}
+  {{ modal_head('Edit purchase', 'Stock and Finance follow', 'edit', '#f97316') }}
   <div class="m-body">
     <div class="mb-3 text-xs text-muted" id="purchaseLabel">{% if ep %}{{ ep.product.name }} · {{ ep.product.sku }} · {{ ep.product.quantity|money }} in stock now{% endif %}</div>
     <div class="{{ fgrid }}">

@@ -367,7 +367,7 @@ def stock():
                      "place_id": loc.id}
                     for p, loc, n in page.waiting_in_bulk],
         "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "quantity": p.quantity, "unit": p.unit,
-                      "min_level": p.min_level, "cost": _mj(p.unit_cost), "price": _mj(p.selling_price), "low": p.is_low,
+                      "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "price": _mj(p.selling_price), "low": p.is_low,
                       "tax": p.tax_rate_id, "description": p.description or "",
                       "deletable": p.id in deletable,
                       "where": [{"id": loc.id, "name": loc.name, "quantity": n, "bulk": loc.is_bulk} for loc, n in p.where]}
@@ -558,6 +558,7 @@ def finance():
         "kinds": [{"key": k, "label": label, "count": counts.get(k, 0)} for k, label in KINDS],
         "kpis": {"income": _mj(totals["sale"]["amount"] + totals["income"]["amount"]),
                  "income_count": totals["sale"]["count"] + totals["income"]["count"],
+                 "sales": _mj(totals["sale"]["amount"]), "other_income": _mj(totals["income"]["amount"]),
                  "expense": _mj(totals["expense"]["amount"]), "expense_count": totals["expense"]["count"],
                  "salary": _mj(totals["salary"]["amount"]), "net": _mj(page.net_cash_flow),
                  "stock": _mj(totals["stock"]["amount"]), "stock_count": totals["stock"]["count"],

@@ -54,7 +54,7 @@ def test_no_more_than_was_sold_and_the_sale_is_then_fixed(client, make_user, sig
     sale = sell(client, add_product(user, qty=50), qty=3)
     give_back(client, sale, 2)
     res = give_back(client, sale, 2)
-    assert res.status_code == 422 and b"1 can still come back" in res.data
+    assert res.status_code == 422 and b"at most 1." in res.data
     assert StockReturn.query.count() == 1
     res = client.post(f"{B}/sales/{sale.ref}/delete", follow_redirects=True)
     assert b"can no longer be changed or deleted" in res.data and db.session.get(Sale, sale.id) is not None
@@ -108,7 +108,7 @@ def test_items_go_back_to_the_supplier(client, make_user, sign_in):
     assert p["other_income_total"] == 0 and p["net"] == 0                  # undoes part of a purchase: no profit
     # no more than what is left of it; the purchase can't be edited any more
     res = client.post(f"{B}/stock/purchases/{bought.id}/return", data={"quantity": "96", "occurred_on": TODAY, "reason": "x"})
-    assert res.status_code == 422 and b"95 of this purchase can still go back" in res.data
+    assert res.status_code == 422 and b"At most 95." in res.data
     res = client.post(f"{B}/stock/purchases/{bought.id}/delete", follow_redirects=True)
     assert b"can no longer be changed or deleted" in res.data
     assert "5 sent back" in client.get(B + "/stock/").data.decode()
@@ -139,7 +139,7 @@ def test_the_windows_app_returns_with_the_websites_forms(client, make_user):
     assert row["can_return"] is True and row["return_lines"][0]["sold"] == 4 and row["returned"] is None
     res = post(client, f"/web/sales/{row['ref']}/return", token, {"item_id": [row["return_lines"][0]["id"]], "item_qty": [9],
                                                                   "occurred_on": TODAY, "reason": "Damaged"}).get_json()
-    assert res["ok"] is False and "can still come back" in res["errors"]["return_error"]
+    assert res["ok"] is False and "at most" in res["errors"]["return_error"]
     res = post(client, f"/web/sales/{row['ref']}/return", token, {"item_id": [row["return_lines"][0]["id"]], "item_qty": [1],
                                                                   "occurred_on": TODAY, "reason": "Damaged"}).get_json()
     assert res["ok"] is True

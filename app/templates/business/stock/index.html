@@ -67,7 +67,7 @@
   <div class="card {{ span.s8 }}">
     {% call card_head('Your current stock') %}{{ filterbox('stockItems', 'Search item, SKU, place…', 'Search your current stock') }}{% endcall %}
     <div class="tbl"><table>
-      <thead><tr><th>Item</th><th class="num" data-tip="{{ _('Quantity of preference') }}">In stock (QoP)</th><th>Where</th><th class="num">Cost</th><th class="num">Sells at</th><th></th></tr></thead>
+      <thead><tr><th>Item</th><th class="num" data-tip="{{ _('Quantity of preference') }}">In stock (QoP)</th><th>Where</th><th class="num" data-tip="{{ _('What one item cost, on average: the cost used for profit and the stock value') }}">{{ _('Avg. cost') }}</th><th class="num">Sells at</th><th></th></tr></thead>
       <tbody data-more="stock" id="stockItems" data-filter-none="{{ _('No item matches.') }}">
       {% for p in products %}
         <tr data-more-item data-tip="{{ p.name }} · {{ p.sku }} · stock value {{ p.stock_value|amount }} {{ cur }}">
@@ -80,7 +80,7 @@
               {% else %}<span class="text-xs text-faint">—</span>{% endfor %}
               {% if where|length > 3 %}<span class="text-[11px] text-muted">+{{ where|length - 3 }} more</span>{% endif %}
             </div></td>
-          <td class="num">{{ p.unit_cost|amount }}</td>
+          <td class="num"{% if p.unit_cost != p.average_cost %} data-tip="{{ _('Latest purchase:') }} {{ p.unit_cost|amount }}"{% endif %}>{{ p.average_cost|amount }}</td>
           <td class="num">{{ p.selling_price|amount }}</td>
           <td class="row-actions" data-chat-find="{{ p.sku }}" data-chat-about="{{ _('Product') }} {{ p.name }} ({{ p.sku }}) — {{ p.quantity|money }} {{ _('in stock') }}"><div class="flex gap-2">
             {# what the line is, at the top of ⋮: its status and (for those who can't change it) its minimum #}
@@ -249,7 +249,7 @@
   {% include "business/stock/_buy_modal.html" %}
   {{ one_field_modal('minModal', 'Set minimum level', "You'll see a Low alert when stock drops below this", 'warn', '#ef4444',
                      min_form.min_level, 'Minimum level', open_modal == 'minModal', edit_product,
-                     url_for('stock.set_minimum', ref=edit_product.ref) if edit_product else '') }}
+                     url_for('stock.set_minimum', ref=edit_product.ref) if edit_product else '', stay=True) }}
 {% endif %}
 {% if is_admin %}{% include "business/stock/_rename_modal.html" %}{% include "business/stock/_purchase_modal.html" %}{% include "business/stock/_price_modal.html" %}{% endif %}
 {% include "business/stock/_codes_modal.html" %}

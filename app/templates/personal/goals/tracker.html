@@ -47,7 +47,7 @@
     <dialog id="trk-delete-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
         <div class="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 sm:p-7 relative border border-slate-100">
             <h2 class="text-lg font-bold text-slate-900">Delete {{ tracker.title }}?</h2>
-            <p class="text-sm text-slate-500 mt-1">The whole table and its amounts are deleted. This cannot be undone.</p>
+            <p class="text-sm text-slate-500 mt-1">The whole table goes. This can't be undone.</p>
             <form method="post" action="{{ url_for('personal.goals.delete_tracker', code=tracker.code) }}" class="flex items-center justify-end gap-3 pt-6">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>

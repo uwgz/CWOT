@@ -1,6 +1,6 @@
 {% extends "business/base.html" %}
 {% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, list_item, meta, hint, link, legend, stat_row, seg, seg_item %}
-{% macro change_note(chg, compare, empty='Nothing to compare yet') -%}
+{% macro change_note(chg, compare, empty='No earlier data') -%}
   {%- if chg is none -%}{{ empty }}
   {%- else -%}{{ '▲' if chg >= 0 else '▼' }} {{ '%.1f'|format(chg|abs) }}% {{ compare }}{%- endif -%}
 {%- endmacro %}

@@ -2,7 +2,7 @@
 {% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, searchbox, hint, seen_eye, asks_first, period_menu %}
 {% block content %}
 {% set cur = current_business.currency %}
-{% call page_head('Orders', _m('{n} orders in {month}', n=month_orders, month=month_label) ~ ' · ' ~ month_total|amount ~ ' ' ~ cur) %}
+{% call page_head('Orders', (_m('{n} order in {month}', n=month_orders, month=month_label) if month_orders == 1 else _m('{n} orders in {month}', n=month_orders, month=month_label)) ~ ' · ' ~ month_total|amount ~ ' ' ~ cur) %}
   {# the list's dates: today, the last 7 … 365 days, or all time #}
   {% set pick = namespace(c=[]) %}
   {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('sales.index', period=key, q=query_text or none, step=step_filter, price=price_filter, seen='no' if unseen else none))] %}{% endfor %}
@@ -12,13 +12,13 @@
 {% endcall %}
 
 <div class="{{ kpis }}">
-  {% if change is none %}{% set note, note_cls = 'Nothing to compare yet', 'flat' %}
+  {% if change is none %}{% set note, note_cls = 'No earlier data', 'flat' %}
   {% else %}{% set note, note_cls = ('▲ ' if change >= 0 else '▼ ') ~ ('%.1f'|format(change|abs)) ~ '% vs ' ~ same_label, ('good' if change >= 0 else 'bad') %}{% endif %}
   {{ kpi('Orders this month', 'chart', month_total|short_amount, ' ' ~ cur, note, note_cls,
          tip='This month: ' ~ month_total|amount ~ ' ' ~ cur ~ ' · same days last month (' ~ same_label ~ '): ' ~ last_total|amount ~ ' ' ~ cur) }}
   {{ kpi('Number of orders', 'cart', month_orders, '', 'This month') }}
   {{ kpi('Average order', 'cash', month_average|short_amount, ' ' ~ cur, 'This month') }}
-  {{ kpi('Today', 'check', today_total|short_amount, ' ' ~ cur, _m('{n} orders', n=today_orders), 'good' if today_orders else 'flat') }}
+  {{ kpi('Today', 'check', today_total|short_amount, ' ' ~ cur, (_('1 order') if today_orders == 1 else _m('{n} orders', n=today_orders)), 'good' if today_orders else 'flat') }}
 </div>
 
 <div class="{{ grid }}">

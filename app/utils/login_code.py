@@ -49,8 +49,8 @@ def _email(kind, account, code):
                       title="Your sign-in code",
                       intro=f"Someone entered the right password for your {sender if business is not None else NAMES[kind]} account. "
                             "To finish signing in, enter this code:",
-                      rows=[("Code", code, True)],
-                      paragraphs=[f"It works for {minutes} minutes, once."],
+                      code=code,
+                      after=[f"It works for {minutes} minutes, once."],
                       note="If this wasn't you, don't share the code with anyone and change your password: "
                            "someone knows it.")
 

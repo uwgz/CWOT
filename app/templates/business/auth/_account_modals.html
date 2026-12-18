@@ -9,7 +9,7 @@
       <span data-photo-preview>{{ user_avatar(current_user, 'size-20! text-2xl!') }}</span>
       <div class="flex min-w-0 flex-1 flex-col gap-1.5">
         <b class="text-[13px]">Profile picture</b>
-        <p class="text-xs text-muted">Shown in the top bar, menus and lists of your business. PNG, JPEG or WebP, up to 4 MB.</p>
+        <p class="text-xs text-muted">PNG, JPEG or WebP, up to 4 MB.</p>
         <div class="flex flex-wrap gap-2">
           <label class="btn cursor-pointer">{{ icon('upload') }}{{ _('Change picture' if current_user.photo_version else 'Add a picture') }}
             <input type="file" accept="image/png,image/jpeg,image/webp" hidden data-photo-file></label>
@@ -40,10 +40,10 @@
 {# Download for Windows: only for people their administrator gave a code, while it is paid (app/utils/desktop_seats.py) #}
 {% if desktop_access(current_user) %}
 {% call modal('downloadModal', false, tag='div', size='narrow') %}
-  {{ modal_head('Download for Windows', 'CountWell One in its own window. It updates itself.', 'monitor') }}
+  {{ modal_head('Download for Windows', 'It updates itself', 'monitor') }}
   <div class="m-body flex flex-col gap-3">
     <a class="btn btn-pri w-full justify-center" href="{{ url_for('downloads.file', kind='setup') }}">{{ icon('download') }}{{ _('Download the installer') }}</a>
-    <p class="text-xs leading-normal text-muted">{{ _('Open it to install CountWell One. Keep the internet on while it installs: it adds what the computer is missing.') }}</p>
+    <p class="text-xs leading-normal text-muted">{{ _('Keep the internet on while it installs.') }}</p>
     <p class="border-t border-line pt-3 text-xs leading-normal text-faint">{{ _('Windows 10 or 11. Windows may say "Windows protected your PC": choose More info, then Run anyway. Then sign in with your usual CountWell One username and password.') }}</p>
   </div>
   <div class="m-foot">
@@ -54,7 +54,7 @@
 
 {% call modal('passwordModal', false, action=url_for('auth.change_password'), size='narrow', attrs='data-password-form') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Change password', 'At least 8 characters, with a letter and a number.', 'key') }}
+  {{ modal_head('Change password', '8+ characters, a letter and a number', 'key') }}
   <div class="m-body flex flex-col gap-3">
     {% for name, label, auto in [('current_password', 'Current password', 'current-password'),
                                  ('new_password', 'New password', 'new-password'),

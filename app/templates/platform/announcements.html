@@ -42,7 +42,7 @@
 
 {% call modal('annModal', false, size='wide', action=url_for('platform.announcement_save'), attrs='data-loading="Saving…" id="annForm"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="">
-  {{ modal_head('Announcement', 'Everyone in every business and every CountWell Personal account sees it when signing in, until you stop it', 'megaphone', '#f97316') }}
+  {{ modal_head('Announcement', 'Shown at every sign-in until stopped', 'megaphone', '#f97316') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
       <label class="flex flex-col gap-[5px] sm:col-span-2"><span class="{{ label_cls }}">Kind</span>
@@ -54,7 +54,7 @@
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Texte (français)</span>
         <textarea name="body_fr" class="input h-24 resize-y py-2" maxlength="600" placeholder="ex. Après chaque vente, vous pouvez imprimer un reçu pour le client."></textarea></label>
     </div>
-    <p class="mt-2 text-[12px] text-faint">Both languages are needed: people using French see the French one.</p>
+    <p class="mt-2 text-[12px] text-faint">Both languages are needed.</p>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>Cancel</button>

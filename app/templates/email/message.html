@@ -38,6 +38,11 @@
           {% if intro %}<tr><td style="padding-top:10px;font-size:15px;line-height:24px;color:#334155;">{{ intro }}</td></tr>{% endif %}
           {% for p in paragraphs %}<tr><td style="padding-top:10px;font-size:15px;line-height:24px;color:#334155;">{{ p }}</td></tr>{% endfor %}
 
+          {% if code %}
+          <tr><td align="center" style="padding-top:20px;">
+            <div style="display:inline-block;padding:14px 18px 14px 26px;background:#f6f8fb;border:1px solid #e3e8ef;border-radius:12px;font-size:30px;line-height:36px;font-weight:700;letter-spacing:8px;color:#0f172a;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;">{{ code }}</div>
+          </td></tr>
+          {% endif %}
           {% if rows %}
           <tr><td style="padding-top:20px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f6f8fb;border:1px solid #e3e8ef;border-radius:12px;">
@@ -50,6 +55,7 @@
             </table>
           </td></tr>
           {% endif %}
+          {% for p in after %}<tr><td style="padding-top:14px;font-size:14px;line-height:22px;color:#475569;">{{ p }}</td></tr>{% endfor %}
 
           {% if button %}
           <tr><td align="center" style="padding-top:28px;">

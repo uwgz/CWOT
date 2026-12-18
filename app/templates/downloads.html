@@ -6,7 +6,7 @@
   <p class="{{ sub_cls }}">{% if latest %}{{ _('Version') }} {{ latest.version }} · {{ latest.date }} · {% endif %}{{ _('Windows 10 or 11. It updates itself.') }}</p>
   {% if problem %}<div class="mb-4 rounded-[10px] border border-bad/30 bg-bad-soft px-3 py-2.5 text-[13px] leading-normal text-ink">{{ _(problem) }}</div>{% endif %}
   <a class="{{ primary_cls }}" href="{{ url_for('downloads.file', kind='setup') }}">{{ icon('download') }}{{ _('Download the installer') }}</a>
-  <p class="mt-2 text-xs leading-normal text-muted">{{ _('Open it to install CountWell One. Keep the internet on while it installs: it adds what the computer is missing.') }}</p>
+  <p class="mt-2 text-xs leading-normal text-muted">{{ _('Keep the internet on while it installs.') }}</p>
   <p class="mt-4 text-xs leading-normal text-faint">{{ _('Windows may say "Windows protected your PC": choose More info, then Run anyway. Then sign in with your usual CountWell One username and password.') }}</p>
   <a class="btn mt-4 w-full justify-center" href="{{ url_for('home') }}">{{ icon('back') }}{{ _('Back to CountWell One') }}</a>
 {% endblock %}

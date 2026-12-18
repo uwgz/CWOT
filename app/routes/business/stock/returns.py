@@ -40,7 +40,7 @@ def _check(occurred_on, since, reason):
     if occurred_on < since:
         raise ReturnError("A return can't be before what it returns.", "occurred_on")
     if not (reason or "").strip():
-        raise ReturnError("Say why it comes back, e.g. damaged, wrong size.", "reason")
+        raise ReturnError("Give a reason, e.g. damaged.", "reason")
 
 
 # ---------------------------------------------------------------- what was already returned
@@ -96,7 +96,7 @@ def return_sale(user, sale, wanted, *, occurred_on, reason):
     items = {i.id: i for i in sale.items}
     wanted = {int(k): int(v) for k, v in wanted.items() if v}
     if not wanted:
-        raise ReturnError("Enter how many of an item come back.", "lines")
+        raise ReturnError("Enter how many are returned.", "lines")
     already = sale_returned([sale.id])
     for item_id, qty in wanted.items():
         item = items.get(item_id)
@@ -104,7 +104,7 @@ def return_sale(user, sale, wanted, *, occurred_on, reason):
             raise ReturnError("That item is not on this sale.", "lines")
         left = item.quantity - already.get(item_id, 0)
         if qty < 0 or qty > left:
-            raise ReturnError(f"{item.product_name}: {left:,} can still come back (of the {item.quantity:,} sold).", "lines")
+            raise ReturnError(f"{item.product_name}: at most {left:,}.", "lines")
         if item.product_id is None:
             raise ReturnError(f"{item.product_name} is no longer in your stock list, so it can't come back into stock.", "lines")
 
@@ -170,7 +170,7 @@ def return_purchase(user, movement, *, quantity, occurred_on, reason):
     if not quantity or quantity < 1:
         raise ReturnError("Enter how many go back.", "quantity")
     if quantity > left:
-        raise ReturnError(f"{left:,} of this purchase can still go back (of the {movement.quantity:,} bought).", "quantity")
+        raise ReturnError(f"At most {left:,}.", "quantity")
     if quantity > product.quantity:
         raise ReturnError(f"Only {product.quantity:,} {product.name} are in stock now (the others were sold or used).", "quantity")
 

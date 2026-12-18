@@ -78,7 +78,7 @@
 {% if may_assign %}
 {% call modal('assignModal', false, action=url_for('audits.give', code=audit.token), size='narrow', attrs='data-loading="Saving…"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Assign the job', 'Only this auditor can pick it and do it. They are told.', 'people') }}
+  {{ modal_head('Assign the job', 'Only they can pick it', 'people') }}
   <div class="m-body flex flex-col gap-2">
     <label class="{{ label_cls }}" for="assignWho">{{ _('Who does it') }}</label>
     <select class="input" id="assignWho" name="assigned">

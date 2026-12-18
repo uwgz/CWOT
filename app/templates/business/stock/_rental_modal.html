@@ -4,7 +4,7 @@
    Recorded in Finance as property, spread over those years. #}
 {% from "_form.html" import field, modal, modal_head, fgrid %}
 {% set f = rental_form %}
-{% call modal('rentalModal', open_modal == 'rentalModal', action=url_for('stock.save_rental'), attrs='data-loading="Saving…" id="rentalForm"') %}
+{% call modal('rentalModal', open_modal == 'rentalModal', action=url_for('stock.save_rental'), attrs='data-loading="Saving…" id="rentalForm"', stay=True) %}
     {{ f.hidden_tag() }}
     {{ modal_head('Edit property' if f.item_id.data else 'Add property', 'Something the business owns and uses for years', 'key', '#6366f1') }}
     <div class="m-body">

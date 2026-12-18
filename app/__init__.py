@@ -318,15 +318,33 @@ def _register_error_pages(app):
     from flask import jsonify, request
     from flask_wtf.csrf import CSRFError
 
+    def own_area():
+        """"business" or "personal" when the address is the signed-in person's own (/<their business>/…,
+        /<their username>/…); else None: another area's error page (/altar/…, someone else's address) never shows
+        who is signed in here."""
+        kind = getattr(current_user, "kind", "") if current_user.is_authenticated else ""
+        path = request.path.lower()
+        try:
+            if kind == "business":
+                home = current_user.business.company.username
+            elif kind == "personal":
+                home = current_user.username
+            else:
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        return kind if home and (path == f"/{home}" or path.startswith(f"/{home}/")) else None
+
     def render_error(code, title, detail, icon_name):
         # Pages that call the server from JavaScript (seen marks, keep-alive …) get JSON, not a whole page
         if request.accept_mimetypes.best == "application/json" or request.is_json:
             return jsonify(error=title, detail=detail, status=code), code
         try:
-            if getattr(current_user, "kind", "") == "personal":                 # inside the CountWell Personal layout
+            own = own_area()
+            if own == "personal":                                                # inside the CountWell Personal layout
                 return render_template("personal/error.html", code=code, title=title, text=detail), code
             return render_template("errors/error.html", code=code, title=title, detail=detail, icon_name=icon_name,
-                                   page_title=title), code
+                                   page_title=title, own_area=own), code
         except Exception:                                 # the error page itself failed (database down …): plain text
             app.logger.exception("error page %s could not be drawn", code)
             return f"{code} — {title}. {detail}", code, {"Content-Type": "text/plain; charset=utf-8"}

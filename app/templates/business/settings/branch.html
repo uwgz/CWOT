@@ -24,7 +24,7 @@
 </div>
 {% call modal('detailsModal', details.errors|length > 0, action=url_for('settings.details'), attrs='data-loading="Saving…"') %}
   {{ details.hidden_tag() }}
-  {{ modal_head('This branch', "Printed on this branch's receipts and reports", 'building', '#0f766e') }}
+  {{ modal_head('This branch', "On its receipts and reports", 'building', '#0f766e') }}
   <div class="m-body grid gap-3 sm:grid-cols-2">
     {# empty = the main branch's (shown in grey), until this branch gets its own #}
     {{ field(details.contact_phone, placeholder=company.contact_phone or "e.g. +250 788 000 000") }}

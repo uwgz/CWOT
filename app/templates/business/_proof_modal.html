@@ -2,7 +2,7 @@
    (proofs/routes.py, via fetch). #}
 {% from "_form.html" import modal, modal_head %}
 {% call modal('proofModal', false, tag='div', size='narrow') %}
-  {{ modal_head('Proof', 'Invoices, delivery notes, payment screenshots …', 'proof', '#0ea5e9') }}
+  {{ modal_head('Proof', 'Invoices, notes, screenshots', 'proof', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-3">
     <ul class="flex flex-col gap-2" data-proof-list><li class="text-sm text-muted">…</li></ul>
     <p class="text-xs font-semibold text-bad" data-proof-error hidden></p>

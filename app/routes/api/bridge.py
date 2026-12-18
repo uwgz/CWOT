@@ -36,7 +36,7 @@ ALLOWED = [
         r"^finance/(income|expense|salary|rental)$", r"^finance/entries/\d+/(edit|delete)$",
         r"^finance/salaries/\d+/(edit|delete)$",
         # Finance → Owners: money with owners who linked their CountWell Personal
-        r"^finance/owners/send$", r"^finance/owners/money/[^/]+/(confirm|refuse|undo)$",
+        r"^finance/owners/(send|receive)$", r"^finance/owners/money/[^/]+/(confirm|refuse|undo)$",
         r"^finance/owners/money/[^/]+/undo/(agree|keep)$",
         r"^seen/(sale|purchase|transaction|salary)/\d+$", r"^messages/background$",
     # Stock → Rentals, Finance → Cash position
@@ -57,7 +57,9 @@ ALLOWED = [
     r"^settings/(share|currency|colors|timezone|clock-in|manufacturing|details|logo|logo/delete|offline|offline/end|desktop/give)$",
     # Settings → Receipts and tax, Branches (create, change, delete)
     r"^settings/(receipts|taxes|branches)$", r"^settings/branches/[^/]+/(edit|delete)$",
-    r"^settings/owners/[^/]+/(approve|decline|end)$", r"^settings/owners/code(/resend|/cancel)?$",
+    r"^settings/owners/add$", r"^settings/owners/[^/]+/(approve|decline|end)$",
+    # Documents → Payment details: add (then the emailed code), cancel, delete
+    r"^documents/payment-details(/code|/cancel)?$", r"^documents/payment-details/\d+/delete$", r"^settings/owners/code(/resend|/cancel)?$",
     )
 ]
 FILES = [re.compile(p) for p in (r"^stock/locations/labels\.pdf$", r"^stock/products/\d+/photos/[^/]+\.jpg$",

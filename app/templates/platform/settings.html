@@ -79,7 +79,7 @@
           <span class="{{ label_cls }}">Your name</span>
           <input name="full_name" class="input" maxlength="120" value="{{ request.form.full_name if request.method == 'POST' else (admin.full_name if admin_named else '') }}" placeholder="e.g. Jean Habimana">
           {% if problems.full_name %}<small class="text-[12px] font-semibold text-bad" role="alert">{{ problems.full_name }}</small>
-          {% else %}<small class="text-[12px] text-faint">Shown top right instead of your username. Empty: the username.</small>{% endif %}
+          {% else %}<small class="text-[12px] text-faint">Shown top right. Empty: your username.</small>{% endif %}
         </label>
         {% endif %}
       </div>

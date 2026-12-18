@@ -1,16 +1,16 @@
 {# Change customer: a walk-in becomes a name, or a saved partner (then emails about the order go to them) #}
 {% from "_form.html" import modal, modal_head, label_cls %}
-{% call modal('customerModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="customerForm"') %}
+{% call modal('customerModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="customerForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   {% for name, v in {'q': query_text, 'step': step_filter, 'price': price_filter}.items() if v %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}
-  {{ modal_head('Change customer', 'Walk-in customer, or a saved partner', 'user', '#3b82f6') }}
+  {{ modal_head('Change customer', 'Walk-in or a partner', 'user', '#3b82f6') }}
   <div class="m-body flex flex-col gap-2">
     <label for="custPartner" class="{{ label_cls }}">{{ _('Customer') }}</label>
     <select class="input" id="custPartner" name="partner_id">
       <option value="">{{ _('Walk-in customer') }}</option>
       {% for p in partners_json %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}
     </select>
-    <p class="text-xs text-faint">{{ _('A saved partner with an email gets an email each time the order moves on. Someone new? Add them on the Partners page first.') }}</p>
+    <p class="text-xs text-faint">{{ _('New? Add them in Partners first.') }}</p>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>Cancel</button>

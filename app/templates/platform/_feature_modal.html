@@ -4,13 +4,13 @@
 {% call modal('featureModal', false, action='#', size='narrow', attrs='id="featureForm" data-loading="Saving…"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="free" id="featFree" value="">
-  {{ modal_head('Feature payment', 'Money received for a paid feature', 'cash', '#10b981') }}
+  {{ modal_head('Feature payment', 'For a paid feature', 'cash', '#10b981') }}
   <div class="m-body flex flex-col gap-3">
     <div class="rounded-xl bg-subtle px-3.5 py-2.5 text-[13px]"><b id="featName"></b> · <span id="featBiz"></span>
       <span class="block text-xs text-muted" id="featNow"></span></div>
     <label class="flex flex-col gap-[5px]" id="featSeatsBox"><span class="{{ label_cls }}">Computers</span>
       <input class="input" name="seats" id="featSeats" type="number" min="1" max="500" step="1">
-      <span class="text-xs text-muted">One code each. Their administrator gives each code to one person (Settings → Desktop app); given codes can't be taken back.</span></label>
+      <span class="text-xs text-muted">One code per person, for good.</span></label>
     <div class="flex flex-col gap-3" id="featPaid">
     <div class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Months</span>
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">

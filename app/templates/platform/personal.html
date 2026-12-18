@@ -77,7 +77,7 @@
     {% endfor %}
     </tbody>
   </table></div>
-  <p class="{{ hint }} mt-2.5">You only see counts. Nobody but the person sees their money.</p>
+  <p class="{{ hint }} mt-2.5">Counts only: their money stays private.</p>
 </div>
 {% else %}
   {% call empty_state('wallet', 'No personal accounts yet', 'Create one for someone who wants CountWell Personal. They get an email to choose their password.') %}
@@ -87,7 +87,7 @@
 
 {% call modal('personalModal', open_modal == 'personalModal', action=url_for('platform.create_personal'), size='narrow', attrs='data-loading="Creating…"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('New personal account', 'They get an email to choose their password', 'user_plus', '#10b981') }}
+  {{ modal_head('New personal account', 'They choose a password by email', 'user_plus', '#10b981') }}
   <div class="m-body flex flex-col gap-3">
     {% for name, label, type, placeholder in [('name', 'Full name', 'text', 'e.g. Marie Uwera'), ('email', 'Email', 'email', 'e.g. marie@gmail.com')] %}
     <div class="flex flex-col gap-[5px]">
@@ -99,14 +99,14 @@
       <label for="p_username" class="{{ label_cls }}">Username <span class="font-normal text-faint">(optional)</span></label>
       <input id="p_username" name="username" type="text" class="input font-mono" placeholder="e.g. marie.uwera" value="{{ form_data.get('username', '') }}"
              autocapitalize="none" autocomplete="off" spellcheck="false" maxlength="40" pattern="[A-Za-z]+(\.[A-Za-z]+)+">
-      <div class="text-[11px] text-faint">Their pages: /marie.uwera/… Leave empty to make it from the email.</div>
+      <div class="text-[11px] text-faint">Empty: made from the email.</div>
     </div>
     <div class="flex flex-col gap-[5px]">
       <label for="p_currency" class="{{ label_cls }}">Main currency</label>
       <select id="p_currency" name="currency" class="input">
         {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == form_data.get('currency', 'RWF') }}>{{ c }}</option>{% endfor %}
       </select>
-      <div class="text-[11px] text-faint">Everything is added up in this currency. They can change it later.</div>
+      <div class="text-[11px] text-faint">They can change it later.</div>
     </div>
     {% if error %}<div class="{{ error_cls }}">{{ error }}</div>{% endif %}
   </div>
@@ -120,7 +120,7 @@
 {% set e = edit or {} %}
 {% call modal('editPersonModal', open_modal == 'editPersonModal', action=url_for('platform.edit_personal', user_id=e.id) if e.id else '', size='narrow', attrs='id="editPersonForm" data-loading="Saving…"') %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  {{ modal_head('Edit personal account', 'Name, email, username and currency', 'edit', '#3b82f6') }}
+  {{ modal_head('Edit personal account', '', 'edit', '#3b82f6') }}
   <div class="m-body flex flex-col gap-3">
     <div class="flex flex-col gap-[5px]">
       <label for="e_name" class="{{ label_cls }}">Full name</label>
@@ -142,7 +142,7 @@
       <select id="e_currency" name="currency" class="input">
         {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == e.get('currency') }}>{{ c }}</option>{% endfor %}
       </select>
-      <div class="text-[11px] text-faint">Totals are in this currency; their savings goal is converted.</div>
+      <div class="text-[11px] text-faint">Totals in this currency.</div>
     </div>
     {% if e.error %}<div class="{{ error_cls }}" id="e_error" role="alert">{{ e.error }}</div>{% endif %}
   </div>

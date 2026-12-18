@@ -100,7 +100,7 @@
     {% else %}
         <div class="bg-white p-10 rounded-2xl border border-slate-200 shadow-sm text-center">
             <p class="text-slate-900 font-semibold mb-1">No goal set yet</p>
-            <p class="text-sm text-slate-500 mb-5">Set a target amount to see your progress and an estimated date to reach it.</p>
+            <p class="text-sm text-slate-500 mb-5">A target, and when you'll reach it.</p>
             <button class="bg-teal-700 hover:bg-teal-800 text-white px-5 py-2.5 rounded-lg text-sm font-medium transition-colors shadow-sm" data-open="goal-modal">+ Set goal</button>
         </div>
     {% endif %}
@@ -135,7 +135,7 @@
     <div class="flex flex-wrap items-end justify-between gap-3 mt-10 mb-4">
         <div>
             <h3 class="text-lg font-semibold text-slate-900">Trackers</h3>
-            <p class="text-sm text-slate-500">A table of your own: e.g. what each business made (+) or lost (−) each month, with the total of every month.</p>
+            <p class="text-sm text-slate-500">Your own table, added up each month.</p>
         </div>
         <button class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium shadow-sm whitespace-nowrap" data-open="tracker-modal">
             <i class="fa-solid fa-plus mr-1"></i>New tracker</button>
@@ -185,7 +185,7 @@
                         {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == base }}>{{ c }}</option>{% endfor %}
                     </select>
                 </div>
-                <p class="text-xs text-slate-400">Add rows and columns as you go. It doesn't change your accounts.</p>
+                <p class="text-xs text-slate-400">It doesn't change your accounts.</p>
                 <div class="flex items-center justify-end gap-3 pt-2">
                     <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
                     <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Create</button>
@@ -196,7 +196,7 @@
 
     <div class="sm:hidden mt-4 mb-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note">
         <i class="fa-solid fa-triangle-exclamation mt-0.5"></i>
-        <span>Many functions are not accessible on small screen sizes. Please use a larger screen to access all features.</span>
+        <span>Some features need a larger screen.</span>
     </div>
 
     <!-- Goal Modal -->
@@ -238,7 +238,7 @@
                 </div>
                 <div class="min-w-0">
                     <h2 class="text-lg font-bold text-slate-900">Delete completed goal?</h2>
-                    <p class="text-sm text-slate-500 mt-1">It will be removed from your history. This cannot be undone.</p>
+                    <p class="text-sm text-slate-500 mt-1">This can't be undone.</p>
                 </div>
             </div>
 

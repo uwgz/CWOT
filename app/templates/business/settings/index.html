@@ -34,7 +34,7 @@
   </section>
   {% call modal('logoModal', logo_error is not none, action=url_for('settings.logo'), size='narrow', attrs='enctype="multipart/form-data" data-loading="Uploading…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Logo', 'Shown in the title bar, on the sign-in page and on reports', 'camera', '#0f766e') }}
+    {{ modal_head('Logo', 'Title bar, sign-in and reports', 'camera', '#0f766e') }}
     <div class="m-body flex flex-col gap-2">
       <input type="file" name="logo" accept="image/png,image/jpeg,image/webp" required aria-label="Logo file"
              class="block w-full rounded-lg border border-line bg-subtle px-3 py-2 text-[13px] file:mr-3 file:rounded-md file:border-0 file:bg-brand-soft file:px-3 file:py-1.5 file:font-semibold file:text-brand">
@@ -64,7 +64,7 @@
   </section>
   {% call modal('detailsModal', details.errors|length > 0, action=url_for('settings.details'), attrs='data-loading="Saving…"') %}
     {{ details.hidden_tag() }}
-    {{ modal_head('Business and contact details', 'Printed at the top of your reports', 'building', '#0f766e') }}
+    {{ modal_head('Business and contact details', 'Top of your reports', 'building', '#0f766e') }}
     <div class="m-body grid gap-3 sm:grid-cols-2">
       {{ field(details.contact_phone, placeholder="e.g. +250 788 000 000") }}
       {{ field(details.contact_email, placeholder="e.g. info@onetransport.rw") }}
@@ -156,7 +156,7 @@
   {% if can_currency %}
   {% call modal('receiptsModal', false, action=url_for('settings.receipts'), attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Receipts and tax', 'The country, the line under every receipt and VAT', 'file', '#0f766e') }}
+    {{ modal_head('Receipts and tax', 'Country, receipt line and VAT', 'file', '#0f766e') }}
     <div class="m-body grid gap-3 sm:grid-cols-2">
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Country</span>
         <select name="country" class="input" aria-label="Country">
@@ -178,7 +178,7 @@
   {% call modal('taxRateModal', false, action=url_for('settings.tax_rates'), size='narrow', attrs='data-loading="Saving…" id="taxRateForm"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="id" value="" data-rate-id>
-    {{ modal_head('Tax rate', 'A change applies to new orders only', 'file', '#0f766e') }}
+    {{ modal_head('Tax rate', 'New orders only', 'file', '#0f766e') }}
     <div class="m-body grid grid-cols-[80px_1fr_110px] gap-3">
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Code') }}</span>
         <input name="code" maxlength="4" class="input text-center uppercase" data-rate-code data-tip="Printed next to each item, e.g. B"></label>
@@ -218,7 +218,7 @@
   </section>
   {% call modal('shareModal', false, action=url_for('settings.share'), attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Link preview', 'The text under your name when your address is shared', 'send', '#0f766e') }}
+    {{ modal_head('Link preview', 'When your link is shared', 'send', '#0f766e') }}
     <div class="m-body flex flex-col gap-2">
       <label class="flex flex-col gap-1.5 text-[13px] font-semibold">Text under your name
         <textarea name="share_text" id="shareText" rows="3" maxlength="{{ share_max }}" class="input h-auto py-2 font-normal"
@@ -258,7 +258,7 @@
   </section>
   {% call modal('colorsModal', false, action=url_for('settings.colors'), size='wide', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Business colours', 'Leave a box empty to keep CountWell One\'s colour', 'sparkle', '#0f766e') }}
+    {{ modal_head('Business colours', 'Empty: the usual colour', 'sparkle', '#0f766e') }}
     <div class="m-body grid gap-5 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div class="flex flex-col divide-y divide-line">
         {% for key, attr, label, help, suggested in rows %}
@@ -339,7 +339,7 @@
   {% if can_currency %}
   {% call modal('timezoneModal', false, action=url_for('settings.timezone'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Time zone', 'For everyone who hasn\'t chosen their own', 'clock', '#0f766e') }}
+    {{ modal_head('Time zone', 'For everyone by default', 'clock', '#0f766e') }}
     <div class="m-body">
       <select name="timezone" class="input" aria-label="Time zone">
         {% for value, label in zones %}<option value="{{ value }}" {{ 'selected' if value == zone }}>{{ label }}</option>{% endfor %}
@@ -363,7 +363,7 @@
   {% if can_currency %}
   {% call modal('clockinModal', false, action=url_for('settings.clock_in_rule'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Clock in', 'Whether people must clock in before using the app', 'clock', '#0f766e') }}
+    {{ modal_head('Clock in', 'Before using the app', 'clock', '#0f766e') }}
     <div class="m-body grid gap-2">
       {% for value, title, text in [('', 'Optional', 'A reminder on the first page of the day; it can be closed.'),
                                     ('1', 'Required', 'Nobody can use the app until they have clocked in that day: a pop-up covers every page and takes them to Punch.')] %}
@@ -391,7 +391,7 @@
   {% if can_currency %}
   {% call modal('manufacturingModal', false, action=url_for('settings.manufacturing'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Manufacturing', 'Recipes, Make and the Production report', 'factory', '#0f766e') }}
+    {{ modal_head('Manufacturing', 'Recipes and production', 'factory', '#0f766e') }}
     <div class="m-body grid gap-2">
       {% for value, title, text in [('', 'We buy and sell', 'The app as it is: buy stock, sell it.'),
                                     ('1', 'We also make what we sell', 'Recipes (what one batch takes), Make (the inputs leave stock, what you made arrives at what it really cost) and the Production report.')] %}
@@ -467,7 +467,7 @@
   {% call modal('desktopModal', false, action=url_for('settings.desktop_give'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <input type="hidden" name="code" value="{{ desktop.next.id }}">
-    {{ modal_head('Give a code', 'It becomes theirs for good: it can\'t be taken back or given to someone else.', 'monitor', '#0f766e') }}
+    {{ modal_head('Give a code', 'For good: can\'t be undone', 'monitor', '#0f766e') }}
     <div class="m-body flex flex-col gap-3">
       <div class="{{ stat_row }}"><span>{{ _('Code') }}</span><b class="font-mono">••••-••••-••••-{{ desktop.next.last4 }}</b></div>
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Give to') }}</span>
@@ -531,7 +531,7 @@
   {% if business.offline_mode and current_user.has_role('admin') %}
   {% call modal('offlineModal', false, action=url_for('settings.offline_switch'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Working offline', 'One person at a time, in the desktop app', 'globe', '#0f766e') }}
+    {{ modal_head('Working offline', 'One person at a time', 'globe', '#0f766e') }}
     <div class="m-body grid gap-2">
       {% for value, title, text in [('', 'Fully online', 'Nobody can work offline.'),
                                     ('1', 'Allow working offline', 'Administrators, and the people you choose.')] %}
@@ -587,7 +587,7 @@
   {% if not locked and can_currency %}
   {% call modal('currencyModal', form.errors|length > 0, action=url_for('settings.currency'), size='narrow') %}
     {{ form.hidden_tag() }}
-    {{ modal_head('Currency', 'It can\'t be changed after this', 'cash', '#0f766e') }}
+    {{ modal_head('Currency', 'Can\'t be changed later', 'cash', '#0f766e') }}
     <div class="m-body flex flex-col gap-3.5">
       {{ field(form.currency, help='Every amount (prices, orders, expenses, salaries) will be in this currency. Currencies with cents, like USD or KES, take 2 decimals (12.50); RWF, UGX and BIF are whole numbers.') }}
       <label class="flex cursor-pointer items-start gap-2 text-[13px]">
