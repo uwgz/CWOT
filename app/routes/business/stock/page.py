@@ -34,10 +34,10 @@ class StockPage:
         self.user = user
         self.business_id = user.business_id
         self.search_text = clean_search_text(search_text)
-        # the dates of the purchases and movements listed (today, the last 7 … 365 days, or all time: the default),
+        # the dates of the purchases and movements listed (today, yesterday, the last 7 … 365 days, or all time; 30 days by default),
         # and, for administrators, only the purchases nobody has marked seen yet
-        self.period = day_period(period, "all")
-        self.start, self.end, self.period_text = day_range(self.period, default="all")
+        self.period = day_period(period)
+        self.start, self.end, self.period_text = day_range(self.period)
         self.unseen = bool(unseen) and user.has_role(Role.ADMIN)
         # every product with where it is kept, in 2 queries
         everything = (scoped(Product).options(selectinload(Product.places).joinedload(ProductLocation.location))

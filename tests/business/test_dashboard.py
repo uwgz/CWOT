@@ -23,8 +23,8 @@ def test_dashboard_shows_real_numbers(client, make_user, sign_in):
     assert [p.name for p in d["low"]] == ["Sugar 1kg"]
     assert d["watch"][0].name == "Sugar 1kg"
     assert d["payroll"]["staff_count"] == 1 and d["payroll"]["remaining"] == 300000
-    assert d["chart"]["sales"][-1] == 92000                       # the last 7 days: one point per day, today last
-    assert sum(d["chart"]["span"]) == 7 and d["group"] == "day"  # every day, quiet ones squeezed together
+    assert d["chart"]["sales"][-1] == 92000                       # the last 30 days: one point per day, today last
+    assert sum(d["chart"]["span"]) == 30 and d["group"] == "day"  # every day, quiet ones squeezed together
     assert ("Rent & utilities", 200000) in d["out_categories"]
     # Profit: 92,000 sales − 76,000 cost of the 2 bags − 200,000 rent
     assert d["gross"] == 16000 and d["profit"] == -184000

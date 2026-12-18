@@ -5,6 +5,8 @@ from datetime import date
 from sqlalchemy import func, or_
 from sqlalchemy.orm import joinedload
 
+from app.extensions import db
+
 from app.models import Role, Transaction
 from app.models.business.finance import KINDS as ALL_KINDS
 from app.models.business.finance import MONEY_IN_KINDS, MONEY_OUT_KINDS, NO_CASH_KINDS, money_in
@@ -26,14 +28,32 @@ TAB_KINDS = {"income": ("income",), "expense": ("expense",), "stock": ("stock",)
 TRANSACTIONS_LISTED = 200
 
 
+def entry_seen():
+    """An administrator has marked the entry seen: a sale's, purchase's or salary's entry by the sale, purchase or
+    salary itself (seen/services.tx_key), any other entry by itself. Negate it for the unseen ones."""
+    from sqlalchemy import and_, case
+
+    from app.models import SeenMark
+    from app.routes.business.seen.services import SOURCE_KIND
+
+    linked = [(and_(Transaction.source == source, Transaction.source_id.isnot(None)), kind)
+              for source, kind in SOURCE_KIND.items()]
+    kind = case(*linked, else_="transaction")
+    record = case((and_(Transaction.source.in_(list(SOURCE_KIND)), Transaction.source_id.isnot(None)),
+                   Transaction.source_id), else_=Transaction.id)
+    return (db.session.query(SeenMark.id).filter(SeenMark.business_id == Transaction.business_id,
+                                                  SeenMark.kind == kind, SeenMark.record_id == record).exists())
+
+
 class FinancePage:
-    def __init__(self, user, period=None, kind=None, search_text=""):
+    def __init__(self, user, period=None, kind=None, search_text="", unseen=False):
         self.user = user
         self.business_id = user.business_id
         self.is_admin = user.has_role(Role.ADMIN)     # managers don't see the cash
         self.period = day_period(period)
         self.kind = kind if kind in dict(KINDS) else "all"
         self.search_text = clean_search_text(search_text)
+        self.unseen = bool(unseen) and self.is_admin           # administrators: only what nobody has marked seen
         self.start, self.end, self.period_text = day_range(self.period)
         self._in_period = scoped(Transaction)
         if self.start:
@@ -84,6 +104,8 @@ class FinancePage:
         if not hasattr(self, "_listed_transactions"):
             listing = (self._in_period.filter(Transaction.kind.notin_(NO_CASH_KINDS)) if self.kind == "all"
                        else self._in_period.filter(Transaction.kind.in_(TAB_KINDS[self.kind])))
+            if self.unseen:
+                listing = listing.filter(~entry_seen())
             if self.search_text:
                 like = f"%{self.search_text}%"
                 listing = listing.filter(or_(Transaction.description.ilike(like), Transaction.party.ilike(like),
@@ -92,6 +114,13 @@ class FinancePage:
                                          .order_by(Transaction.occurred_on.desc(), Transaction.id.desc())
                                          .limit(TRANSACTIONS_LISTED).all())
         return self._listed_transactions
+
+    @property
+    def unseen_count(self):
+        """Entries in the dates (money that moved) nobody has marked seen: administrators' Unseen button."""
+        if not self.is_admin:
+            return 0
+        return self._in_period.filter(Transaction.kind.notin_(NO_CASH_KINDS), ~entry_seen()).count()
 
     @property
     def profit_and_loss(self):

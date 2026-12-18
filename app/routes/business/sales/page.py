@@ -43,10 +43,10 @@ class SalesPage:
         # sold below or above the set prices: administrators only
         self.price_filter = price_filter if self.is_admin and price_filter in PRICE_FILTERS else None
         self.step_filter = step_filter if step_filter in STEP_FILTERS else None
-        # the list's dates (today, the last 7 … 365 days, or all time: the default) and, for administrators, only the
+        # the list's dates (today, yesterday, the last 7 … 365 days, or all time; 30 days by default) and, for administrators, only the
         # orders nobody has marked seen yet
-        self.period = day_period(period, "all")
-        self.start, self.end, self.period_text = day_range(self.period, self.today, "all")
+        self.period = day_period(period)
+        self.start, self.end, self.period_text = day_range(self.period, self.today)
         self.unseen = bool(unseen) and self.is_admin
         figures = sales_figures(self.business_id, self.today)
         self.month_total = figures["month_total"]

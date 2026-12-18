@@ -11,10 +11,11 @@ from app.utils.periods import next_month_start
 from app.utils.tenant import for_business
 
 ALL = 0
-RANGES = [(1, "Today"), (7, "7 days"), (15, "15 days"), (30, "30 days"), (90, "90 days"), (120, "120 days"), (180, "180 days"),
+YESTERDAY = -1
+RANGES = [(1, "Today"), (YESTERDAY, "Yesterday"), (7, "7 days"), (15, "15 days"), (30, "30 days"), (90, "90 days"), (120, "120 days"), (180, "180 days"),
           (365, "365 days"), (ALL, "All time")]
 RANGE_KEYS = {k for k, _ in RANGES}
-DEFAULT_RANGE = 7
+DEFAULT_RANGE = 30
 
 
 def first_day(business_id):
@@ -32,6 +33,9 @@ def date_range(days, today, first=None):
     """(start, end_exclusive, previous_start, previous_end, label, compare text) for the last `days` days
     (today included), or from `first` for All time (nothing before it to compare with)."""
     end = today + timedelta(days=1)
+    if days == YESTERDAY:
+        day = today - timedelta(days=1)
+        return day, today, day - timedelta(days=1), day, f"Yesterday, {day:%b} {day.day}, {day.year}", "vs the day before"
     if days == ALL:
         start = min(first or today, today)
         return start, end, start, start, f"{start:%b} {start.day}, {start.year} – {today:%b} {today.day}, {today.year}", None

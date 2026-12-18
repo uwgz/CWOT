@@ -8,6 +8,7 @@ PALETTE = ["#3b82f6", "#f97316", "#10b981", "#a855f7", "#ef4444", "#0ea5e9", "#e
 
 # Inner SVG paths, drawn as 24×24 line icons in the current text colour
 ICONS = {
+    "filter": '<path d="M4 5h16l-6 8v5l-4 2v-7z"/>',
     # the platform menu (Businesses, Subscriptions, Personal, Blog, Subscribers, Announcements)
     "office": '<path d="M4 21V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v16"/><path d="M15 9h4a1 1 0 0 1 1 1v11"/><path d="M3 21h18"/><path d="M8 8h1M11 8h1M8 12h1M11 12h1M8 16h1M11 16h1"/>',
     "megaphone": '<path d="M3 10v4a1 1 0 0 0 1 1h2l5 4V5L6 9H4a1 1 0 0 0-1 1z"/><path d="M15 8.5a5 5 0 0 1 0 7"/><path d="M18 6a8.5 8.5 0 0 1 0 12"/>',

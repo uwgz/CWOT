@@ -5131,5 +5131,7 @@
   "That link no longer works. Subscribe again above.": "Ce lien ne fonctionne plus. Abonnez-vous à nouveau ci-dessus.",
   "Unseen": "Non vus",
   "Today, {date}": "Aujourd'hui, {date}",
-  "vs yesterday": "par rapport à hier"
+  "vs yesterday": "par rapport à hier",
+  "Yesterday, {date}": "Hier, {date}",
+  "vs the day before": "par rapport à la veille"
 }

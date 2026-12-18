@@ -86,7 +86,8 @@
 {%- endmacro %}
 
 {% macro chip(href, label, count=none, on=false) -%}
-<a href="{{ href }}" class="rounded-full border px-3 py-[5px] text-xs font-semibold no-underline
+{# a filter chip: not on phones (the filters are for a computer) #}
+<a href="{{ href }}" class="rounded-full border px-3 py-[5px] text-xs font-semibold no-underline max-sm:hidden
    {{ 'border-transparent bg-brand3-soft text-brand3-text' if on else 'border-line bg-surface text-muted hover:text-ink' }}">{{ label }}{% if count is not none %}<em class="ml-1.5 not-italic opacity-70">{{ count }}</em>{% endif %}</a>
 {%- endmacro %}
 
@@ -174,7 +175,8 @@ data-confirm="{{ in_page_language(question) }}" data-confirm-ok="{{ in_page_lang
 {# The date range menu (Finance, Orders, Stock): choices = [(key, label, href)], current = the chosen key; the range in
    words beside it. Closes on a tap outside, or Esc. #}
 {% macro period_menu(choices, current, text) -%}
-<div class="flex items-center gap-2">
+{# (not on phones: the filters are for a computer) #}
+<div class="flex items-center gap-2 max-sm:hidden">
   <details class="relative" data-range-menu>
     <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('Date range') }}">
       {{ icon('calendar') }}{% for key, label, href in choices if key == current %}{{ _(label) }}{% endfor %}
@@ -199,4 +201,27 @@ data-confirm="{{ in_page_language(question) }}" data-confirm-ok="{{ in_page_lang
   });
 })();
 </script>
+{%- endmacro %}
+
+
+{# A filter as a drop-down (Finance's kinds): choices = [(key, label, href, count)], current = the chosen key. #}
+{% macro filter_menu(choices, current, label='Filter') -%}
+<details class="relative max-sm:hidden" data-range-menu>
+  <summary class="btn h-[34px] cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _(label) }}">
+    {{ icon('filter') }}{% for key, name, href, n in choices if key == current %}{{ _(name) }}{% if n is not none %} <em class="not-italic opacity-60">{{ n }}</em>{% endif %}{% endfor %}
+    <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+  </summary>
+  <div class="absolute right-0 z-80 mt-2 w-52 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop">
+    {% for key, name, href, n in choices %}
+    <a href="{{ href }}" class="flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-[13px] no-underline hover:bg-hover {{ 'font-bold text-brand' if key == current else 'text-ink' }}">
+      <span>{{ _(name) }}</span><span class="flex items-center gap-1.5">{% if n is not none %}<em class="not-italic text-muted">{{ n }}</em>{% endif %}{% if key == current %}{{ icon('check') }}{% endif %}</span></a>
+    {% endfor %}
+  </div>
+</details>
+{%- endmacro %}
+
+{# Administrators: only what nobody has marked seen yet (the eye). Not on phones. #}
+{% macro unseen_button(href, on, count) -%}
+<a href="{{ href }}" class="inline-flex h-[34px] flex-none items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold no-underline max-sm:hidden [&_svg]:size-4 {{ 'border-ink bg-ink text-surface' if on else 'border-line text-muted hover:text-ink' }}"
+   aria-pressed="{{ 'true' if on else 'false' }}">{{ icon('eye_off') }}{{ _('Unseen') }}{% if count %} · {{ count }}{% endif %}</a>
 {%- endmacro %}

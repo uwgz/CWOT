@@ -249,7 +249,8 @@ def test_finance_periods_are_the_dashboards():
     start, end, label = day_range("7", today=date(2026, 12, 6))
     assert start == date(2026, 11, 30) and end == date(2026, 12, 7) and label == "Nov 30 – Dec 6, 2026"
     assert day_range("all", today=date(2026, 12, 6))[0] is None
-    assert day_range("this_month", today=date(2026, 12, 6))[0] == date(2026, 11, 30)
+    assert day_range("this_month", today=date(2026, 12, 6))[0] == date(2026, 11, 7)    # old links: 30 days
+    assert day_range("yesterday", today=date(2026, 12, 6))[:2] == (date(2026, 12, 5), date(2026, 12, 6))
 
 
 

@@ -1,5 +1,5 @@
 {% extends "business/base.html" %}
-{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, searchbox, chip, seg, seg_item, hint, link, seen_eye, delete_with_confirmation %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, bar_row, empty_state, searchbox, chip, seg, seg_item, hint, link, seen_eye, delete_with_confirmation, period_menu, filter_menu, unseen_button %}
 {% block content %}
 {% set cur = current_business.currency %}
 {% call page_head('Finance', 'Income, expenses and salary payments for ' ~ current_business.name) %}
@@ -10,31 +10,10 @@
   {% if is_admin %}<button type="button" class="btn btn-pri" data-open-modal="salaryModal" {% if not salary_staff %}disabled data-tip="Add team members first"{% endif %}>{{ icon('wallet') }}<span class="hidden wide:inline">Pay salary</span><span class="wide:hidden">Salary</span></button>{% endif %}
 {% endcall %}
 
-{# The date range: the same choices as the Dashboard (the last 7 … 365 days, or all time) #}
-<div class="mb-3 flex items-center gap-2">
-  <details class="relative" data-range-menu>
-    <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('Date range') }}">
-      {{ icon('calendar') }}{{ _(period_name) }}
-      <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-    </summary>
-    <div class="absolute left-0 z-80 mt-2 w-44 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop">
-      {% for key, label in periods %}
-      <a href="{{ url_for('finance.index', period=key, kind=None if kind == 'all' else kind, q=query_text or None) }}"
-         class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] no-underline hover:bg-hover {{ 'font-bold text-brand' if period == key else 'text-ink' }}">
-        {{ _(label) }}{% if period == key %}{{ icon('check') }}{% endif %}</a>
-      {% endfor %}
-    </div>
-  </details>
-  <span class="text-xs text-muted">{{ _(period_text) }}</span>
-  <script>
-  (function () {      // the list closes on a tap outside it, or Esc
-    const menu = document.querySelector('[data-range-menu]'); if (!menu || menu.dataset.ready) return;
-    menu.dataset.ready = '1';
-    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.open = false; });
-  })();
-  </script>
-</div>
+{# The date range: today, yesterday, the last 7 … 365 days, or all time (30 days when nothing is chosen) #}
+{% set pick = namespace(c=[]) %}
+{% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('finance.index', period=key, kind=None if kind == 'all' else kind, q=query_text or None, seen='no' if unseen else None))] %}{% endfor %}
+<div class="mb-3 max-sm:hidden">{{ period_menu(pick.c, period, period_text) }}</div>
 
 <div class="{{ kpis }}">
   {{ kpi('Income', 'arrow_down', totals.income.amount|short_amount, ' ' ~ cur, totals.income.count ~ ' entr' ~ ('y' if totals.income.count == 1 else 'ies'), 'good',
@@ -107,13 +86,14 @@
 
   <div class="card {{ span.s12 }}">
     {% call card_head('Transactions') %}
-      <div class="flex flex-wrap gap-1.5">
-        {% for key, label in kinds %}
-          {% set n = counts[key] %}
-          {{ chip(url_for('finance.index', period=period, kind=None if key == 'all' else key, q=query_text or None), label, n, kind == key) }}
-        {% endfor %}
+      {# the kinds in a drop-down, then the search, then (administrators) Unseen #}
+      <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+        {% set kinds_menu = namespace(c=[]) %}
+        {% for key, label in kinds %}{% set kinds_menu.c = kinds_menu.c + [(key, label, url_for('finance.index', period=period, kind=None if key == 'all' else key, q=query_text or None, seen='no' if unseen else None), counts[key])] %}{% endfor %}
+        {{ filter_menu(kinds_menu.c, kind, 'Type') }}
+        {{ searchbox(query_text, 'Search no., description, name…', 'Search transactions', {'period': period, 'kind': kind if kind != 'all' else none, 'seen': 'no' if unseen else none}) }}
+        {% if is_admin %}{{ unseen_button(url_for('finance.index', period=period, kind=None if kind == 'all' else kind, q=query_text or None, seen=None if unseen else 'no'), unseen, unseen_count) }}{% endif %}
       </div>
-      {{ searchbox(query_text, 'Search no., description, name…', 'Search transactions', {'period': period, 'kind': kind if kind != 'all' else none}) }}
     {% endcall %}
     {% if transactions %}
     <div class="tbl"><table>

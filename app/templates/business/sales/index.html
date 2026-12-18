@@ -5,8 +5,8 @@
 {% call page_head('Orders', _m('{n} orders in {month}', n=month_orders, month=month_label) ~ ' · ' ~ month_total|amount ~ ' ' ~ cur) %}
   {# the list's dates: today, the last 7 … 365 days, or all time #}
   {% set pick = namespace(c=[]) %}
-  {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('sales.index', period=None if key == 'all' else key, q=query_text or none, step=step_filter, price=price_filter, seen='no' if unseen else none))] %}{% endfor %}
-  {{ period_menu(pick.c, period, period_text if period != 'all' else '') }}
+  {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('sales.index', period=key, q=query_text or none, step=step_filter, price=price_filter, seen='no' if unseen else none))] %}{% endfor %}
+  {{ period_menu(pick.c, period, period_text) }}
   {% if is_admin %}<a class="btn" href="{{ url_for('partners.index') }}">{{ icon('handshake') }}{{ _('Partners') }}</a>{% endif %}
   <button type="button" class="btn btn-pri" data-open-modal="saleModal" data-sale-new {% if not products %}disabled data-tip="Add products in Stock first"{% endif %}>{{ icon('plus') }}{{ _('Create order') }}</button>
 {% endcall %}
@@ -23,29 +23,30 @@
 
 <div class="{{ grid }}">
   <div class="card {{ span.s8 }}">
-    {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter, 'period': period if period != 'all' else none, 'seen': 'no' if unseen else none}) }}{% endcall %}
+    {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter, 'period': period, 'seen': 'no' if unseen else none}) }}{% endcall %}
     {% set chip = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold no-underline' %}
-    <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px]" role="group" aria-label="{{ _('Status') }}">
-      <a href="{{ url_for('sales.index', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if not step_filter and not price_filter and not unseen else 'border-line text-muted hover:text-ink' }}">{{ _('All orders') }}</a>
-      <a href="{{ url_for('sales.index', step='open', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-brand bg-brand text-white' if step_filter == 'open' else 'border-line text-muted hover:text-ink' }}">{{ _('To deliver') }}{% if step_counts.open %} · {{ step_counts.open }}{% endif %}</a>
-      <a href="{{ url_for('sales.index', step='delivered', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-good bg-good text-white' if step_filter == 'delivered' else 'border-line text-muted hover:text-ink' }}">{{ _('Delivered') }}</a>
-      <a href="{{ url_for('sales.index', step='unpaid', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-warn bg-warn text-white' if step_filter == 'unpaid' else 'border-line text-warn hover:border-warn' }}">{{ _('Not paid') }}{% if step_counts.unpaid %} · {{ step_counts.unpaid }}{% endif %}</a>
+    {# the filters: on a computer only #}
+    <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px] max-sm:hidden" role="group" aria-label="{{ _('Status') }}">
+      <a href="{{ url_for('sales.index', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if not step_filter and not price_filter and not unseen else 'border-line text-muted hover:text-ink' }}">{{ _('All orders') }}</a>
+      <a href="{{ url_for('sales.index', step='open', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-brand bg-brand text-white' if step_filter == 'open' else 'border-line text-muted hover:text-ink' }}">{{ _('To deliver') }}{% if step_counts.open %} · {{ step_counts.open }}{% endif %}</a>
+      <a href="{{ url_for('sales.index', step='delivered', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-good bg-good text-white' if step_filter == 'delivered' else 'border-line text-muted hover:text-ink' }}">{{ _('Delivered') }}</a>
+      <a href="{{ url_for('sales.index', step='unpaid', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-warn bg-warn text-white' if step_filter == 'unpaid' else 'border-line text-warn hover:border-warn' }}">{{ _('Not paid') }}{% if step_counts.unpaid %} · {{ step_counts.unpaid }}{% endif %}</a>
     {% if is_admin %}
       {# administrators only: orders below or above the selling prices in Stock (the others don't see these) #}
       <span class="mx-1 h-5 w-px bg-line"></span>
-      <a href="{{ url_for('sales.index', price='under', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-bad bg-bad text-white' if price_filter == 'under' else 'border-line text-bad hover:border-bad' }}">
+      <a href="{{ url_for('sales.index', price='under', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-bad bg-bad text-white' if price_filter == 'under' else 'border-line text-bad hover:border-bad' }}">
         <span class="size-2 rounded-full {{ 'bg-white' if price_filter == 'under' else 'bg-bad' }}"></span>{{ _('Underpriced') }}</a>
-      <a href="{{ url_for('sales.index', price='over', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-sky-600 bg-sky-600 text-white' if price_filter == 'over' else 'border-line text-sky-600 hover:border-sky-600 dark:text-sky-400' }}">
+      <a href="{{ url_for('sales.index', price='over', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-sky-600 bg-sky-600 text-white' if price_filter == 'over' else 'border-line text-sky-600 hover:border-sky-600 dark:text-sky-400' }}">
         <span class="size-2 rounded-full {{ 'bg-white' if price_filter == 'over' else 'bg-sky-500' }}"></span>{{ _('Overpriced') }}</a>
       {# administrators: the orders nobody has marked seen yet (the eye) #}
-      <a href="{{ url_for('sales.index', seen='no', period=None if period == 'all' else period, q=query_text or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if unseen else 'border-line text-muted hover:text-ink' }}">
+      <a href="{{ url_for('sales.index', seen='no', period=period, q=query_text or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if unseen else 'border-line text-muted hover:text-ink' }}">
         {{ icon('eye_off') }}{{ _('Unseen') }}{% if step_counts.unseen %} · {{ step_counts.unseen }}{% endif %}</a>
     {% endif %}
     </div>
     {% if sales %}
     {% set step_tone = {"received": "bg-sky-500/10 text-sky-700 dark:text-sky-300", "picked": "bg-violet-500/10 text-violet-700 dark:text-violet-300",
                         "on_the_way": "bg-warn-soft text-warn", "delivered": "bg-good-soft text-good"} %}
-    {% set kept = {'q': query_text, 'step': step_filter, 'price': price_filter, 'period': period if period != 'all' else none, 'seen': 'no' if unseen else none} %}
+    {% set kept = {'q': query_text, 'step': step_filter, 'price': price_filter, 'period': period, 'seen': 'no' if unseen else none} %}
     <div class="tbl"><table>
       <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Order #') }}</th><th>{{ _('Customer') }}</th><th>{{ _('Items') }}</th><th>{{ _('Status') }}</th><th class="num">{{ _('Amount') }} ({{ cur }})</th><th><span class="sr-only">{{ _('Actions') }}</span></th></tr></thead>
       <tbody>

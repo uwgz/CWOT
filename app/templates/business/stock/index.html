@@ -1,6 +1,6 @@
 {% extends "business/base.html" %}
 {% from "_form.html" import one_field_modal %}
-{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation, period_menu %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation, period_menu, unseen_button %}
 {# ⋮ › Description: anyone writes the first one, only administrators change it (one per product: every line of the SKU) #}
 {% macro description_button(p, purchase=none) -%}
 <button type="button" class="icon-btn" data-open-modal="descriptionModal" data-menu-label="{{ _('Description') }}"
@@ -35,8 +35,8 @@
 {% call page_head('Stock', products|length ~ ' item' ~ ('' if products|length == 1 else 's') ~ ' · total value ' ~ stock_value|amount ~ ' ' ~ cur) %}
   {# the dates of the purchases and movements listed: today, the last 7 … 365 days, or all time #}
   {% set pick = namespace(c=[]) %}
-  {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('stock.index', period=None if key == 'all' else key, q=query_text or none, seen='no' if unseen else none))] %}{% endfor %}
-  {{ period_menu(pick.c, period, period_text if period != 'all' else '') }}
+  {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('stock.index', period=key, q=query_text or none, seen='no' if unseen else none))] %}{% endfor %}
+  {{ period_menu(pick.c, period, period_text) }}
   {% if can_rent %}<button type="button" class="btn" data-open-modal="rentalModal" data-rental="" data-tip="Rental property, or equipment the business uses to work: owned for years, not an expense">{{ icon('key') }}Property</button>{% endif %}
   {% if can_manage %}<button type="button" class="btn btn-pri" data-open-modal="buyModal" data-buy-product="">{{ icon('cart') }}Buy stock</button>{% endif %}
 {% endcall %}
@@ -172,13 +172,9 @@
 
   <div class="card scroll-mt-24 {{ span.s12 }}" id="purchases">
     {% call card_head('Purchases') %}
-      <div class="flex flex-wrap items-center justify-end gap-2">
-        {% if is_admin %}{# administrators: the purchases nobody has marked seen yet (the eye) #}
-        <a href="{{ url_for('stock.index', seen=none if unseen else 'no', period=None if period == 'all' else period, q=query_text or none) }}#purchases"
-           class="inline-flex h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold no-underline [&_svg]:size-4 {{ 'border-ink bg-ink text-surface' if unseen else 'border-line text-muted hover:text-ink' }}"
-           aria-pressed="{{ 'true' if unseen else 'false' }}">{{ icon('eye_off') }}{{ _('Unseen') }}{% if unseen_count %} · {{ unseen_count }}{% endif %}</a>
-        {% endif %}
-        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period if period != 'all' else none, 'seen': 'no' if unseen else none}) }}
+      <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period, 'seen': 'no' if unseen else none}) }}
+        {% if is_admin %}{{ unseen_button(url_for('stock.index', seen=none if unseen else 'no', period=period, q=query_text or none) ~ '#purchases', unseen, unseen_count) }}{% endif %}
       </div>
     {% endcall %}
     {% if purchases %}
