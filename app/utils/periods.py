@@ -36,23 +36,25 @@ def period_range(key, today=None):
     return start, next_month_start(today), f"{start:%B %Y}"
 
 
-# Finance: the same choices as the Dashboard (the last 7 … 365 days, today included, or all time)
-DAY_PERIODS = [("7", "7 days"), ("15", "15 days"), ("30", "30 days"), ("90", "90 days"), ("120", "120 days"),
+# Finance, Orders and Stock: the same choices as the Dashboard (today, the last 7 … 365 days with today, or all time)
+DAY_PERIODS = [("1", "Today"), ("7", "7 days"), ("15", "15 days"), ("30", "30 days"), ("90", "90 days"), ("120", "120 days"),
                ("180", "180 days"), ("365", "365 days"), ("all", "All time")]
 DEFAULT_DAYS = "7"
 
 
-def day_period(key):
+def day_period(key, default=DEFAULT_DAYS):
     """The key asked for if it is one of DAY_PERIODS, else the default (old links such as this_month too)."""
-    return key if key in dict(DAY_PERIODS) else DEFAULT_DAYS
+    return key if key in dict(DAY_PERIODS) else default
 
 
-def day_range(key, today=None):
+def day_range(key, today=None, default=DEFAULT_DAYS):
     """(start, end_exclusive, label) for the last N days, today included; (None, None, "All time") for all."""
     today = today or date.today()
-    key = day_period(key)
+    key = day_period(key, default)
     if key == "all":
         return None, None, "All time"
+    if key == "1":
+        return today, today + timedelta(days=1), f"Today, {today:%b} {today.day}, {today.year}"
     start = today - timedelta(days=int(key) - 1)
     since = f"{start:%b} {start.day}" + (f", {start.year}" if start.year != today.year else "")
     return start, today + timedelta(days=1), f"{since} – {today:%b} {today.day}, {today.year}"

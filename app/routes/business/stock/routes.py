@@ -7,6 +7,7 @@ from app.extensions import db
 from app.models import Location, Product, RentalItem, Role, StockMovement
 from app.routes.business.stock import bp, locations
 from app.routes.business.seen.services import marks
+from app.utils.periods import DAY_PERIODS
 from app.routes.business.stock.page import LOCATIONS_SHOWN, StockPage
 from app.routes.business.stock.forms import BuyStockForm, LocationForm, MinimumForm, MoveForm, PriceForm, PurchaseEditForm
 from app.routes.business.stock.services import (StockError, buy_stock, delete_product, delete_purchase, products_with_history,
@@ -82,7 +83,8 @@ def _returns(purchases, error=None, movement=None):
 def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit_product=None, status=200,
             purchase_form=None, edit_purchase=None, move_form=None, location_form=None, rental_form=None,
             return_error=None, return_purchase=None):
-    page = StockPage(current_user, search_text=request.args.get("q"))
+    page = StockPage(current_user, search_text=request.args.get("q"), period=request.args.get("period"),
+                     unseen=request.args.get("seen") == "no")
     products, places, purchases = page.products, page.locations, page.listed_purchases
     buy_form = buy_form or BuyStockForm(formdata=None)
     rentals, rental_stats = overview(current_user.business_id)
@@ -116,6 +118,8 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         edit_product=edit_product,
         can_manage=current_user.has_role(MANAGE_ROLE),
         is_admin=current_user.has_role(EDIT_ROLE),
+        period=page.period, period_text=page.period_text, periods=DAY_PERIODS, unseen=page.unseen,
+        unseen_count=page.unseen_purchases,
         can_photo=current_user.has_role(Role.MANAGER),     # product photos: managers and administrators (photos.py)
         pricing=pricing_settings(current_user.business) if current_user.has_role(EDIT_ROLE) else None,
         tax_rates=_tax_rates() if current_user.has_role(EDIT_ROLE) and current_user.business.company.vat_registered else [],

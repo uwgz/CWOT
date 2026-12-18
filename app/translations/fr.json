@@ -5128,5 +5128,8 @@
   "You get this because you subscribed on the CountWell One blog. Don't want these emails? Unsubscribe with one click: {link}": "Vous recevez ceci car vous vous êtes abonné sur le blog de CountWell One. Vous ne voulez plus ces e-mails ? Désabonnez-vous en un clic : {link}",
   "You are subscribed: we sent you a welcome email. New stories come to your inbox.": "Vous êtes abonné : nous vous avons envoyé un e-mail de bienvenue. Les nouvelles histoires arrivent dans votre boîte de réception.",
   "You are already subscribed.": "Vous êtes déjà abonné.",
-  "That link no longer works. Subscribe again above.": "Ce lien ne fonctionne plus. Abonnez-vous à nouveau ci-dessus."
+  "That link no longer works. Subscribe again above.": "Ce lien ne fonctionne plus. Abonnez-vous à nouveau ci-dessus.",
+  "Unseen": "Non vus",
+  "Today, {date}": "Aujourd'hui, {date}",
+  "vs yesterday": "par rapport à hier"
 }

@@ -7,6 +7,7 @@ from app.models import Product, ProductLocation, Role, StockMovement
 from app.utils.search import clean_search_text
 from app.routes.business.stock import locations
 from app.routes.business.stock.services import products_with_history
+from app.utils.periods import day_period, day_range
 from app.utils.tenant import scoped
 
 PURCHASES_LISTED = 100
@@ -16,14 +17,28 @@ RECENT_MOVEMENTS = 100      # 10 shown, Show 10 more for the rest
 DELETE_PRODUCT_ROLE = Role.ADMIN
 
 
+def purchase_seen():
+    """An administrator has marked the purchase seen (StockMovement rows; negate it for the unseen ones)."""
+    from app.models import SeenMark
+
+    return (db.session.query(SeenMark.id).filter(SeenMark.business_id == StockMovement.business_id,
+                                                  SeenMark.kind == "purchase", SeenMark.record_id == StockMovement.id)
+            .exists())
+
+
 class StockPage:
     """The Stock page for one person: every product with where it is kept, the value of the stock, what is low,
     what is waiting in Bulk H/W, every location, the recent movements and the purchases (searched)."""
 
-    def __init__(self, user, search_text=""):
+    def __init__(self, user, search_text="", period=None, unseen=False):
         self.user = user
         self.business_id = user.business_id
         self.search_text = clean_search_text(search_text)
+        # the dates of the purchases and movements listed (today, the last 7 … 365 days, or all time: the default),
+        # and, for administrators, only the purchases nobody has marked seen yet
+        self.period = day_period(period, "all")
+        self.start, self.end, self.period_text = day_range(self.period, default="all")
+        self.unseen = bool(unseen) and user.has_role(Role.ADMIN)
         # every product with where it is kept, in 2 queries
         everything = (scoped(Product).options(selectinload(Product.places).joinedload(ProductLocation.location))
                       .order_by(Product.name).all())
@@ -73,8 +88,10 @@ class StockPage:
 
     @property
     def recent_movements(self):
-        return (scoped(StockMovement).join(Product)
-                .options(contains_eager(StockMovement.product), joinedload(StockMovement.user))
+        listing = scoped(StockMovement).join(Product)
+        if self.start is not None:
+            listing = listing.filter(StockMovement.occurred_on >= self.start, StockMovement.occurred_on < self.end)
+        return (listing.options(contains_eager(StockMovement.product), joinedload(StockMovement.user))
                 .order_by(StockMovement.created_at.desc()).limit(RECENT_MOVEMENTS).all())
 
     @property
@@ -86,6 +103,10 @@ class StockPage:
         """The newest purchases and opening stock, searched by product, code, notes or number."""
         if not hasattr(self, "_listed_purchases"):
             listing = scoped(StockMovement).join(Product).filter(StockMovement.kind.in_(("purchase", "opening")))
+            if self.start is not None:
+                listing = listing.filter(StockMovement.occurred_on >= self.start, StockMovement.occurred_on < self.end)
+            if self.unseen:
+                listing = listing.filter(~purchase_seen())
             if self.search_text:
                 like = f"%{self.search_text}%"
                 listing = listing.filter(Product.name.ilike(like) | Product.sku.ilike(like)
@@ -95,6 +116,16 @@ class StockPage:
                                       .order_by(StockMovement.occurred_on.desc(), StockMovement.id.desc())
                                       .limit(PURCHASES_LISTED).all())
         return self._listed_purchases
+
+    @property
+    def unseen_purchases(self):
+        """How many purchases (within the dates) nobody has marked seen yet: administrators' Unseen button."""
+        if not self.user.has_role(Role.ADMIN):
+            return 0
+        listing = scoped(StockMovement).filter(StockMovement.kind.in_(("purchase", "opening")), ~purchase_seen())
+        if self.start is not None:
+            listing = listing.filter(StockMovement.occurred_on >= self.start, StockMovement.occurred_on < self.end)
+        return listing.count()
 
     @property
     def deletable_product_ids(self):

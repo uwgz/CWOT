@@ -11,7 +11,7 @@ from app.utils.periods import next_month_start
 from app.utils.tenant import for_business
 
 ALL = 0
-RANGES = [(7, "7 days"), (15, "15 days"), (30, "30 days"), (90, "90 days"), (120, "120 days"), (180, "180 days"),
+RANGES = [(1, "Today"), (7, "7 days"), (15, "15 days"), (30, "30 days"), (90, "90 days"), (120, "120 days"), (180, "180 days"),
           (365, "365 days"), (ALL, "All time")]
 RANGE_KEYS = {k for k, _ in RANGES}
 DEFAULT_RANGE = 7
@@ -39,6 +39,8 @@ def date_range(days, today, first=None):
     prev_start = start - timedelta(days=days)
     since = f"{start:%b} {start.day}" + (f", {start.year}" if start.year != today.year else "")
     label = f"{since} – {today:%b} {today.day}, {today.year}"
+    if days == 1:
+        return start, end, prev_start, start, f"Today, {today:%b} {today.day}, {today.year}", "vs yesterday"
     return start, end, prev_start, start, label, f"vs previous {days} days"
 
 

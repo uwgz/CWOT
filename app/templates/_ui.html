@@ -169,3 +169,34 @@ data-confirm="{{ in_page_language(question) }}" data-confirm-ok="{{ in_page_lang
   <span class="flex dark:hidden">{{ icon('moon') }}</span><span class="hidden dark:flex">{{ icon('sun') }}</span>
 </button>
 {%- endmacro %}
+
+
+{# The date range menu (Finance, Orders, Stock): choices = [(key, label, href)], current = the chosen key; the range in
+   words beside it. Closes on a tap outside, or Esc. #}
+{% macro period_menu(choices, current, text) -%}
+<div class="flex items-center gap-2">
+  <details class="relative" data-range-menu>
+    <summary class="btn cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('Date range') }}">
+      {{ icon('calendar') }}{% for key, label, href in choices if key == current %}{{ _(label) }}{% endfor %}
+      <svg viewBox="0 0 24 24" class="size-3.5 opacity-60" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </summary>
+    <div class="absolute left-0 z-80 mt-2 w-44 rounded-xl border border-line bg-surface p-1 text-ink shadow-pop">
+      {% for key, label, href in choices %}
+      <a href="{{ href }}" class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[13px] no-underline hover:bg-hover {{ 'font-bold text-brand' if key == current else 'text-ink' }}">
+        {{ _(label) }}{% if key == current %}{{ icon('check') }}{% endif %}</a>
+      {% endfor %}
+    </div>
+  </details>
+  {% if text %}<span class="text-xs text-muted max-sm:hidden">{{ _(text) }}</span>{% endif %}
+</div>
+<script>
+(function () {
+  document.querySelectorAll('[data-range-menu]').forEach(menu => {
+    if (menu.dataset.ready) return;
+    menu.dataset.ready = '1';
+    document.addEventListener('click', e => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') menu.open = false; });
+  });
+})();
+</script>
+{%- endmacro %}

@@ -10,6 +10,7 @@ from app.extensions import db
 from app.models import Location, Product, Role, StockMovement, Transaction
 from app.routes.business.sales import bp
 from app.routes.business.sales.forms import PaymentForm, SaleForm
+from app.utils.periods import DAY_PERIODS
 from app.routes.business.sales.page import SalesPage
 from app.routes.business.sales.orders import check_pay, set_customer, set_status, start
 from app.routes.business.sales.services import (SaleError, delete_payment, delete_sale, parse_lines, record_payment, record_sale, sale_payments, update_sale)
@@ -60,7 +61,8 @@ def _tell_admins_about_price(sale):
 def _render(form=None, open_modal=None, lines=None, line_error=None, status=200, edit_sale=None, payment_form=None,
             pay_sale=None, return_error=None, return_sale=None):
     page = SalesPage(current_user, search_text=request.args.get("q"), price_filter=request.args.get("price"),
-                     step_filter=request.args.get("step"))
+                     step_filter=request.args.get("step"), period=request.args.get("period"),
+                     unseen=request.args.get("seen") == "no")
     sales = page.listed_sales
     products = page.products_for_sale
     from app.models import Partner
@@ -71,6 +73,7 @@ def _render(form=None, open_modal=None, lines=None, line_error=None, status=200,
         page_title="Orders",
         page_detail=f"{page.month_orders} order{'' if page.month_orders == 1 else 's'} this month",
         step_filter=page.step_filter, step_counts=page.step_counts, statuses=STATUSES,
+        period=page.period, period_text=page.period_text, periods=DAY_PERIODS, unseen=page.unseen,
         partners_json=[{"id": p.id, "name": p.name, "address": p.address or "", "email": p.email or "",
                         "phone": p.phone or ""} for p in partners],
         sales=sales,
@@ -342,7 +345,8 @@ def customer(ref):
 def _kept_filters():
     """Back to the list as it was (search and filters)."""
     return {k: v for k, v in (("q", request.form.get("q")), ("step", request.form.get("step")),
-                              ("price", request.form.get("price"))) if v}
+                              ("price", request.form.get("price")), ("period", request.form.get("period")),
+                              ("seen", request.form.get("seen"))) if v}
 
 
 # ---------------------------------------------------------------- payments for pending sales

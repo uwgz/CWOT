@@ -4,9 +4,10 @@ from datetime import date, timedelta
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models import Partner, Product, Role, Sale, SaleItem
+from app.models import Partner, Product, Role, Sale, SaleItem, SeenMark
 from app.routes.business.sales.services import pending_sales, sales_figures
 from app.utils.money import percentage_of
+from app.utils.periods import day_period, day_range
 from app.utils.search import clean_search_text
 from app.utils.tenant import scoped
 
@@ -23,11 +24,17 @@ def has_line_sold_off_price(how):
     return db.session.query(SaleItem.id).filter(SaleItem.sale_id == Sale.id, off_price).exists()
 
 
+def not_seen_yet():
+    """An administrator has marked the order seen (Sale rows; negate it for the unseen ones)."""
+    return (db.session.query(SeenMark.id).filter(SeenMark.business_id == Sale.business_id, SeenMark.kind == "sale",
+                                                  SeenMark.record_id == Sale.id).exists())
+
+
 class SalesPage:
     """The list (searched; administrators: filtered by price), this month against the same days of last month,
     today, the average order and top customers and products, after returns."""
 
-    def __init__(self, user, search_text="", price_filter=None, today=None, step_filter=None):
+    def __init__(self, user, search_text="", price_filter=None, today=None, step_filter=None, period=None, unseen=False):
         self.user = user
         self.business_id = user.business_id
         self.today = today or date.today()
@@ -36,6 +43,11 @@ class SalesPage:
         # sold below or above the set prices: administrators only
         self.price_filter = price_filter if self.is_admin and price_filter in PRICE_FILTERS else None
         self.step_filter = step_filter if step_filter in STEP_FILTERS else None
+        # the list's dates (today, the last 7 … 365 days, or all time: the default) and, for administrators, only the
+        # orders nobody has marked seen yet
+        self.period = day_period(period, "all")
+        self.start, self.end, self.period_text = day_range(self.period, self.today, "all")
+        self.unseen = bool(unseen) and self.is_admin
         figures = sales_figures(self.business_id, self.today)
         self.month_total = figures["month_total"]
         self.month_orders = figures["month_orders"]
@@ -72,6 +84,10 @@ class SalesPage:
         """The newest sales, searched by customer, notes or number, and filtered by price for administrators."""
         if not hasattr(self, "_listed_sales"):
             listing = scoped(Sale)
+            if self.start is not None:
+                listing = listing.filter(Sale.sold_on >= self.start, Sale.sold_on < self.end)
+            if self.unseen:
+                listing = listing.filter(~not_seen_yet())
             if self.price_filter == "under":
                 listing = listing.filter(has_line_sold_off_price("under"))
             elif self.price_filter == "over":
@@ -93,9 +109,13 @@ class SalesPage:
     @property
     def step_counts(self):
         """{"open": deliveries on their way to being delivered, "unpaid": orders with money still to come}."""
-        open_ = scoped(Sale).filter(Sale.status.isnot(None), Sale.status != "delivered").count()
-        unpaid = scoped(Sale).filter(Sale.paid_amount < Sale.total).count()
-        return {"open": open_, "unpaid": unpaid}
+        dated = scoped(Sale)
+        if self.start is not None:                     # counted within the dates chosen, like the list
+            dated = dated.filter(Sale.sold_on >= self.start, Sale.sold_on < self.end)
+        open_ = dated.filter(Sale.status.isnot(None), Sale.status != "delivered").count()
+        unpaid = dated.filter(Sale.paid_amount < Sale.total).count()
+        unseen = dated.filter(~not_seen_yet()).count() if self.is_admin else 0
+        return {"open": open_, "unpaid": unpaid, "unseen": unseen}
 
     @property
     def products_for_sale(self):
