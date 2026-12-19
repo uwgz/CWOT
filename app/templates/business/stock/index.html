@@ -71,7 +71,7 @@
       <tbody data-more="stock" id="stockItems" data-filter-none="{{ _('No item matches.') }}">
       {% for p in products %}
         <tr data-more-item data-tip="{{ p.name }} · {{ p.sku }} · stock value {{ p.stock_value|amount }} {{ cur }}">
-          <td><b>{{ p.name }}</b>{% if p.made %} <span class="rounded-full bg-brand-soft px-1.5 py-px align-middle text-[10px] font-semibold text-brand" data-tip="{{ _('Made here (Manufacture), not bought') }}">{{ _('Made') }}</span>{% endif %}{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
+          <td><b>{{ p.base_name }}</b>{% if p.variant %} <b class="text-brand">{{ p.variant }}</b>{% endif %}{% if p.made %} <span class="rounded-full bg-brand-soft px-1.5 py-px align-middle text-[10px] font-semibold text-brand" data-tip="{{ _('Made here (Manufacture), not bought') }}">{{ _('Made') }}</span>{% endif %}{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
           <td class="num">{{ p.quantity|money }}{% if p.is_low %} <span class="ml-1">{{ badge('Low', 'low') }}</span>{% endif %}</td>
           <td>{% set where = p.where %}
             <div class="flex max-w-[260px] flex-wrap gap-1" data-tip="{% for loc, n in where %}{{ loc.name }}: {{ n|money }}{% if not loop.last %} · {% endif %}{% else %}Nowhere: none in stock{% endfor %}">
@@ -187,7 +187,7 @@
         <tr>
           <td>{{ m.occurred_on|short_date }}</td>
           <td class="font-mono text-xs whitespace-nowrap text-muted">{{ m.txn_no or '—' }}</td>
-          <td><b>{{ m.product.name }}</b>{% if m.product.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ m.product.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}{% if m.kind == 'opening' %} <span class="{{ hint }}">· opening stock</span>{% endif %}</td>
+          <td><b>{{ m.product.base_name }}</b>{% if m.product.variant %} <b class="text-brand">{{ m.product.variant }}</b>{% endif %}{% if m.product.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ m.product.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}{% if m.kind == 'opening' %} <span class="{{ hint }}">· opening stock</span>{% endif %}</td>
           <td class="num">{{ m.quantity|money }}{% set back = purchase_returns.get(m.id) %}{% if back %}<span class="block text-[11px] font-semibold text-bad" data-tip="{{ back.numbers|join(', ') }} · {{ _('money back') }} {{ back.refund|amount }} {{ cur }}">{{ _m('{n} sent back', n=back.quantity|money) }}</span>{% endif %}</td>
           <td class="num">{{ m.unit_cost|amount }}</td>
           <td class="num"><b>{{ m.total_cost|amount }}</b></td>
@@ -217,7 +217,7 @@
             <button type="button" class="icon-btn" data-open-modal="proofModal" data-menu-label="{{ _('Proof') }}"
                     data-proof='{{ {"url": url_for("proofs.list_proofs", kind="purchase", record_id=m.id), "title": m.txn_no or m.product.name}|tojson }}'>{{ icon('proof') }}</button>
             {% if is_admin %}<button type="button" class="icon-btn" data-open-modal="renameModal" data-menu-label="{{ _('Rename item') }}"
-                    data-edit-url="{{ url_for('stock.rename_product', ref=m.product.ref) }}" data-edit-value="{{ m.product.name }}"
+                    data-edit-url="{{ url_for('stock.rename_product', ref=m.product.ref) }}" data-edit-value="{{ m.product.base_name }}" data-rename-variant="{{ m.product.variant or '' }}"
                     data-edit-label="SKU {{ m.product.sku }}" data-rename-purchase="{{ m.id }}">{{ icon('rename') }}</button>
             <button type="button" class="icon-btn" data-open-modal="purchaseModal" aria-label="Edit purchase" data-menu-label="{{ _('Edit') }}"
                     data-tip="Edit or delete this purchase"

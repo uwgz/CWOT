@@ -67,7 +67,7 @@ def add_missing_indexes(database=None):
 
 def product_names_per_kind(database=None):
     """A made product may share a bought one's name (Manufacture): the products' name rule becomes (business, name,
-    made) on a database made before it. Products from before have no "made": they were bought. PostgreSQL only."""
+    made) on a database made before it. (A type is part of the name: "Cement Type 1".) Products from before have no "made": they were bought. PostgreSQL only."""
     db = database or _business_db
     if db.engine.dialect.name != "postgresql":
         return False
@@ -85,7 +85,7 @@ def product_names_per_kind(database=None):
 
 
 # Raise it when a table, column or index is added: the first request after a deploy then adds it.
-SCHEMA_VERSION = "2026-12-18d"
+SCHEMA_VERSION = "2026-12-18e"
 _checked = False
 
 

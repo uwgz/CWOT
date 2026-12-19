@@ -33,6 +33,9 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     stock_cost = db.Column(db.BigInteger, nullable=False, default=0)   # weighted average cost of what's in stock (costing.py)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     made = db.Column(db.Boolean, default=False)   # made here (a recipe's product): never bought (empty = bought)
+    # its type (Cement Type 1, Cement Type 2): set by an administrator in Rename item; may be empty. It is part of the
+    # name ("name" = base name + " " + type), so it shows wherever the product does; Stock and Purchases show it in blue
+    variant = db.Column(db.String(60))
     # a made product's twin at another selling price ("Bread [D]", its own SKU): the same recipe, made later
     copy_of_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="SET NULL"), index=True)
     # What it is, in words: the names it goes by in other regions or languages (Purchases › ⋮ › Description)
@@ -52,6 +55,18 @@ class Product(TenantMixin, TimestampMixin, db.Model):
         """First 4 letters of the name in capitals ('Rice 50kg' -> 'RICE', 'Oil' -> 'OILX')."""
         letters = re.sub(r"[^A-Za-z]", "", name or "").upper()
         return (letters[:4] or "ITEM").ljust(4, "X")
+
+    @property
+    def base_name(self):
+        """The name without its type ("Cement" of "Cement Type 1")."""
+        if self.variant and (self.name or "").endswith(" " + self.variant):
+            return self.name[: -len(self.variant) - 1]
+        return self.name
+
+    @staticmethod
+    def join_name(base, variant):
+        """The full name: "Cement" + "Type 1" = "Cement Type 1"."""
+        return f"{base} {variant}" if variant else base
 
     @property
     def ref(self):

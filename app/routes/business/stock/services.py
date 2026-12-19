@@ -30,7 +30,8 @@ def generate_sku(business_id, name):
 
 
 def find_product_by_name(business_id, name, made=False):
-    """The bought product of that name (made=True: the made one). A made product and a bought one may share a name."""
+    """The bought product of that (full) name (made=True: the made one). A made product and a bought one may share a
+    name. A type is part of the name ("Cement Type 1"), so two types of one product are two names."""
     return for_business(Product, business_id).filter(func.lower(Product.name) == name.strip().lower(),
                                                      func.coalesce(Product.made, False).is_(bool(made))).first()
 

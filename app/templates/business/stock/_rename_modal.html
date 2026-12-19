@@ -1,13 +1,18 @@
-{# ⋮ › Rename item (Purchases): the product's name changes everywhere; its SKU stays the same #}
+{# ⋮ › Rename item (Purchases): the product's name and type change everywhere; its SKU stays the same. The type tells
+   apart products of the same name (Cement · Type 1, Cement · Type 2); it may be empty. #}
 {% from "_form.html" import modal, modal_head, label_cls %}
 {% call modal('renameModal', false, action='', size='narrow', attrs='data-loading="Saving…" data-edit-form id="renameForm"', stay=True) %}
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
   <input type="hidden" name="purchase" id="renamePurchase" value="">
-  {{ modal_head('Rename item', 'The SKU stays the same', 'edit', '#0ea5e9') }}
+  {{ modal_head('Rename item', 'Name and type · the SKU stays', 'edit', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-2">
     <div class="text-xs text-muted" data-edit-label></div>
-    <label for="renameName" class="{{ label_cls }}">{{ _('New name') }}</label>
-    <input class="input" id="renameName" name="name" maxlength="120" required autocomplete="off" data-edit-input>
+    <div class="grid grid-cols-[1fr_150px] gap-2">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('New name') }}</span>
+        <input class="input" id="renameName" name="name" maxlength="120" required autocomplete="off" data-edit-input></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Type') }} <span class="font-normal text-faint">({{ _('optional') }})</span></span>
+        <input class="input text-brand" id="renameVariant" name="variant" maxlength="60" autocomplete="off" placeholder="{{ _('e.g. Type 1') }}"></label>
+    </div>
     <p class="text-xs text-faint">{{ _('Past orders keep the old name.') }}</p>
   </div>
   <div class="m-foot">
@@ -19,5 +24,6 @@
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-rename-purchase]'); if (!b) return;
   const box = document.getElementById('renamePurchase'); if (box) box.value = b.dataset.renamePurchase;
+  const type = document.getElementById('renameVariant'); if (type) type.value = b.dataset.renameVariant || '';
 }, true);
 </script>

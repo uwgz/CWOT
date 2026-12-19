@@ -366,7 +366,7 @@ def stock():
         "waiting": [{"id": p.id, "name": p.name, "sku": p.sku, "quantity": n, "unit": p.unit, "place": loc.name,
                      "place_id": loc.id}
                     for p, loc, n in page.waiting_in_bulk],
-        "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "quantity": p.quantity, "unit": p.unit,
+        "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "base_name": p.base_name, "variant": p.variant or "", "quantity": p.quantity, "unit": p.unit,
                       "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "made": bool(p.made), "price": _mj(p.selling_price), "low": p.is_low,
                       "tax": p.tax_rate_id, "description": p.description or "",
                       "deletable": p.id in deletable,
@@ -383,6 +383,7 @@ def stock():
         "purchases": [{"id": m.id, "product_id": m.product_id, "seen": _seen(seen, "purchase", m.id),
                        "photos": [ph["code"] for ph in photos.get(m.product_id, [])],
                        "date": m.occurred_on.isoformat(), "number": m.txn_no or "", "name": m.product.name,
+                       "base_name": m.product.base_name, "variant": m.product.variant or "",
                        "product_ref": m.product.ref, "description": m.product.description or "",
                        "sku": m.product.sku, "quantity": m.quantity, "cost": _mj(m.unit_cost), "total": _mj(m.total_cost),
                        "notes": m.note or "", "by": m.user.full_name if m.user else "",

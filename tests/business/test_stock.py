@@ -177,3 +177,34 @@ def test_managers_add_and_remove_product_photos_too(client, make_user, sign_in):
     first = res.get_json()["photos"][0]
     assert client.post(first["url"].replace(".jpg", "/delete")).get_json()["ok"]
     assert ProductPhoto.query.count() == 0
+
+
+B = "/kigaliretail"
+BUY = B + "/stock/buy"
+
+
+def test_rename_item_gives_a_type_and_two_products_may_share_a_name(client, make_user, sign_in):
+    from app.models import Product
+
+    make_user()
+    sign_in()
+    client.post(BUY, data=purchase(name="Cement", quantity="10", unit_cost="9000"))
+    client.post(BUY, data=purchase(name="Cement 2", quantity="5", unit_cost="9500"))
+    one, two = Product.query.filter_by(name="Cement").one(), Product.query.filter_by(name="Cement 2").one()
+    assert client.post(f"{B}/stock/{one.ref}/rename", data={"name": "Cement", "variant": "Type 1"}).status_code == 302
+    assert one.variant == "Type 1" and one.name == "Cement Type 1" and one.base_name == "Cement"   # part of the name
+    # the same name with another type: allowed; the same name and type: refused
+    res = client.post(f"{B}/stock/{two.ref}/rename", data={"name": "Cement", "variant": "type 1"}, follow_redirects=True)
+    assert b"Choose another name or type" in res.data and two.name == "Cement 2"
+    client.post(f"{B}/stock/{two.ref}/rename", data={"name": "Cement", "variant": "Type 2"})
+    assert (two.name, two.variant) == ("Cement Type 2", "Type 2") and two.sku != one.sku
+    page = client.get(B + "/stock/").get_data(as_text=True)
+    assert '<b>Cement</b> <b class="text-brand">Type 1</b>' in page and '<b class="text-brand">Type 2</b>' in page
+    # an empty type takes it away
+    client.post(f"{B}/stock/{one.ref}/rename", data={"name": "Cement", "variant": ""})
+    assert one.variant is None and one.name == "Cement"
+    # everywhere else the product shows, the type comes with its name (an order, a report …)
+    client.post(f"{B}/stock/{two.ref}/rename", data={"name": "Cement", "variant": "Type 2"})
+    from tests.business.test_returns import sell
+    sell(client, two, qty=1, price=12000)
+    assert "Cement Type 2" in client.get(B + "/sales/").get_data(as_text=True)

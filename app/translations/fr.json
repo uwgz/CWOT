@@ -5368,5 +5368,7 @@
   ", rounded up. Fixed when you finish: it can’t change later.": ", arrondi au-dessus. Fixé à la fin : il ne pourra plus changer.",
   "The recipe is a plan: enter what you really used. It becomes the recipe, then it is locked.": "La recette est un plan : entrez ce que vous avez vraiment utilisé. Cela devient la recette, puis elle est verrouillée.",
   "What went in": "Ce qui est entré",
-  "Each quantity must divide by the {batches} batches: it becomes what one batch takes.": "Chaque quantité doit se diviser par les {batches} lots : elle devient ce que prend un lot."
+  "Each quantity must divide by the {batches} batches: it becomes what one batch takes.": "Chaque quantité doit se diviser par les {batches} lots : elle devient ce que prend un lot.",
+  "e.g. Type 1": "ex. Type 1",
+  "Name and type · the SKU stays": "Nom et type · le SKU reste"
 }

@@ -208,20 +208,25 @@ def product_history(ref):
 @bp.route("/<ref>/rename", methods=["POST"])
 @require_role(EDIT_ROLE)
 def rename_product(ref):
-    """Purchases › ⋮ › Rename item: a new name for the product, everywhere; the SKU stays the same."""
+    """Purchases › ⋮ › Rename item: a new name and type (may be empty) for the product, everywhere; the SKU stays the
+    same. The type is part of the name ("Cement" + "Type 1" = "Cement Type 1"), so two types are two products."""
     from app.routes.business.stock.services import find_product_by_name
 
     product = product_or_404(ref)
-    name = " ".join((request.form.get("name") or "").split())[:120]
-    old = product.name
-    if not name:
+    base = " ".join((request.form.get("name") or "").split())[:120]
+    variant = " ".join((request.form.get("variant") or "").split())[:60] or None
+    name = Product.join_name(base, variant)
+    old, old_variant = product.name, product.variant
+    if not base:
         flash("Write the new name.", "error")
-    elif name == old:
+    elif len(name) > 120:
+        flash("The name and type together: at most 120 characters.", "error")
+    elif name == old and variant == old_variant:
         pass
     elif (same := find_product_by_name(current_user.business_id, name, product.made)) is not None and same.id != product.id:
-        flash(f"Another product is already called {same.name} ({same.sku}). Choose another name.", "error")
+        flash(f"Another product is already called {same.name} ({same.sku}). Choose another name or type.", "error")
     else:
-        product.name = name
+        product.name, product.variant = name, variant
         purchase = request.form.get("purchase") or ""
         if purchase.isdigit() and scoped(StockMovement).filter_by(id=int(purchase), product_id=product.id).first():
             history.log_changes("purchase", int(purchase), {"Item": old}, {"Item": name})
