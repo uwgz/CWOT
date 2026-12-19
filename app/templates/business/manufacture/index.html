@@ -30,7 +30,7 @@
     {% if recipes %}
     <div class="tbl"><table>
       <thead><tr><th>{{ _('Product') }}</th><th class="num">{{ _('One batch makes') }}</th><th>{{ _('Materials') }}</th>
-                 <th class="num">{{ _('A batch costs') }}</th><th class="num">{{ _('One costs') }}</th><th class="num">{{ _('Sells at') }}</th>
+                 <th class="num" data-tip="{{ _('From the materials only: labour and other costs are added when you make it') }}">{{ _('Material cost per batch') }}</th><th class="num" data-tip="{{ _('From the materials only: labour and other costs are added when you make it') }}">{{ _('Material cost per item') }}</th><th class="num">{{ _('Sells at') }}</th>
                  <th class="num">{{ _('Kept') }}</th><th class="num">{{ _('In stock') }}</th><th><span class="sr-only">{{ _('Actions') }}</span></th></tr></thead>
       <tbody>
       {% for r in recipes %}

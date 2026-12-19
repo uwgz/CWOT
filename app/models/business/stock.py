@@ -32,7 +32,7 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     selling_price = db.Column(db.BigInteger, nullable=False, default=0)
     stock_cost = db.Column(db.BigInteger, nullable=False, default=0)   # weighted average cost of what's in stock (costing.py)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
-    made = db.Column(db.Boolean, nullable=False, default=False)   # made here (a recipe's product): never bought
+    made = db.Column(db.Boolean, default=False)   # made here (a recipe's product): never bought (empty = bought)
     # What it is, in words: the names it goes by in other regions or languages (Purchases › ⋮ › Description)
     description = db.Column(db.Text)
     # The tax it is sold with (Settings → Receipts and tax); empty = the business's default rate

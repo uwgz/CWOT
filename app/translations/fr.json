@@ -5347,5 +5347,11 @@
   "Materials really used, extra costs (labour, electricity, transport…), what came out and what spoiled, then a selling price worked out from what one really cost and the profit you want. Each step done is locked; Restart starts again.": "Les matériaux vraiment utilisés, les coûts en plus (main-d’œuvre, électricité, transport…), ce qui est sorti et ce qui s’est abîmé, puis un prix de vente calculé d’après ce qu’un article a vraiment coûté et le bénéfice voulu. Chaque étape faite est verrouillée ; Recommencer repart de zéro.",
   "Nothing moves": "Rien ne bouge",
   "until the last step: then stock, cost and Finance, all at once.": "avant la dernière étape : alors le stock, le coût et la Finance, tout à la fois.",
-  "Recipes and Make, step by step, the same as on the website.": "Recettes et Fabriquer, étape par étape, comme sur le site."
+  "Recipes and Make, step by step, the same as on the website.": "Recettes et Fabriquer, étape par étape, comme sur le site.",
+  "Material cost per batch": "Coût des matériaux par lot",
+  "Material cost per item": "Coût des matériaux par article",
+  "Material cost per {name}": "Coût des matériaux par {name}",
+  "item": "article",
+  "Labour and other costs are added when you make it.": "La main-d’œuvre et les autres coûts s’ajoutent quand vous le fabriquez.",
+  "From the materials only: labour and other costs are added when you make it": "Des matériaux seulement : la main-d’œuvre et les autres coûts s’ajoutent quand vous le fabriquez"
 }

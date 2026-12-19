@@ -331,6 +331,6 @@ def summary(business_id, start=None, end=None):
         inputs.append(i)
     inputs.sort(key=lambda i: -i["cost"])
     totals = {"runs": len(done), "made": sum(r.made for r in done), "spoiled": sum(r.spoiled for r in done),
-              "cost": sum(r.total_cost for r in done), "labour": sum(r.labour_cost for r in done),
+              "cost": sum(r.total_cost for r in done), "labour": sum(r.labour_cost or 0 for r in done),
               "other": sum(r.other_cost for r in done)}
     return {"products": products, "inputs": inputs, "totals": totals}

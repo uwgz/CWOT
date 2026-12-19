@@ -414,7 +414,7 @@ def _run_json(run):
     """A production run, for the desktop app."""
     return {"no": run.txn_no, "date": run.occurred_on.isoformat(), "product_id": run.product_id, "ref": run.product.sku,
             "name": run.product.name, "batches": run.batches, "made": run.made, "spoiled": run.spoiled, "good": run.good,
-            "labour_cost": _mj(run.labour_cost), "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
+            "labour_cost": _mj(run.labour_cost or 0), "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
             "unit_cost": _mj(run.unit_cost), "total": _mj(run.total_cost), "by": run.user.full_name if run.user else "",
             "cancelled": run.cancelled_at is not None,
             "used": [{"product_id": u.product_id, "name": u.product.name if u.product else "", "planned": u.planned,

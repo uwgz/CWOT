@@ -461,3 +461,26 @@ def test_labour_is_part_of_what_each_one_costs_and_paid_out_in_finance(client, m
     assert all(t.kind == "stock" for t in Transaction.query.filter_by(source="production"))   # a cost of stock, not an expense
     assert client.post(B + "/manufacture/cancel", data={"run": run.txn_no}).status_code == 302    # cancelled: both go
     assert Transaction.query.filter_by(source="production").count() == 0
+
+
+def test_inputs_and_outputs_show_a_run_only_once_all_its_steps_are_done(client, make_user, sign_in):
+    """A run in progress (steps 1 to 4 done) is not in Inputs, Outputs or the runs: only Finish puts it there."""
+    make_user()
+    sign_in()
+    bakery(client)
+    write_recipe(client)
+    ref = product("Bread").sku
+    url = f"{B}/manufacture/make/{ref}/"
+    one = MultiDict({"batches": "1"})
+    for name, qty in USED:
+        one.add("input_product", str(product(name).id))
+        one.add("input_qty", str(qty))
+    for n, form in enumerate((one, MultiDict([("cost_kind", "Fuel"), ("cost_amount", "2000")]),
+                              {"made": "200", "spoiled": "8", "occurred_on": date.today().isoformat()},
+                              {"profit_pct": "10", "price": "300"}), 1):
+        assert client.post(url + str(n), data=form).status_code == 302
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    assert "Nothing used in this period." in page and "Nothing made in this period." in page and "MK-01" not in page
+    assert client.post(url + "5", data={"note": "Morning batch"}).status_code == 302          # all five done
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    assert "Nothing used in this period." not in page and "Nothing made in this period." not in page and "MK-01" in page

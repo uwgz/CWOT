@@ -49,7 +49,7 @@ class ProductionRun(TenantMixin, db.Model):
     made = db.Column(db.Integer, nullable=False)                   # everything that came out
     spoiled = db.Column(db.Integer, nullable=False, default=0)     # of which not good to sell
     inputs_cost = db.Column(db.BigInteger, nullable=False, default=0)
-    labour_cost = db.Column(db.BigInteger, nullable=False, default=0)  # the people who made it (wages for this run)
+    labour_cost = db.Column(db.BigInteger, default=0)  # the people who made it (wages for this run); empty = 0
     other_cost = db.Column(db.BigInteger, nullable=False, default=0)   # firewood, power…
     other_note = db.Column(db.String(120))
     total_cost = db.Column(db.BigInteger, nullable=False, default=0)

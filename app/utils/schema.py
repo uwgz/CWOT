@@ -65,8 +65,27 @@ def add_missing_indexes(database=None):
     return made
 
 
+def product_names_per_kind(database=None):
+    """A made product may share a bought one's name (Manufacture): the products' name rule becomes (business, name,
+    made) on a database made before it. Products from before have no "made": they were bought. PostgreSQL only."""
+    db = database or _business_db
+    if db.engine.dialect.name != "postgresql":
+        return False
+    with db.engine.begin() as conn:
+        cols = conn.execute(text(
+            "SELECT array_agg(a.attname ORDER BY a.attname) FROM pg_constraint c "
+            "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey) "
+            "WHERE c.conname = 'uq_products_business_name'")).scalar()
+        if cols and "made" in cols:
+            return False
+        conn.execute(text("UPDATE products SET made = false WHERE made IS NULL"))
+        conn.execute(text("ALTER TABLE products DROP CONSTRAINT IF EXISTS uq_products_business_name"))
+        conn.execute(text("ALTER TABLE products ADD CONSTRAINT uq_products_business_name UNIQUE (business_id, name, made)"))
+    return True
+
+
 # Raise it when a table, column or index is added: the first request after a deploy then adds it.
-SCHEMA_VERSION = "2026-12-17b"
+SCHEMA_VERSION = "2026-12-18c"
 _checked = False
 
 
@@ -95,6 +114,10 @@ def ensure_up_to_date(app):
             db.session.rollback()
         try:
             add_missing_indexes()
+        except SQLAlchemyError:
+            db.session.rollback()
+        try:
+            product_names_per_kind()
         except SQLAlchemyError:
             db.session.rollback()
         db.session.add(SchemaMark(name=mark))

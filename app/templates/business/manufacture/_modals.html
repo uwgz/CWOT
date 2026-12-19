@@ -54,10 +54,12 @@
     </label>
 
     <div class="{{ sum_box }}" id="rcSum" hidden>
-      <div><span class="text-muted">{{ _('A batch costs') }}</span><b data-s="batch">—</b></div>
-      <div><span class="text-muted">{{ _('One costs') }}</span><b data-s="each">—</b></div>
+      {# an estimate from the materials only: labour and other costs come in when it is made (Make, step 2) #}
+      <div><span class="text-muted">{{ _('Material cost per batch') }}</span><b data-s="batch">—</b></div>
+      <div><span class="text-muted" id="rcEachLabel" data-text="{{ _('Material cost per {name}') }}" data-item="{{ _('item') }}">{{ _('Material cost per item') }}</span><b data-s="each">—</b></div>
       <div><span class="text-muted">{{ _('Sells at') }}</span><span data-s="price">—</span></div>
       <div class="mt-1 border-t border-line pt-1.5"><b>{{ _('You keep') }}</b><b data-s="kept">—</b></div>
+      <p class="mt-1 text-[11px] font-semibold text-bad">{{ _('Labour and other costs are added when you make it.') }}</p>
     </div>
   </div>
   <div class="m-foot">
@@ -185,7 +187,12 @@
       show(sum, 'batch', money(cost) + ' ' + cur); show(sum, 'each', n ? money(each) + ' ' + cur : '—');
       show(sum, 'price', price() ? money(price()) + ' ' + cur : '—'); show(sum, 'kept', price() && n ? kept(price(), each) : '—');
       $('rcMakesUnit').textContent = unit();
+      // "Material cost per brick": the product's own name (what is typed, picked, or the recipe's)
+      const lab = $('rcEachLabel'), m = $('rcMode').value;
+      const what = fixed ? fixed.name : m === 'remake' ? (byId[sel.value] || {}).name : $('rcName').value.trim();
+      lab.textContent = lab.dataset.text.replace('{name}', what || lab.dataset.item);
     }});
+    $('rcName').addEventListener('input', () => lines.update());
     function mode(m) {
       $('rcMode').value = m;
       $('rcNewBox').hidden = m !== 'new' || !!fixed; $('rcRemakeBox').hidden = m !== 'remake' || !!fixed; $('rcFixed').hidden = !fixed;
