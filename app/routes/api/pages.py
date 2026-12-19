@@ -349,7 +349,7 @@ def stock():
     from app.routes.business.stock.returns import may_return, purchase_returned
 
     sent_back = purchase_returned([m.id for m in purchases])
-    photos = _photos_of({m.product_id for m in purchases})
+    photos = _photos_of({m.product_id for m in purchases} | {p.id for p in products})   # (Stock › ⋮ › Photos)
     deletable = page.deletable_product_ids
     return {
         "currency": _cur(), "decimals": decimals(_cur()), "can_buy": current_user.has_role(MANAGE_ROLE), "admin": admin,
@@ -369,6 +369,7 @@ def stock():
         "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "base_name": p.base_name, "variant": p.variant or "", "quantity": p.quantity, "unit": p.unit,
                       "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "made": bool(p.made), "price": _mj(p.selling_price), "low": p.is_low,
                       "tax": p.tax_rate_id, "description": p.description or "",
+                      "photos": [ph["code"] for ph in photos.get(p.id, [])],
                       "deletable": p.id in deletable,
                       "where": [{"id": loc.id, "name": loc.name, "quantity": n, "bulk": loc.is_bulk} for loc, n in p.where]}
                      for p in products],

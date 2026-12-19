@@ -89,6 +89,23 @@
             {{ description_button(p) }}
             <button type="button" class="icon-btn" data-open-modal="historyModal" data-menu-label="{{ _('History') }}"
                     data-history="{{ url_for('stock.product_history', ref=p.ref) }}" data-history-title="{{ _('History') }} · {{ p.name }} ({{ p.sku }})">{{ icon('history') }}</button>
+            {# the product's code, photos, name and type: here, on the product (not on one purchase) #}
+            <button type="button" class="icon-btn" data-open-modal="codesModal" aria-label="Product codes for {{ p.name }}" data-menu-label="{{ _('Product code') }}"
+                    data-tip="Name, SKU barcode and QR code"
+                    data-codes='{{ {"name": p.name, "sku": p.sku, "no": ""}|tojson }}'>{{ icon('qr') }}</button>
+            {% set pics = product_photos.get(p.id, []) %}
+            <button type="button" class="icon-btn" data-open-modal="photosModal" data-product-photos="{{ p.id }}"
+                    aria-label="{{ _m('Photos of {name}', name=p.name) }}" data-menu-label="{{ _('Photos') }}"
+                    data-tip="{{ _m('{n} photos', n=pics|length) if pics else (_('Add a photo of this product') if can_photo else _('No photo yet')) }}"
+                    data-photos='{{ {"id": p.id, "name": p.name, "sku": p.sku, "photos": pics,
+                                    "add": url_for("stock.add_product_photo", product_id=p.id)}|tojson }}'>
+              {# same size as the other icons: the first photo as a 16 px square, or the camera #}
+              {% if pics %}<span class="menu-icon hidden">{{ icon('camera') }}</span><img src="{{ pics[0].url }}" alt="" loading="lazy" class="size-4 rounded-[3px] object-cover">
+              {% else %}<span class="opacity-60">{{ icon('camera') }}</span>{% endif %}
+            </button>
+            {% if is_admin %}<button type="button" class="icon-btn" data-open-modal="renameModal" data-menu-label="{{ _('Rename item') }}"
+                    data-edit-url="{{ url_for('stock.rename_product', ref=p.ref) }}" data-edit-value="{{ p.base_name }}" data-rename-variant="{{ p.variant or '' }}"
+                    data-edit-label="SKU {{ p.sku }}">{{ icon('rename') }}</button>{% endif %}
             {% if can_move and p.quantity %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-menu-label="{{ _('Move') }}">{{ icon('arrow') }}Move</button>{% endif %}
             {% if can_manage and not p.made %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
             {% if is_admin %}
@@ -195,19 +212,6 @@
           <td>{{ m.user.full_name if m.user else '—' }}</td>
           <td class="row-actions" data-chat-find="{{ m.txn_no or m.product.sku }}" {% if m.txn_no %}data-chat-q="1"{% endif %}
               data-chat-about="{{ _('Purchase') }} {{ m.txn_no or '' }} — {{ m.product.name }} — {{ m.quantity|money }} × {{ m.unit_cost|amount }} {{ cur }}"><div class="flex items-center justify-end gap-1">
-            <button type="button" class="icon-btn" data-open-modal="codesModal" aria-label="Product codes for {{ m.product.name }}" data-menu-label="{{ _('Product code') }}"
-                    data-tip="Name, SKU barcode and QR code"
-                    data-codes='{{ {"name": m.product.name, "sku": m.product.sku, "no": m.txn_no or ""}|tojson }}'>{{ icon('qr') }}</button>
-            {% set pics = product_photos.get(m.product_id, []) %}
-            <button type="button" class="icon-btn" data-open-modal="photosModal" data-product-photos="{{ m.product_id }}"
-                    aria-label="{{ _m('Photos of {name}', name=m.product.name) }}" data-menu-label="{{ _('Photos') }}"
-                    data-tip="{{ _m('{n} photos', n=pics|length) if pics else (_('Add a photo of this product') if can_photo else _('No photo yet')) }}"
-                    data-photos='{{ {"id": m.product_id, "name": m.product.name, "sku": m.product.sku, "photos": pics,
-                                    "add": url_for("stock.add_product_photo", product_id=m.product_id)}|tojson }}'>
-              {# same size as the other icons: the first photo as a 16 px square, or the camera #}
-              {% if pics %}<span class="menu-icon hidden">{{ icon('camera') }}</span><img src="{{ pics[0].url }}" alt="" loading="lazy" class="size-4 rounded-[3px] object-cover">
-              {% else %}<span class="opacity-60">{{ icon('camera') }}</span>{% endif %}
-            </button>
             {% if can_return_purchase(m) %}<button type="button" class="icon-btn" data-open-modal="purchaseReturnModal" data-purchase-return='{{ purchase_return_data(m)|tojson }}'
                     data-tip="{{ _('Send back to the supplier: out of stock, money comes back') }}" aria-label="{{ _m('Send back {name}', name=m.product.name) }}" data-menu-label="{{ _('Send back…') }}">{{ icon('return') }}</button>{% endif %}
             <button type="button" class="icon-btn" data-open-modal="historyModal" aria-label="{{ _('History') }}" data-tip="{{ _('History') }}"
@@ -216,9 +220,7 @@
             {{ description_button(m.product, m.id) }}
             <button type="button" class="icon-btn" data-open-modal="proofModal" data-menu-label="{{ _('Proof') }}"
                     data-proof='{{ {"url": url_for("proofs.list_proofs", kind="purchase", record_id=m.id), "title": m.txn_no or m.product.name}|tojson }}'>{{ icon('proof') }}</button>
-            {% if is_admin %}<button type="button" class="icon-btn" data-open-modal="renameModal" data-menu-label="{{ _('Rename item') }}"
-                    data-edit-url="{{ url_for('stock.rename_product', ref=m.product.ref) }}" data-edit-value="{{ m.product.base_name }}" data-rename-variant="{{ m.product.variant or '' }}"
-                    data-edit-label="SKU {{ m.product.sku }}" data-rename-purchase="{{ m.id }}">{{ icon('rename') }}</button>
+            {% if is_admin %}
             <button type="button" class="icon-btn" data-open-modal="purchaseModal" aria-label="Edit purchase" data-menu-label="{{ _('Edit') }}"
                     data-tip="Edit or delete this purchase"
                     data-purchase='{{ {"action": url_for("stock.edit_purchase", movement_id=m.id), "delete": url_for("stock.delete_purchase_route", movement_id=m.id),

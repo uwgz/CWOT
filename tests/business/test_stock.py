@@ -208,3 +208,14 @@ def test_rename_item_gives_a_type_and_two_products_may_share_a_name(client, make
     from tests.business.test_returns import sell
     sell(client, two, qty=1, price=12000)
     assert "Cement Type 2" in client.get(B + "/sales/").get_data(as_text=True)
+
+
+def test_code_photos_and_rename_are_on_the_product_not_on_a_purchase(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    client.post(BUY, data=purchase(name="Cement", quantity="10", unit_cost="9000"))
+    page = client.get(B + "/stock/").get_data(as_text=True)
+    current, purchases = page.split('id="purchases"', 1) if 'id="purchases"' in page else page.split(">Purchases<", 1)
+    for modal in ("codesModal", "photosModal", "renameModal"):
+        assert f'data-open-modal="{modal}"' in current.split("Your current stock", 1)[1], modal
+        assert f'data-open-modal="{modal}"' not in purchases.split("</table>", 1)[0], modal

@@ -127,7 +127,7 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         # products with no purchases or sales left can be deleted (administrators)
         deletable=page.deletable_product_ids,
         purchases=purchases,
-        product_photos=_photos_of({m.product_id for m in purchases}),
+        product_photos=_photos_of({p.id for p in page.products}),          # Your current stock › ⋮ › Photos
         query_text=page.search_text,
         seen=marks(current_user.business_id, [("purchase", m.id) for m in purchases]),
         purchase_form=purchase_form or PurchaseEditForm(formdata=None, prefix="purchase"),
