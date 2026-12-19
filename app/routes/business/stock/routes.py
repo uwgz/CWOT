@@ -177,6 +177,9 @@ def buy():
 @require_role(EDIT_ROLE)
 def set_price(ref):
     product = product_or_404(ref)
+    if product.made:                     # its price is chosen in Make (step 4), for good: another price is a twin
+        flash(f"{product.name} is made here: its price is set when it is made (Manufacture → Make).", "error")
+        return redirect(url_for("stock.index"))
     form = PriceForm()
     if form.validate_on_submit():
         product.selling_price = form.selling_price.data

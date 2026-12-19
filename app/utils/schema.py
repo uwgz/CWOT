@@ -85,7 +85,7 @@ def product_names_per_kind(database=None):
 
 
 # Raise it when a table, column or index is added: the first request after a deploy then adds it.
-SCHEMA_VERSION = "2026-12-18c"
+SCHEMA_VERSION = "2026-12-18d"
 _checked = False
 
 

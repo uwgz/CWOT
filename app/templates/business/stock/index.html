@@ -92,9 +92,11 @@
             {% if can_move and p.quantity %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-menu-label="{{ _('Move') }}">{{ icon('arrow') }}Move</button>{% endif %}
             {% if can_manage and not p.made %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
             {% if is_admin %}
-            <button type="button" class="btn btn-sm" data-open-modal="priceModal" data-menu-label="{{ _('Price') }}"
+            {# a made product's price was chosen when it was made (Make, step 4): fixed, another price is a twin #}
+            {% if p.made %}<button type="button" disabled data-menu-label="{{ _('Price') }}: {{ p.selling_price|amount }} · {{ _('set in Make') }}">{{ icon('lock') }}</button>
+            {% else %}<button type="button" class="btn btn-sm" data-open-modal="priceModal" data-menu-label="{{ _('Price') }}"
                     data-price='{{ {"action": url_for("stock.set_price", ref=p.ref), "name": p.name, "sku": p.sku,
-                                    "cost": p.unit_cost|major, "price": p.selling_price|major, "tax": p.tax_rate_id or ""}|tojson }}'>{{ icon('cash') }}Price</button>
+                                    "cost": p.unit_cost|major, "price": p.selling_price|major, "tax": p.tax_rate_id or ""}|tojson }}'>{{ icon('cash') }}Price</button>{% endif %}
             <button type="button" class="btn btn-sm" data-open-modal="minModal" data-edit-url="{{ url_for('stock.set_minimum', ref=p.ref) }}"
                     data-edit-value="{{ p.min_level }}" data-edit-label="{{ p.name }} · {{ p.sku }} · {{ p.quantity|money }} in stock" data-menu-label="{{ _('Minimum') }}: {{ p.min_level|money }}">{{ icon('warn') }}Min</button>
             {% if p.id in deletable %}

@@ -5353,5 +5353,17 @@
   "Material cost per {name}": "Coût des matériaux par {name}",
   "item": "article",
   "Labour and other costs are added when you make it.": "La main-d’œuvre et les autres coûts s’ajoutent quand vous le fabriquez.",
-  "From the materials only: labour and other costs are added when you make it": "Des matériaux seulement : la main-d’œuvre et les autres coûts s’ajoutent quand vous le fabriquez"
+  "From the materials only: labour and other costs are added when you make it": "Des matériaux seulement : la main-d’œuvre et les autres coûts s’ajoutent quand vous le fabriquez",
+  "Locked: this recipe was used, so its materials stay as they are": "Verrouillée : cette recette a servi, ses matériaux restent tels quels",
+  "Select cost type…": "Choisir le type de coût…",
+  "Each is paid out in Finance and is part of what each one costs. None? Type 0.": "Chacun est payé dans la Finance et fait partie du coût de chaque article. Aucun ? Tapez 0.",
+  "Same price: they join {name} in stock.": "Même prix : ils rejoignent {name} dans le stock.",
+  "Another price: they go into stock as {name}, with their own SKU.": "Autre prix : ils entrent en stock comme {name}, avec leur propre SKU.",
+  "locked: it was used": "verrouillée : elle a servi",
+  "set in Make": "fixé dans Fabriquer",
+  "Enter an amount for every cost, 0 if none: ": "Entrez un montant pour chaque coût, 0 si aucun : ",
+  "Select the cost type of each line you added.": "Choisissez le type de coût de chaque ligne ajoutée.",
+  "Enter an amount for each line you added, 0 if none.": "Entrez un montant pour chaque ligne ajoutée, 0 si aucun.",
+  "This recipe was used to make something, so it is locked. Make uses it as it is.": "Cette recette a servi à fabriquer, elle est donc verrouillée. Fabriquer l’utilise telle quelle.",
+  ", rounded up. Fixed when you finish: it can’t change later.": ", arrondi au-dessus. Fixé à la fin : il ne pourra plus changer."
 }

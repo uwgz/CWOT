@@ -27,9 +27,21 @@
     {% if step.error %}<div class="{{ err_box }}">{{ step.error }}</div>{% endif %}
 
     {% if n == 1 %}
-    {# ---- 1 Materials: from the recipe × batches; change what was really used ---- #}
+    {# ---- 1 Materials: from the recipe × batches; change what was really used (not once the recipe was used) ---- #}
     <label class="flex w-40 flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Batches') }}</span>
       <input name="batches" id="msBatches" type="number" min="1" step="1" value="{{ d.batches if d else 1 }}" class="input" required></label>
+    {% if step_locked %}
+    <div>
+      <div class="mb-1.5 flex items-baseline justify-between gap-2"><span class="{{ label_cls }}">{{ _('Materials') }}</span>
+        <span class="text-[11px] font-semibold text-warn">{{ _('Locked: this recipe was used, so its materials stay as they are') }}</span></div>
+      <div class="rounded-[10px] border border-line text-[13px]" id="msFixed" data-makes="{{ recipe.makes }}">
+        {% for i in recipe.inputs %}
+        <div class="flex justify-between border-b border-line px-3 py-2 last:border-b-0"><span>{{ i.product.name }} · <span class="text-faint">{{ i.product.sku }}</span></span>
+          <b><span data-per="{{ i.quantity }}">{{ i.quantity|money }}</span> {{ i.product.unit }}</b></div>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
     <div>
       <div class="mb-1.5 flex items-baseline justify-between gap-2"><span class="{{ label_cls }}">{{ _('Materials') }}</span>
         <span class="text-[11px] text-faint">{{ _('From the recipe: change it if you used more or less') }}</span></div>
@@ -38,20 +50,28 @@
     </div>
     <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="as_recipe" value="1" class="size-4">
       {{ _('Save these materials as the recipe') }}</label>
+    {% endif %}
 
     {% elif n == 2 %}
-    {# ---- 2 Extra costs: one line each; none is fine ---- #}
+    {# ---- 2 Extra costs: every kind gets an amount (0 if none), so none is forgotten; more lines for Other ---- #}
     <div class="rounded-[10px] border border-line" id="msCosts">
-      {% for kind, amount in (d.costs or [['Labour', 0]]) %}
-      <div class="grid grid-cols-[1fr_150px_30px] items-center gap-2 border-b border-line px-2.5 py-2" data-cost>
-        <select name="cost_kind" class="input h-[34px]!">{% for k in cost_kinds %}<option value="{{ k }}" {{ 'selected' if k == kind }}>{{ _(k) }}</option>{% endfor %}</select>
-        <input name="cost_amount" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input h-[34px]!" placeholder="0" aria-label="{{ _('Amount') }} ({{ current_business.currency }})">
-        <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink [&_svg]:size-4" data-remove-cost aria-label="{{ _('Remove') }}">{{ icon('x') }}</button>
+      {% for kind in asked_kinds %}
+      <div class="grid grid-cols-[1fr_170px_30px] items-center gap-2 border-b border-line px-3 py-2">
+        <input type="hidden" name="cost_kind" value="{{ kind }}"><span class="text-[13px] font-semibold">{{ _(kind) }}</span>
+        <input name="cost_amount" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input h-[34px]!" required
+               placeholder="{{ _('0 if none') }}" aria-label="{{ _(kind) }} ({{ current_business.currency }})"><span></span>
       </div>
       {% endfor %}
+      <template id="msCostRow">
+        <div class="grid grid-cols-[1fr_170px_30px] items-center gap-2 border-b border-line px-2.5 py-2" data-cost>
+          <select name="cost_kind" class="input h-[34px]!" required><option value="">{{ _('Select cost type…') }}</option>{% for k in cost_kinds %}<option value="{{ k }}">{{ _(k) }}</option>{% endfor %}</select>
+          <input name="cost_amount" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input h-[34px]!" required placeholder="0" aria-label="{{ _('Amount') }} ({{ current_business.currency }})">
+          <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink [&_svg]:size-4" data-remove-cost aria-label="{{ _('Remove') }}">{{ icon('x') }}</button>
+        </div>
+      </template>
       <button type="button" class="flex w-full items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold text-brand hover:bg-hover [&_svg]:size-4" data-add-cost>{{ icon('plus') }}{{ _('Add a cost') }}</button>
     </div>
-    <p class="text-[11px] text-faint">{{ _('Each is paid out in Finance and is part of what each one costs. None? Leave the amounts empty.') }}</p>
+    <p class="text-[11px] text-faint">{{ _('Each is paid out in Finance and is part of what each one costs. None? Type 0.') }}</p>
 
     {% elif n == 3 %}
     {# ---- 3 Results ---- #}
@@ -95,9 +115,16 @@
           <div><span class="text-muted">{{ _('Profit on this run') }} (× {{ c.good|money }})</span><b data-p="run">—</b></div>
           <div><span class="text-muted">{{ _('Sells at now') }}</span><span>{{ c.current|amount if c.current else '—' }}</span></div>
         </div>
+        {% if c.current %}
+        {# the price is fixed: another one makes a twin product, with its own SKU (make_steps.output_for) #}
+        <p class="rounded-lg bg-warn-soft px-3 py-2 text-[12px] text-warn" id="msTwin" data-current="{{ c.current }}"
+           data-twins='{{ c.twins|tojson }}' data-next="{{ c.next_twin }}" data-name="{{ recipe.product.name }}"
+           data-same="{{ _('Same price: they join {name} in stock.') }}"
+           data-other="{{ _('Another price: they go into stock as {name}, with their own SKU.') }}"></p>
+        {% endif %}
       </div>
     </div>
-    <p class="text-[11px] text-faint">{{ _('Price = one costs × (1 + running costs % + profit %)') }}{% if c.vat_pct %} × (1 + {{ _('VAT') }} %){% endif %}{{ _(', rounded up. It becomes the product’s selling price when you finish.') }}</p>
+    <p class="text-[11px] text-faint">{{ _('Price = one costs × (1 + running costs % + profit %)') }}{% if c.vat_pct %} × (1 + {{ _('VAT') }} %){% endif %}{{ _(', rounded up. Fixed when you finish: it can’t change later.') }}</p>
 
     {% else %}
     {# ---- 5 Notes, then Finish ---- #}

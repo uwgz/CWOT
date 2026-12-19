@@ -367,7 +367,7 @@ def stock():
                      "place_id": loc.id}
                     for p, loc, n in page.waiting_in_bulk],
         "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "quantity": p.quantity, "unit": p.unit,
-                      "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "price": _mj(p.selling_price), "low": p.is_low,
+                      "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "made": bool(p.made), "price": _mj(p.selling_price), "low": p.is_low,
                       "tax": p.tax_rate_id, "description": p.description or "",
                       "deletable": p.id in deletable,
                       "where": [{"id": loc.id, "name": loc.name, "quantity": n, "bulk": loc.is_bulk} for loc, n in p.where]}
@@ -438,7 +438,8 @@ def _draft_json(d):
                           "batch": _mj(c["batch"]), "made": c["made"], "spoiled": c["spoiled"], "good": c["good"],
                           "each": _mj(c["each"]), "spoil_share": _mj(c["spoil_share"]), "overhead_pct": c["overhead_pct"],
                           "breakeven": _mj(c["breakeven"]), "keep_pct": c["keep_pct"], "vat_pct": c["vat_pct"],
-                          "current": _mj(c["current"]), "suggested": _mj(c["suggested"])}
+                          "current": _mj(c["current"]), "suggested": _mj(c["suggested"]),
+                          "twins": [{"price": _mj(p), "name": n} for p, n in c["twins"]], "next_twin": c["next_twin"]}
     return out
 
 
@@ -474,7 +475,7 @@ def manufacture():
         "items": [{"id": p.id, "name": p.name, "sku": p.sku, "unit": p.unit, "quantity": p.quantity,
                    "cost": _mj(p.average_cost), "made": bool(p.made)} for p in page.products],
         # Make, step by step (stock/make_steps.py): the steps, the kinds of extra cost, each recipe's run in progress
-        "steps": list(make_steps.STEPS), "cost_kinds": list(make_steps.COST_KINDS),
+        "steps": list(make_steps.STEPS), "cost_kinds": list(make_steps.COST_KINDS), "asked_kinds": list(make_steps.ASKED_KINDS),
         "recipes": [{"ref": r.product.sku, "product_id": r.product_id, "name": r.product.name, "unit": r.product.unit,
                      "makes": r.makes, "note": r.note or "", "quantity": r.product.quantity,
                      "price": _mj(r.product.selling_price), "batch_cost": _mj(page.recipe_costs[r.id].batch_cost),
@@ -482,7 +483,8 @@ def manufacture():
                      "kept": page.recipe_costs[r.id].kept_percent,
                      "inputs": [{"product_id": i.product_id, "name": i.product.name, "unit": i.product.unit,
                                  "quantity": i.quantity} for i in r.inputs],
-                     "draft": _draft_json(drafts.get(r.id))} for r in page.recipes],
+                     "draft": _draft_json(drafts.get(r.id)),
+                     "used": making.used(r)} for r in page.recipes],              # locked: it made something
         "runs": [_run_json(run) for run in page.listed_runs],
         "links": thread_links(page.listed_runs),
     }

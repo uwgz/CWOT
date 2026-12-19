@@ -8,7 +8,9 @@
 
 A finished step is locked (ProductionDraft.done): it can't be changed, only the whole run thrown away (Restart) and
 started again. Nothing moves until Finish: then making.make() takes the materials out, brings the good items in at
-what they really cost, and pays the extra costs out in Finance; the price chosen becomes the product's selling price.
+what they really cost, and pays the extra costs out in Finance. The price chosen is the product's price, fixed here:
+a later run at another price makes its twin ("Bread [D]", its own SKU); at the same price, the same product.
+A recipe that made something is locked: Make takes its materials as they are (only the batches change).
 The caller commits."""
 from datetime import date
 
@@ -21,6 +23,8 @@ from app.utils.tenant import for_business
 
 STEPS = ("Materials", "Extra costs", "Results", "Selling price", "Notes")
 COST_KINDS = ("Labour", "Electricity", "Fuel", "Transport", "Packaging", "Tax", "Other")
+# each of these gets an amount (0 if none), so none is forgotten; Other: added lines, as many as needed
+ASKED_KINDS = COST_KINDS[:-1]
 MAX_COSTS = 12
 
 
@@ -61,6 +65,8 @@ def save_materials(draft, *, batches, lines, as_recipe=False):
     if not batches or batches < 1:
         raise MakeError("How many batches? At least 1.", "batches")
     recipe = draft.recipe
+    if making.used(recipe):                          # locked: the recipe's materials as they are, × batches
+        lines, as_recipe = [(str(i.product_id), i.quantity * batches) for i in recipe.inputs], False
     used = making._clean_lines(draft.business_id, lines, recipe.product_id)
     short = [f"{p.name}: {p.quantity:,} in stock, {qty:,} needed" for p, qty in used.items() if p.quantity < qty]
     if short:
@@ -79,6 +85,14 @@ def save_materials(draft, *, batches, lines, as_recipe=False):
 def save_costs(draft, costs):
     """costs: [(kind, amount in the smallest unit)]; none at all is fine (nothing extra)."""
     _expect(draft, 2)
+    given = {k for k, a in costs if a is not None}
+    missing = [k for k in ASKED_KINDS if k not in given]
+    if missing:
+        raise MakeError("Enter an amount for every cost, 0 if none: " + ", ".join(missing) + ".", "costs")
+    if any(not k for k, _ in costs):
+        raise MakeError("Select the cost type of each line you added.", "costs")
+    if any(a is None for k, a in costs):
+        raise MakeError("Enter an amount for each line you added, 0 if none.", "costs")
     rows = [(k, a) for k, a in costs if a]
     if len(rows) > MAX_COSTS:
         raise MakeError(f"At most {MAX_COSTS} extra costs.", "costs")
@@ -133,6 +147,10 @@ def costing(draft):
             "good": good, "each": each, "spoil_share": spoil_share, "overhead_pct": overhead,
             "breakeven": breakeven, "keep_pct": keep if draft.profit_pct is None else draft.profit_pct, "vat_pct": vat,
             "current": product.selling_price or 0, "currency": business.currency,
+            # its twins at other prices ("Bread [D]": price → name), and the name a new one would get
+            "twins": [[t.selling_price, t.name] for t in for_business(Product, draft.business_id)
+                      .filter(Product.copy_of_id == product.id).order_by(Product.id)],
+            "next_twin": twin_name(draft, -1),
             "suggested": suggested_price(each, overhead, keep if draft.profit_pct is None else draft.profit_pct, vat,
                                          business.currency)}
 
@@ -152,21 +170,54 @@ def save_price(draft, *, price, profit_pct):
     draft.price, draft.profit_pct, draft.done = int(price), profit_pct, 4
 
 
+def output_for(draft, price=None):
+    """What this run makes, at the price chosen: the recipe's product if its price is that one (or it has none yet),
+    else its twin at that price ("Bread [D]", its own SKU: made before at that price, or new). Each is sold at its
+    own price; their costs are their own."""
+    from app.models import Product
+    from app.routes.business.stock.services import create_product
+
+    product = draft.recipe.product
+    price = draft.price if price is None else price
+    if not product.selling_price or product.selling_price == price:
+        return product, False
+    twins = for_business(Product, draft.business_id).filter(Product.copy_of_id == product.id).order_by(Product.id).all()
+    same = next((t for t in twins if t.selling_price == price), None)
+    if same is not None:
+        return same, False
+    name = f"{product.name} [D]" if not twins else f"{product.name} [D{len(twins) + 1}]"
+    twin = create_product(draft.business_id, name, 0, 0, unit=product.unit, made=True)
+    twin.copy_of_id, twin.selling_price, twin.min_level, twin.tax_rate_id = product.id, price, product.min_level, product.tax_rate_id
+    return twin, True
+
+
+def twin_name(draft, price):
+    """The name the run's product will have at this price (for step 4's hint), without creating anything."""
+    from app.models import Product
+
+    product = draft.recipe.product
+    if not product.selling_price or product.selling_price == price:
+        return product.name
+    twins = for_business(Product, draft.business_id).filter(Product.copy_of_id == product.id).order_by(Product.id).all()
+    same = next((t for t in twins if t.selling_price == price), None)
+    return same.name if same else (f"{product.name} [D]" if not twins else f"{product.name} [D{len(twins) + 1}]")
+
+
 # ---------- 5 Notes, then Finish ----------
 def finish(user, draft, *, note):
     """The last step: the run is recorded (stock, cost, Finance), the price set; the draft goes. Returns the run."""
     _expect(draft, 5)
     if not (note or "").strip():
         raise MakeError("Write a note about this run, e.g. morning batch, oven 2.", "note")
+    output, _new = output_for(draft)
     labour = sum(a for k, a in draft.costs if k == "Labour")
     others = [(k, a) for k, a in draft.costs if k != "Labour"]
     run = making.make(user, draft.recipe, batches=draft.batches, lines=[(str(p), q) for p, q in draft.lines],
                       made=draft.made, spoiled=draft.spoiled or 0, labour_cost=labour,
                       other_cost=sum(a for _, a in others),
                       other_note=" · ".join(f"{k} {fmt(a, user.business.currency)}" for k, a in others)[:120] or None,
-                      occurred_on=draft.occurred_on, note=note)
-    product = draft.recipe.product
-    if draft.price and draft.price != product.selling_price:
-        product.selling_price = draft.price
+                      occurred_on=draft.occurred_on, note=note, output=output)
+    if draft.price and not output.selling_price:          # the first price of a product made for the first time
+        output.selling_price = draft.price
     db.session.delete(draft)
     return run

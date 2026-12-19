@@ -41,6 +41,7 @@ def _page(open_modal=None, error=None, draft=None, status=200, step=None):
         report=page.report, runs=runs, recipes=recipes, products=products,
         recipe_costs=page.recipe_costs,
         recipe_products={r.product_id for r in recipes},
+        used_recipes={r.id for r in recipes if making.used(r)},         # locked: they made something
         made_products=[p for p in products if p.made],      # Remake a product: only those made here, never bought
         can_recipe=current_user.has_role(RECIPE_ROLE), can_make=current_user.has_role(MAKE_ROLE),
         can_cancel=current_user.has_role(CANCEL_ROLE),
@@ -48,9 +49,10 @@ def _page(open_modal=None, error=None, draft=None, status=200, step=None):
         open_modal=open_modal, making_error=error, making_draft=draft, today_iso=date.today().isoformat(),
         # Make, step by step: each recipe's run in progress (how many steps are done), and the one open now
         drafts={d.recipe_id: d for d in make_steps.drafts(current_user.business_id)},
-        step_names=make_steps.STEPS, cost_kinds=make_steps.COST_KINDS,
+        step_names=make_steps.STEPS, cost_kinds=make_steps.COST_KINDS, asked_kinds=make_steps.ASKED_KINDS,
         step=step,
         step_costing=make_steps.costing(step["draft"]) if step and step["draft"] and step["draft"].done >= 3 else None,
+        step_locked=bool(step and making.used(step["recipe"])),
         # threads between "What each product really cost" and "Inputs used": {product id: [input ids its runs used]}
         thread_links=thread_links(runs),
         # for the pop-ups' scripts: every product (to pick inputs) and every recipe (to fill Make)
@@ -185,10 +187,9 @@ def make_step(ref, step):
                                       as_recipe=bool(request.form.get("as_recipe")))
         elif step == 2:
             kinds, amounts = request.form.getlist("cost_kind"), request.form.getlist("cost_amount")
-            costs = []
+            costs = []                                   # an empty amount stays None: every cost must get one, 0 if none
             for kind, raw in zip(kinds, amounts):
-                if (raw or "").strip():
-                    costs.append((kind, parse(raw, current_user.business.currency)))
+                costs.append((kind, parse(raw, current_user.business.currency) if (raw or "").strip() else None))
             make_steps.save_costs(draft, costs)
         elif step == 3:
             try:

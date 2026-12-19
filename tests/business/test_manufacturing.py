@@ -60,6 +60,18 @@ def write_recipe(client):
     return Recipe.query.one()
 
 
+ASKED = ("Labour", "Electricity", "Fuel", "Transport", "Packaging", "Tax")
+
+
+def all_costs(**amounts):
+    """Step 2's form: every kind of cost with an amount (0 if none), e.g. all_costs(Fuel="2000")."""
+    form = MultiDict()
+    for kind in ASKED:
+        form.add("cost_kind", kind)
+        form.add("cost_amount", amounts.get(kind, "0"))
+    return form
+
+
 def make(client, data, ref=None, path=B):
     """Make, step by step as the pop-ups send it: 1 materials, 2 extra costs (labour; other costs as Fuel: the
     firewood), 3 results, 4 selling price, 5 notes. The first step refused is returned, else the last."""
@@ -69,11 +81,10 @@ def make(client, data, ref=None, path=B):
     for pid, qty in zip(data.getlist("input_product"), data.getlist("input_qty")):
         one.add("input_product", pid)
         one.add("input_qty", qty)
-    costs = MultiDict()
-    for kind, key in (("Labour", "labour_cost"), ("Fuel", "other_cost")):
-        if data.get(key):
-            costs.add("cost_kind", kind)
-            costs.add("cost_amount", data[key])
+    costs = MultiDict()                       # every kind gets an amount, 0 if none (make_steps.ASKED_KINDS)
+    for kind in ("Labour", "Electricity", "Fuel", "Transport", "Packaging", "Tax"):
+        costs.add("cost_kind", kind)
+        costs.add("cost_amount", data.get({"Labour": "labour_cost", "Fuel": "other_cost"}.get(kind, ""), "") or "0")
     p = Product.query.filter_by(sku=ref).first()
     steps = [one, costs, {"made": data.get("made", ""), "spoiled": data.get("spoiled", "0"), "occurred_on": data.get("occurred_on", "")},
              {"profit_pct": "10", "price": str((p.selling_price or 300) if p else 300)}, {"note": data.get("note", "")}]
@@ -389,7 +400,7 @@ def test_the_windows_app_makes_with_the_websites_forms(client, make_user):
                                                               "input_qty": [250]}).get_json()
     assert bad["ok"] is False and "Not enough in stock" in bad["errors"]["making_error"]
     for n, form in enumerate(({"batches": 1, "input_product": [ids[n] for n, _ in USED], "input_qty": [q for _, q in USED]},
-                              {"cost_kind": ["Fuel"], "cost_amount": [2000]},
+                              {"cost_kind": list(ASKED), "cost_amount": [2000 if k == "Fuel" else 0 for k in ASKED]},
                               {"made": 200, "spoiled": 8, "occurred_on": date.today().isoformat()},
                               {"profit_pct": 10, "price": 300}, {"note": "Morning batch"}), 1):
         good = post(client, f"/web/manufacture/make/{ref}/{n}", token, form)
@@ -449,7 +460,7 @@ def test_labour_is_part_of_what_each_one_costs_and_paid_out_in_finance(client, m
     write_recipe(client)
     res = make(client, make_data(USED, labour_cost="-5"))
     assert res.status_code == 422 and b"Step 2 of 5" in res.data and ProductionRun.query.count() == 0
-    assert '<option value="Labour" selected>' in res.get_data(as_text=True)                     # step 2: a line per cost
+    assert '<input type="hidden" name="cost_kind" value="Labour">' in res.get_data(as_text=True)   # step 2: every cost asked
     client.post(f"{B}/manufacture/make/{product('Bread').sku}/restart")
     # 2 workers × 5,000 = 10,000: 33,800 inputs + 10,000 labour + 2,000 firewood = 45,800 for 192 good → 239 a loaf
     assert make(client, make_data(USED, labour_cost="10000")).status_code == 302
@@ -475,7 +486,7 @@ def test_inputs_and_outputs_show_a_run_only_once_all_its_steps_are_done(client, 
     for name, qty in USED:
         one.add("input_product", str(product(name).id))
         one.add("input_qty", str(qty))
-    for n, form in enumerate((one, MultiDict([("cost_kind", "Fuel"), ("cost_amount", "2000")]),
+    for n, form in enumerate((one, all_costs(Fuel="2000"),
                               {"made": "200", "spoiled": "8", "occurred_on": date.today().isoformat()},
                               {"profit_pct": "10", "price": "300"}), 1):
         assert client.post(url + str(n), data=form).status_code == 302
@@ -484,3 +495,82 @@ def test_inputs_and_outputs_show_a_run_only_once_all_its_steps_are_done(client, 
     assert client.post(url + "5", data={"note": "Morning batch"}).status_code == 302          # all five done
     page = client.get(B + "/manufacture/").get_data(as_text=True)
     assert "Nothing used in this period." not in page and "Nothing made in this period." not in page and "MK-01" in page
+
+
+def test_every_cost_is_asked_and_an_added_line_needs_its_type(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    bakery(client)
+    write_recipe(client)
+    ref = product("Bread").sku
+    steps = MultiDict({"batches": "1"})
+    for name, qty in USED:
+        steps.add("input_product", str(product(name).id))
+        steps.add("input_qty", str(qty))
+    client.post(f"{B}/manufacture/make/{ref}/1", data=steps)
+    page = client.get(f"{B}/manufacture/?make={ref}").get_data(as_text=True)
+    assert all(f'name="cost_kind" value="{k}"' in page for k in ASKED) and "Select cost type…" in page
+    res = client.post(f"{B}/manufacture/make/{ref}/2", data=MultiDict([("cost_kind", "Labour"), ("cost_amount", "5000")]))
+    assert res.status_code == 422 and b"Enter an amount for every cost, 0 if none: Electricity" in res.data
+    form = all_costs(Labour="5000")
+    form.add("cost_kind", "")                                        # an added line with no type
+    form.add("cost_amount", "300")
+    assert b"Select the cost type" in client.post(f"{B}/manufacture/make/{ref}/2", data=form).data
+    assert client.post(f"{B}/manufacture/make/{ref}/2", data=all_costs(Labour="5000")).status_code == 302
+
+
+def test_a_used_recipe_is_locked_and_another_price_makes_a_twin(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    bakery(client)
+    recipe = write_recipe(client)
+    bread = product("Bread")
+    make(client, make_data(USED))                                       # the first run sets Bread's price: 300
+    assert bread.selling_price == 300 and bread.quantity == 192
+    # locked: the recipe can't change, and Make takes its materials as they are
+    res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, recipe=bread.sku, makes="150"))
+    assert res.status_code == 422 and b"locked" in res.data and recipe.makes == 200
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    assert "locked: it was used" in page
+    ref = bread.sku
+    assert b"Locked: this recipe was used" in client.get(f"{B}/manufacture/?make={ref}").data
+    more = MultiDict({"batches": "1"})
+    more.add("input_product", str(product("Flour").id))
+    more.add("input_qty", "50")                                         # tries to change the materials
+    assert client.post(f"{B}/manufacture/make/{ref}/1", data=more).status_code == 302
+    from app.models import ProductionDraft
+    assert sorted(ProductionDraft.query.one().lines) == sorted([[product(n).id, q] for n, q in BREAD])
+    client.post(f"{B}/manufacture/make/{ref}/2", data=all_costs())
+    client.post(f"{B}/manufacture/make/{ref}/3", data={"made": "200", "spoiled": "0", "occurred_on": date.today().isoformat()})
+    page = client.get(f"{B}/manufacture/?make={ref}").get_data(as_text=True)
+    assert 'id="msTwin"' in page and "Bread [D]" in page
+    # another price (350): a twin, "Bread [D]", with its own SKU; Bread keeps its price and stock
+    client.post(f"{B}/manufacture/make/{ref}/4", data={"profit_pct": "10", "price": "350"})
+    client.post(f"{B}/manufacture/make/{ref}/5", data={"note": "Evening"})
+    twin = Product.query.filter_by(name="Bread [D]").one()
+    assert twin.made and twin.copy_of_id == bread.id and twin.sku != bread.sku and twin.selling_price == 350
+    assert twin.quantity == 200 and bread.quantity == 192 and bread.selling_price == 300
+    assert ProductionRun.query.order_by(ProductionRun.id.desc()).first().product_id == twin.id
+    # the same price as before (300): the same product, the same SKU
+    for n, form in enumerate((MultiDict({"batches": "1"}), all_costs(),
+                              {"made": "100", "spoiled": "0", "occurred_on": date.today().isoformat()},
+                              {"profit_pct": "10", "price": "300"}, {"note": "Third"}), 1):
+        assert client.post(f"{B}/manufacture/make/{ref}/{n}", data=form).status_code == 302, n
+    assert bread.quantity == 292 and Product.query.filter(Product.name.like("Bread [D%")).count() == 1
+    # a made product's price is fixed in Make: Stock can't change it
+    res = client.post(f"{B}/stock/{bread.sku}/price", data={"selling_price": "999"}, follow_redirects=True)
+    assert b"its price is set when it is made" in res.data and bread.selling_price == 300
+    stock = client.get(B + "/stock/").get_data(as_text=True)
+    assert "set in Make" in stock
+
+
+def test_the_runs_table_keeps_batches_labour_and_other_costs_for_copy_only(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    bakery(client)
+    write_recipe(client)
+    make(client, make_data(USED, labour_cost="10000"))
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    runs = page.split('id="runs"', 1)[1]
+    assert '<th class="hidden">Batches</th>' in runs and '<th class="hidden">Labour</th>' in runs
+    assert '<th class="hidden">Other costs</th>' in runs and "10,000" in runs

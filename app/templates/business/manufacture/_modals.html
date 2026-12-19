@@ -237,18 +237,22 @@
     if (saved.length && !restore.modal) lines.set(saved.map(([product_id, quantity]) => ({product_id, quantity}))); else fromRecipe();
     batches.addEventListener('input', fromRecipe);
   }
-  /* ---------- Make, step 2: extra cost lines ---------- */
+  /* ---------- Make, step 1 (a used recipe): its materials × batches, not to be changed ---------- */
+  const mf = document.getElementById('msFixed');
+  if (mf) {
+    const b = document.getElementById('msBatches');
+    b.addEventListener('input', () => mf.querySelectorAll('[data-per]').forEach(el => { el.textContent = num(+el.dataset.per * (+b.value || 1)); }));
+  }
+  /* ---------- Make, step 2: more cost lines (their type picked, nothing chosen first) ---------- */
   const mc = document.getElementById('msCosts');
   if (mc) {
     mc.addEventListener('click', e => {
       if (e.target.closest('[data-add-cost]')) {
-        const first = mc.querySelector('[data-cost]'), copy = first.cloneNode(true);
-        copy.querySelector('input').value = ''; copy.querySelector('select').selectedIndex = 1;
-        mc.querySelector('[data-add-cost]').before(copy); copy.querySelector('input').focus();
+        const row = document.getElementById('msCostRow').content.firstElementChild.cloneNode(true);
+        mc.querySelector('[data-add-cost]').before(row); row.querySelector('select').focus();
       }
       const rm = e.target.closest('[data-remove-cost]');
-      if (rm && mc.querySelectorAll('[data-cost]').length > 1) rm.closest('[data-cost]').remove();
-      else if (rm) rm.closest('[data-cost]').querySelector('input').value = '';
+      if (rm) rm.closest('[data-cost]').remove();
     });
   }
   /* ---------- Make, step 4: the price from the profit wanted, and what it leaves ---------- */
@@ -270,7 +274,16 @@
       p('margin').textContent = net ? (one * 100 / net).toFixed(1) + '%' : '—';
       p('run').textContent = fmt(one * good); p('run').className = one >= 0 ? 'text-good' : 'text-bad';
     }
-    profit.addEventListener('input', () => { price.value = (suggested() / unit).toFixed(dec); show(); });
+    const twin = document.getElementById('msTwin');
+    const showTwin = () => {                         // the same price: the same product; another: its twin "… [D]"
+      if (!twin) return;
+      const pr = Math.round((+price.value || 0) * unit), twins = JSON.parse(twin.dataset.twins || '[]');
+      if (pr === +twin.dataset.current) { twin.textContent = twin.dataset.same.replace('{name}', twin.dataset.name); return; }
+      const same = twins.find(([p]) => p === pr);
+      twin.textContent = same ? twin.dataset.same.replace('{name}', same[1]) : twin.dataset.other.replace('{name}', twin.dataset.next);
+    };
+    price.addEventListener('input', showTwin); showTwin();
+    profit.addEventListener('input', () => { price.value = (suggested() / unit).toFixed(dec); show(); showTwin(); });
     price.addEventListener('input', show);
     show();
   }

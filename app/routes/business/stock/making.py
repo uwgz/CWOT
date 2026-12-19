@@ -110,6 +110,8 @@ def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lin
     if not makes or makes < 1:
         raise MakeError("How many does one batch make? At least 1.", "makes")
     if recipe is not None:
+        if used(recipe):
+            raise MakeError("This recipe was used to make something, so it is locked. Make uses it as it is.", "name")
         product = recipe.product
     elif (new_name or "").strip():
         try:
@@ -124,6 +126,8 @@ def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lin
     inputs = _clean_lines(bid, lines, product.id)
     if recipe is None:
         recipe = for_business(Recipe, bid).filter(Recipe.product_id == product.id).first()
+        if recipe is not None and used(recipe):
+            raise MakeError(f"{product.name} already has a recipe that was used, so it is locked.", "name")
     if recipe is None:
         recipe = Recipe(business_id=bid, product_id=product.id, product=product)
         db.session.add(recipe)
@@ -134,6 +138,15 @@ def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lin
         recipe.inputs.append(RecipeInput(business_id=bid, product_id=p.id, product=p, quantity=qty))
     db.session.flush()
     return recipe
+
+
+def used(recipe):
+    """A recipe that made something (a run not cancelled) is locked: it can't change, and Make takes its materials as
+    they are (make_steps.py)."""
+    twins = [recipe.product_id] + [pid for (pid,) in for_business(Product, recipe.business_id)
+                                   .filter(Product.copy_of_id == recipe.product_id).with_entities(Product.id)]
+    return for_business(ProductionRun, recipe.business_id).filter(ProductionRun.product_id.in_(twins),
+                                                                    ProductionRun.cancelled_at.is_(None)).count() > 0
 
 
 def delete_recipe(recipe):
@@ -149,7 +162,7 @@ def _locked(business_id, ids):
 
 
 def make(user, recipe, *, batches, lines, made, spoiled=0, labour_cost=0, other_cost=0, other_note=None, occurred_on,
-         note=None):
+         note=None, output=None):
     """A production run: lines = [(product_id, quantity really used)] (the pop-up fills them from the recipe ×
     batches; they can be changed to what was really used). Returns the run."""
     bid = user.business_id
@@ -166,7 +179,7 @@ def make(user, recipe, *, batches, lines, made, spoiled=0, labour_cost=0, other_
     if labour_cost < 0:
         raise MakeError("Labour can't be negative.", "labour_cost")
 
-    output = recipe.product
+    output = output or recipe.product            # (or its twin at another price: make_steps.output_for)
     used = _clean_lines(bid, lines, output.id)
     products = _locked(bid, [p.id for p in used] + [output.id])
     used = {products[p.id]: qty for p, qty in used.items()}

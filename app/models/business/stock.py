@@ -33,6 +33,8 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     stock_cost = db.Column(db.BigInteger, nullable=False, default=0)   # weighted average cost of what's in stock (costing.py)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
     made = db.Column(db.Boolean, default=False)   # made here (a recipe's product): never bought (empty = bought)
+    # a made product's twin at another selling price ("Bread [D]", its own SKU): the same recipe, made later
+    copy_of_id = db.Column(db.Integer, db.ForeignKey("products.id", ondelete="SET NULL"), index=True)
     # What it is, in words: the names it goes by in other regions or languages (Purchases › ⋮ › Description)
     description = db.Column(db.Text)
     # The tax it is sold with (Settings → Receipts and tax); empty = the business's default rate

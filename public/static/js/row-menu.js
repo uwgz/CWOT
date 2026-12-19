@@ -64,7 +64,7 @@
     // Copy ›: the whole line, or one cell (named by its column title)
     const heads = [...(row.closest('table')?.querySelectorAll('thead th') || [])].map(th => th.textContent.trim());
     const parts = [...row.children].map((td, i) => ({ name: heads[i] || '', value: td.matches(ACTIONS) ? '' : td.innerText.replace(/\s+/g, ' ').trim() }))
-      .filter(p => p.value);
+      .filter(p => p.value && p.value !== '—');            // an empty cell ("—") isn't worth copying
     if (parts.length) {
       const copy = text => () => navigator.clipboard && navigator.clipboard.writeText(text).then(() => window.Countwell && Countwell.toast && Countwell.toast(W.copied));
       const sub = [{ label: W.line, run: copy(parts.map(p => p.value).join('\t')) }, '-'];

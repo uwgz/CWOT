@@ -59,7 +59,7 @@
                 <button type="submit" data-menu-label="{{ _('Restart') }}" {{ asks_first(_('Restart this run?'), _('Restart'), explain=_('The steps done are thrown away and you start again from step 1. Nothing had moved yet.'), danger=true) }}>{{ icon('refresh') }}</button></form>{% endif %}
             </div>
             {% endif %}
-            {% if can_recipe %}<button type="button" class="icon-btn" data-open-modal="recipeModal" data-recipe="{{ r.product.sku }}" aria-label="{{ _m('Change the recipe for {name}', name=r.product.name) }}" data-menu-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
+            {% if can_recipe %}{% if r.id in used_recipes %}<button type="button" disabled data-menu-label="{{ _('Edit') }} · {{ _('locked: it was used') }}">{{ icon('lock') }}</button>{% else %}<button type="button" class="icon-btn" data-open-modal="recipeModal" data-recipe="{{ r.product.sku }}" aria-label="{{ _m('Change the recipe for {name}', name=r.product.name) }}" data-menu-label="{{ _('Edit') }}">{{ icon('edit') }}</button>{% endif %}
             {{ delete_with_confirmation(url_for('manufacture.delete_recipe'), _('Remove this recipe?'),
                                         explain=_('The product and what was already made stay. You can write the recipe again later.'),
                                         ok=_('Remove'), name=_('Remove the recipe'), form_class=none, button_class='icon-btn',
@@ -126,20 +126,21 @@
     {{ card_head('Runs') }}
     {% if runs %}
     <div class="tbl"><table>
-      <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Run #') }}</th><th>{{ _('Made') }}</th><th class="num">{{ _('Batches') }}</th><th class="num">{{ _('Good') }}</th>
-        <th class="num">{{ _('Spoiled') }}</th><th>{{ _('Used') }}</th><th class="num">{{ _('Labour') }}</th><th class="num">{{ _('Other costs') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Total') }} ({{ cur }})</th><th>{{ _('Recorded by') }}</th><th></th></tr></thead>
+      <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Run #') }}</th><th>{{ _('Made') }}</th><th class="hidden">{{ _('Batches') }}</th><th class="num">{{ _('Good') }}</th>
+        <th class="num">{{ _('Spoiled') }}</th><th>{{ _('Used') }}</th><th class="hidden">{{ _('Labour') }}</th><th class="hidden">{{ _('Other costs') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Total') }} ({{ cur }})</th><th>{{ _('Recorded by') }}</th><th></th></tr></thead>
       <tbody>
       {% for run in runs %}
         <tr class="{{ 'opacity-60' if run.cancelled_at }}">
           <td>{{ run.occurred_on|short_date }}</td>
           <td class="font-mono text-xs whitespace-nowrap text-muted">{{ run.txn_no }}</td>
           <td><b>{{ run.product.name }}</b>{% if run.note %}<br><span class="text-xs text-muted">{{ run.note }}</span>{% endif %}</td>
-          <td class="num">{{ run.batches|money }}</td>
+          {# batches, labour and other costs: not in the table, but in ⋮ → Copy (hidden cells) #}
+          <td class="hidden">{{ run.batches|money }}</td>
           <td class="num">{{ run.good|money }}</td>
           <td class="num {{ 'text-bad' if run.spoiled }}">{{ run.spoiled|money }}</td>
           <td class="!whitespace-normal"><span class="block min-w-[200px] max-w-[300px] text-xs leading-relaxed text-muted">{% for u in run.used if u.quantity %}<span class="block">{{ u.product.name }} {{ u.quantity|money }}{% if u.planned and u.quantity != u.planned %} <b class="{{ 'text-bad' if u.quantity > u.planned else 'text-good' }}">({{ _m('recipe: {n}', n=u.planned|money) }})</b>{% endif %}</span>{% endfor %}</span></td>
-          <td class="num">{{ run.labour_cost|amount if run.labour_cost else '—' }}</td>
-          <td class="num" {% if run.other_note %}data-tip="{{ run.other_note }}"{% endif %}>{{ run.other_cost|amount if run.other_cost else '—' }}</td>
+          <td class="hidden">{{ run.labour_cost|amount if run.labour_cost else '' }}</td>
+          <td class="hidden">{{ (run.other_cost|amount ~ (' (' ~ run.other_note ~ ')' if run.other_note else '')) if run.other_cost else '' }}</td>
           <td class="num">{{ run.unit_cost|amount }}</td>
           <td class="num"><b>{{ run.total_cost|amount }}</b></td>
           <td>{{ run.user.full_name if run.user else '—' }}</td>
