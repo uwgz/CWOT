@@ -13,23 +13,23 @@
     <noscript><button class="btn">{{ _('Show') }}</button></noscript>
   </form>
   {% if can_recipe %}<button type="button" class="btn" data-open-modal="recipeModal" data-recipe="">{{ icon('plus') }}{{ _('New recipe') }}</button>{% endif %}
-  {% if can_make and recipes %}<button type="button" class="btn btn-pri" data-open-modal="makeModal" data-make="">{{ icon('factory') }}{{ _('Make') }}</button>{% endif %}
 {% endcall %}
 
 <div class="{{ kpis }}">
   {{ kpi('Runs', 'factory', t.runs|money, '', 'Cancelled runs left out') }}
   {{ kpi('Made', 'box', (t.made - t.spoiled)|money, ' QoP', _m('{n} spoiled', n=t.spoiled|money), 'bad' if t.spoiled else 'flat') }}
   {{ kpi('Spoiled', 'warn', ((t.spoiled * 100 / t.made)|round(1) if t.made else 0), '%', 'Of everything made', 'bad' if t.spoiled else 'good') }}
-  {{ kpi('Cost of production', 'cash', t.cost|short_amount, ' ' ~ cur, _m('of which other costs {n}', n=t.other|amount ~ ' ' ~ cur), tip=t.cost|amount ~ ' ' ~ cur) }}
+  {{ kpi('Cost of production', 'cash', t.cost|short_amount, ' ' ~ cur, _m('of which labour {n}', n=t.labour|amount ~ ' ' ~ cur) if t.labour else _m('of which other costs {n}', n=t.other|amount ~ ' ' ~ cur),
+        tip=t.cost|amount ~ ' ' ~ cur ~ ' · ' ~ _('labour') ~ ' ' ~ t.labour|amount ~ ' · ' ~ _('other costs') ~ ' ' ~ t.other|amount) }}
 </div>
 
 <div class="{{ grid }}">
   {# ---- Recipes ---- #}
   <div class="card scroll-mt-24 {{ span.s12 }}" id="recipes">
-    {% call card_head('Recipes') %}<span class="{{ hint }}">{{ _('What one batch takes') }}</span>{% endcall %}
+    {% call card_head('Recipes') %}<span class="{{ hint }}">{{ _('Make: in a recipe’s ⋮ menu') }}</span>{% endcall %}
     {% if recipes %}
     <div class="tbl"><table>
-      <thead><tr><th>{{ _('Product') }}</th><th class="num">{{ _('One batch makes') }}</th><th>{{ _('What one batch takes') }}</th>
+      <thead><tr><th>{{ _('Product') }}</th><th class="num">{{ _('One batch makes') }}</th><th>{{ _('Materials') }}</th>
                  <th class="num">{{ _('A batch costs') }}</th><th class="num">{{ _('One costs') }}</th><th class="num">{{ _('Sells at') }}</th>
                  <th class="num">{{ _('Kept') }}</th><th class="num">{{ _('In stock') }}</th><th><span class="sr-only">{{ _('Actions') }}</span></th></tr></thead>
       <tbody>
@@ -37,7 +37,7 @@
       {% set cost = recipe_costs[r.id] %}
       {% set batch, each, price = cost.batch_cost, cost.item_cost, cost.selling_price %}
         <tr {% if r.note %}data-tip="{{ r.note }}"{% endif %}>
-          <td><b>{{ r.product.name }}</b><span class="block text-[11px] text-faint">{{ r.product.sku }}</span></td>
+          <td><b>{{ r.product.name }}</b>{% if drafts.get(r.id) %} <span class="rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-semibold text-warn" data-tip="{{ _('A run is being recorded: open Make in ⋮ to go on') }}">{{ _m('Making · step {n} of 5', n=drafts[r.id].done + 1) }}</span>{% endif %}<span class="block text-[11px] text-faint">{{ r.product.sku }}</span></td>
           <td class="num">{{ r.makes|money }} {{ r.product.unit }}</td>
           <td>{% for i in r.inputs %}<span class="block whitespace-nowrap text-[13px]">{{ i.product.name }} <b>{{ i.quantity|money }} {{ i.product.unit }}</b></span>{% endfor %}</td>
           <td class="num">{{ batch|amount }}</td>
@@ -46,7 +46,19 @@
           <td class="num">{% if price and cost.kept_percent is not none %}{% set margin = cost.kept_percent|int %}<b class="{{ 'text-good' if margin > 0 else 'text-bad' }}">{{ margin }}%</b>{% else %}<span class="text-faint">—</span>{% endif %}</td>
           <td class="num">{{ r.product.quantity|money }}</td>
           <td class="row-actions" data-chat-find="{{ r.product.sku }}" data-chat-about="{{ _('Recipe') }} {{ r.product.name }} ({{ r.product.sku }})">
-            {% if can_make %}<button type="button" class="btn btn-sm btn-pri" data-open-modal="makeModal" data-make="{{ r.product.sku }}" data-menu-main data-menu-label="{{ _('Make') }}">{{ icon('factory') }}{{ _('Make') }}</button>{% endif %}
+            {% if can_make %}
+            {# Make, step by step: the steps done are ✓ (locked), only the next one opens; Restart starts again #}
+            {% set done = drafts[r.id].done if drafts.get(r.id) else 0 %}
+            <div data-submenu="{{ _('Make') }}"><span class="menu-icon">{{ icon('factory') }}</span>
+              {% for name in step_names %}
+              {% if loop.index <= done %}<button type="button" disabled aria-current="true" data-menu-label="{{ loop.index }}. {{ _(name) }}"></button>
+              {% elif loop.index == done + 1 %}<a href="{{ url_for('manufacture.index', make=r.product.sku) }}" data-menu-label="{{ loop.index }}. {{ _(name) }}">{{ icon('arrow') }}</a>
+              {% else %}<button type="button" disabled data-menu-label="{{ loop.index }}. {{ _(name) }}"></button>{% endif %}
+              {% endfor %}
+              {% if done %}<form method="post" action="{{ url_for('manufacture.make_restart', ref=r.product.sku) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" data-menu-label="{{ _('Restart') }}" {{ asks_first(_('Restart this run?'), _('Restart'), explain=_('The steps done are thrown away and you start again from step 1. Nothing had moved yet.'), danger=true) }}>{{ icon('refresh') }}</button></form>{% endif %}
+            </div>
+            {% endif %}
             {% if can_recipe %}<button type="button" class="icon-btn" data-open-modal="recipeModal" data-recipe="{{ r.product.sku }}" aria-label="{{ _m('Change the recipe for {name}', name=r.product.name) }}" data-menu-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
             {{ delete_with_confirmation(url_for('manufacture.delete_recipe'), _('Remove this recipe?'),
                                         explain=_('The product and what was already made stay. You can write the recipe again later.'),
@@ -109,13 +121,13 @@
     {% else %}<p class="{{ hint }}">{{ _('Nothing made in this period.') }}</p>{% endif %}
   </section>
 
-  {# ---- Every run of the period: Make again (a new run, its own number) and Cancel (administrators) ---- #}
+  {# ---- Every run of the period: Cancel (made by mistake), Delete a cancelled one (administrators) ---- #}
   <section class="card scroll-mt-24 {{ span.s12 }}" id="runs">
     {{ card_head('Runs') }}
     {% if runs %}
     <div class="tbl"><table>
       <thead><tr><th>{{ _('Date') }}</th><th>{{ _('Run #') }}</th><th>{{ _('Made') }}</th><th class="num">{{ _('Batches') }}</th><th class="num">{{ _('Good') }}</th>
-        <th class="num">{{ _('Spoiled') }}</th><th>{{ _('Used') }}</th><th class="num">{{ _('Other costs') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Total') }} ({{ cur }})</th><th>{{ _('Recorded by') }}</th><th></th></tr></thead>
+        <th class="num">{{ _('Spoiled') }}</th><th>{{ _('Used') }}</th><th class="num">{{ _('Labour') }}</th><th class="num">{{ _('Other costs') }}</th><th class="num">{{ _('Cost of one') }}</th><th class="num">{{ _('Total') }} ({{ cur }})</th><th>{{ _('Recorded by') }}</th><th></th></tr></thead>
       <tbody>
       {% for run in runs %}
         <tr class="{{ 'opacity-60' if run.cancelled_at }}">
@@ -126,16 +138,12 @@
           <td class="num">{{ run.good|money }}</td>
           <td class="num {{ 'text-bad' if run.spoiled }}">{{ run.spoiled|money }}</td>
           <td class="!whitespace-normal"><span class="block min-w-[200px] max-w-[300px] text-xs leading-relaxed text-muted">{% for u in run.used if u.quantity %}<span class="block">{{ u.product.name }} {{ u.quantity|money }}{% if u.planned and u.quantity != u.planned %} <b class="{{ 'text-bad' if u.quantity > u.planned else 'text-good' }}">({{ _m('recipe: {n}', n=u.planned|money) }})</b>{% endif %}</span>{% endfor %}</span></td>
+          <td class="num">{{ run.labour_cost|amount if run.labour_cost else '—' }}</td>
           <td class="num" {% if run.other_note %}data-tip="{{ run.other_note }}"{% endif %}>{{ run.other_cost|amount if run.other_cost else '—' }}</td>
           <td class="num">{{ run.unit_cost|amount }}</td>
           <td class="num"><b>{{ run.total_cost|amount }}</b></td>
           <td>{{ run.user.full_name if run.user else '—' }}</td>
           <td class="row-actions" data-chat-find="{{ run.txn_no }}" data-chat-about="{{ _('Production run') }} {{ run.txn_no }} — {{ run.product.name }} — {{ run.good|money }}"><div class="flex items-center justify-end gap-1">
-            {% if can_make and run.product_id in recipe_products %}
-            <button type="button" class="icon-btn" data-open-modal="makeModal" data-make="{{ run.product.sku }}"
-                    data-make-again='{{ make_again[run.id]|tojson }}'
-                    data-tip="{{ _m('Make again, like {no}', no=run.txn_no) }}" aria-label="{{ _m('Make again, like {no}', no=run.txn_no) }}" data-menu-label="{{ _('Make again') }}">{{ icon('refresh') }}</button>
-            {% endif %}
             {% if run.cancelled_at %}<button type="button" disabled aria-current="true" data-menu-state data-menu-label="{{ _('Cancelled') }} · {{ run.cancelled_at|short_date }}"></button>
             {% if is_admin %}
             {{ delete_with_confirmation(url_for('manufacture.delete_run'),

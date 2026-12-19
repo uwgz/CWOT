@@ -1,4 +1,4 @@
-"""Manufacturing (Settings → Manufacturing): recipes, Make, Make again, cancelling a run, the Production report.
+"""Manufacturing (Settings → Manufacturing): recipes, Make (five locked steps), cancelling a run, the Production report.
 
 The example all the way through: a bakery. Recipe: 1 batch makes 200 Bread — 25 Flour, 2 Sugar, 1 Yeast, 200 Bread bags.
 One run, really used 26 Flour, 200 made, 8 spoiled, 2,000 of firewood:
@@ -42,6 +42,7 @@ def bakery(client):
 
 
 def recipe_data(lines, **fields):
+    """What a recipe makes is made here: a new product typed in (mode new), never a bought one."""
     data = MultiDict({"mode": "new", "name": "Bread", "makes": "200", "note": "Bake 35 minutes at 200°"})
     for key, value in fields.items():
         data[key] = value
@@ -57,6 +58,29 @@ BREAD = [("Flour", 25), ("Sugar", 2), ("Yeast", 1), ("Bread bags", 200)]
 def write_recipe(client):
     assert client.post(B + "/manufacture/recipe", data=recipe_data(BREAD)).status_code == 302
     return Recipe.query.one()
+
+
+def make(client, data, ref=None, path=B):
+    """Make, step by step as the pop-ups send it: 1 materials, 2 extra costs (labour; other costs as Fuel: the
+    firewood), 3 results, 4 selling price, 5 notes. The first step refused is returned, else the last."""
+    ref = ref or data.get("recipe")
+    url = f"{path}/manufacture/make/{ref}/"
+    one = MultiDict({"batches": data.get("batches", "1")})
+    for pid, qty in zip(data.getlist("input_product"), data.getlist("input_qty")):
+        one.add("input_product", pid)
+        one.add("input_qty", qty)
+    costs = MultiDict()
+    for kind, key in (("Labour", "labour_cost"), ("Fuel", "other_cost")):
+        if data.get(key):
+            costs.add("cost_kind", kind)
+            costs.add("cost_amount", data[key])
+    p = Product.query.filter_by(sku=ref).first()
+    steps = [one, costs, {"made": data.get("made", ""), "spoiled": data.get("spoiled", "0"), "occurred_on": data.get("occurred_on", "")},
+             {"profit_pct": "10", "price": str((p.selling_price or 300) if p else 300)}, {"note": data.get("note", "")}]
+    for n, form in enumerate(steps, 1):
+        res = client.post(url + str(n), data=form)
+        if res.status_code != 302 or n == 5:
+            return res
 
 
 def make_data(lines, **fields):
@@ -80,7 +104,7 @@ def test_off_by_default_nothing_shows_and_the_addresses_are_404(client, make_use
     page = client.get(B + "/stock/").data
     assert b"recipeModal" not in page and b"makeModal" not in page and b'id="recipes"' not in page
     assert client.post(B + "/manufacture/recipe", data={}).status_code == 404
-    assert client.post(B + "/manufacture/make", data={}).status_code == 404
+    assert client.post(B + "/manufacture/make/BREA0001/1", data={}).status_code == 404
     assert client.get(B + "/manufacture/").status_code == 404
     assert b"/manufacture/" not in client.get(B + "/stock/").data                  # not in the sidebar either
 
@@ -104,17 +128,32 @@ def test_only_administrators_switch_it_and_it_shows_everywhere(client, make_user
     assert client.get(B + "/manufacture/").status_code == 404
 
 
-def test_a_recipe_creates_the_product_it_makes_with_nothing_in_stock(client, make_user, sign_in):
+def test_a_recipe_makes_a_made_product_never_a_bought_one(client, make_user, sign_in):
     make_user()
     sign_in()
     bakery(client)
-    recipe = write_recipe(client)
+    recipe = write_recipe(client)                                                  # "Bread", typed: a new made product
     bread = product("Bread")
-    assert recipe.product_id == bread.id and recipe.makes == 200 and bread.quantity == 0 and bread.unit == "QoP"
+    assert recipe.product_id == bread.id and recipe.makes == 200 and bread.quantity == 0 and bread.made is True
     assert [(i.product.name, i.quantity) for i in recipe.inputs] == BREAD
     assert StockMovement.query.filter_by(product_id=bread.id).count() == 0          # nothing bought, nothing made yet
     page = client.get(B + "/manufacture/").data.decode()
-    assert "One batch makes" in page and "200 QoP" in page and "33,000" in page    # 20,000 + 3,000 + 6,000 + 4,000
+    assert "Materials" in page and "200 QoP" in page and "33,000" in page          # 20,000 + 3,000 + 6,000 + 4,000
+    assert "Remake a product" in page and f'<option value="{bread.id}">Bread · {bread.sku}</option>' in page
+    assert f'<option value="{product("Flour").id}">' not in page.split('id="rcProduct"')[1].split("</select>")[0]
+    # a bought product can't be claimed as made, even picked by its number
+    res = client.post(B + "/manufacture/recipe", data=recipe_data([("Sugar", 1)], mode="remake", product_id=str(product("Flour").id)))
+    assert res.status_code == 422 and Recipe.query.count() == 1
+    # a made one may have a bought one's name: two products, the made one tagged
+    res = client.post(B + "/manufacture/recipe", data=recipe_data([("Sugar", 1)], name="Flour"))
+    assert res.status_code == 302
+    assert {(p.name, p.made) for p in Product.query.filter_by(name="Flour")} == {("Flour", False), ("Flour", True)}
+    stock = client.get(B + "/stock/").get_data(as_text=True)
+    assert ">Made</span>" in stock
+    # Stock → Buy never offers a made product
+    made_flour = Product.query.filter_by(name="Flour", made=True).one()
+    res = client.post(BUY, data=purchase(mode="refill", product_id=str(made_flour.id), name="", quantity="5", unit_cost="100"))
+    assert res.status_code == 422 and made_flour.quantity == 0
 
 
 def test_recipe_mistakes_are_explained(client, make_user, sign_in):
@@ -125,24 +164,47 @@ def test_recipe_mistakes_are_explained(client, make_user, sign_in):
     assert res.status_code == 422 and b"Add at least one input" in res.data
     res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, makes="0"))
     assert res.status_code == 422 and b"How many does one batch make" in res.data
-    res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, name="Flour"))      # already a product
+    res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, name=" "))           # nothing typed
+    assert res.status_code == 422 and b"Remake a product" in res.data and Recipe.query.count() == 0
+    res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, mode="remake", product_id=""))   # nothing picked
     assert res.status_code == 422 and Recipe.query.count() == 0
     res = client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, note=""))           # the website needs a note
     assert res.status_code == 422 and b"Write a note" in res.data and Recipe.query.count() == 0
 
 
-def test_making_needs_other_costs_and_a_note(client, make_user, sign_in):
-    """Other costs: 0 is fine, empty is not; some other costs need what they were; and a note."""
+def test_make_goes_step_by_step_each_locked_and_restart_starts_again(client, make_user, sign_in):
+    from app.models import ProductionDraft
+
     make_user()
     sign_in()
     bakery(client)
     write_recipe(client)
-    for fields, words in (({"other_cost": ""}, b"type 0 if there were none"),
-                          ({"other_cost": "500", "other_note": ""}, b"say what they were"),
-                          ({"note": ""}, b"Write a note about this run")):
-        res = client.post(B + "/manufacture/make", data=make_data(USED, **fields))
-        assert res.status_code == 422 and words in res.data and ProductionRun.query.count() == 0
-    assert client.post(B + "/manufacture/make", data=make_data(USED, other_cost="0", other_note="")).status_code == 302
+    ref = product("Bread").sku
+    url = f"{B}/manufacture/make/{ref}/"
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    assert 'data-submenu="Make"' in page and 'data-open-modal="makeModal"' not in page      # Make: in the ⋮ menu only
+    assert b"Step 1 of 5" in client.get(f"{B}/manufacture/?make={ref}").data
+    res = client.post(url + "5", data={"note": "x"})                                      # can't start with notes
+    assert res.status_code == 422 and b"Finish step 1 first" in res.data
+    steps = MultiDict({"batches": "1"})
+    for name, qty in USED:
+        steps.add("input_product", str(product(name).id))
+        steps.add("input_qty", str(qty))
+    assert client.post(url + "1", data=steps).status_code == 302
+    res = client.post(url + "1", data=steps)                                              # done: locked
+    assert res.status_code == 422 and b"locked" in res.data
+    assert b"Step 2 of 5" in client.get(f"{B}/manufacture/?make={ref}").data
+    page = client.get(B + "/manufacture/").get_data(as_text=True)
+    assert "Making · step 2 of 5" in page and 'aria-current="true" data-menu-label="1. Materials"' in page
+    assert client.post(url + "2", data=MultiDict([("cost_kind", "Labour"), ("cost_amount", "-1")])).status_code == 422
+    # Restart: the steps done go, step 1 again; nothing had moved
+    assert client.post(f"{B}/manufacture/make/{ref}/restart").status_code == 302
+    assert ProductionDraft.query.count() == 0 and b"Step 1 of 5" in client.get(f"{B}/manufacture/?make={ref}").data
+    assert product("Flour").quantity == 100 and ProductionRun.query.count() == 0
+    # a run needs a note, at the end
+    res = make(client, make_data(USED, note=""))
+    assert res.status_code == 422 and b"Write a note about this run" in res.data and ProductionRun.query.count() == 0
+    assert client.post(url + "5", data={"note": "Morning batch"}).status_code == 302 and ProductionRun.query.count() == 1
 
 
 def test_make_moves_stock_and_costs_the_bread_at_what_it_really_took(client, make_user, sign_in):
@@ -150,7 +212,7 @@ def test_make_moves_stock_and_costs_the_bread_at_what_it_really_took(client, mak
     sign_in()
     bakery(client)
     write_recipe(client)
-    assert client.post(B + "/manufacture/make", data=make_data(USED)).status_code == 302
+    assert make(client, make_data(USED)).status_code == 302
     run = ProductionRun.query.one()
     assert run.txn_no == "MK-01" and run.good == 192
     assert run.inputs_cost == 33_800 and run.other_cost == 2_000 and run.total_cost == 35_800 and run.unit_cost == 186
@@ -173,7 +235,7 @@ def test_selling_the_bread_costs_what_it_was_made_for(client, make_user, sign_in
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     bread = product("Bread")
     assert client.post(B + "/sales/new", data=sale_data([(bread.id, 96, 300)])).status_code == 302
     sold = StockMovement.query.filter_by(product_id=bread.id, kind="sale").one()
@@ -191,7 +253,7 @@ def test_not_enough_in_stock_changes_nothing(client, make_user, sign_in):
     sign_in()
     bakery(client)
     write_recipe(client)
-    res = client.post(B + "/manufacture/make", data=make_data([("Flour", 250), ("Sugar", 2)], batches="10", made="2000"))
+    res = make(client, make_data([("Flour", 250), ("Sugar", 2)], batches="10", made="2000"))
     assert res.status_code == 422 and b"Not enough in stock" in res.data and b"Flour: 100 in stock, 250 needed" in res.data
     assert ProductionRun.query.count() == 0 and product("Flour").quantity == 100 and product("Bread").quantity == 0
 
@@ -201,21 +263,18 @@ def test_spoiled_must_leave_some_good_ones(client, make_user, sign_in):
     sign_in()
     bakery(client)
     write_recipe(client)
-    res = client.post(B + "/manufacture/make", data=make_data(USED, spoiled="200"))
+    res = make(client, make_data(USED, spoiled="200"))
     assert res.status_code == 422 and ProductionRun.query.count() == 0
 
 
-def test_make_again_is_a_new_run_with_its_own_number(client, make_user, sign_in):
+def test_each_run_has_its_own_number(client, make_user, sign_in):
     make_user()
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
-    page = client.get(B + "/manufacture/").data.decode()
-    assert "data-make-again" in page and "Make again, like MK-01" in page
+    make(client, make_data(USED))
     # the second time: a little less flour, nothing spoiled, no firewood
-    client.post(B + "/manufacture/make", data=make_data([("Flour", 25), ("Sugar", 2), ("Yeast", 1), ("Bread bags", 200)],
-                                                  spoiled="0", other_cost="0", other_note=""))
+    make(client, make_data([("Flour", 25), ("Sugar", 2), ("Yeast", 1), ("Bread bags", 200)], spoiled="0", other_cost=""))
     runs = ProductionRun.query.order_by(ProductionRun.id).all()
     assert [r.txn_no for r in runs] == ["MK-01", "MK-02"]
     assert runs[1].total_cost == 33_000 and runs[1].unit_cost == 165
@@ -227,7 +286,7 @@ def test_cancel_gives_everything_back_and_keeps_the_run(client, make_user, sign_
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     assert client.post(B + "/manufacture/cancel", data={"run": "MK-01"}).status_code == 302
     run = ProductionRun.query.one()
     assert run.cancelled_at is not None
@@ -237,7 +296,7 @@ def test_cancel_gives_everything_back_and_keeps_the_run(client, make_user, sign_
     res = client.post(B + "/manufacture/cancel", data={"run": "MK-01"}, follow_redirects=True)
     assert b"already cancelled" in res.data
     # the next run still gets a new number (numbers never come back)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     assert ProductionRun.query.filter(ProductionRun.cancelled_at.is_(None)).one().txn_no == "MK-02"
 
 
@@ -246,7 +305,7 @@ def test_a_run_whose_bread_was_sold_cannot_be_cancelled(client, make_user, sign_
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     client.post(B + "/sales/new", data=sale_data([(product("Bread").id, 10, 300)]))
     res = client.post(B + "/manufacture/cancel", data={"run": "MK-01"}, follow_redirects=True)
     assert any("can't be cancelled" in text for _, text in messages_shown(res))
@@ -263,12 +322,12 @@ def test_who_may_do_what(client, make_user, sign_in):
     client.post("/firm/logout")
     sign_in(username="mary.m")                       # managers: recipes, make, cancel — not delete a run
     assert client.post(B + "/manufacture/recipe", data=recipe_data(BREAD, name="Cake")).status_code == 302
-    assert client.post(B + "/manufacture/make", data=make_data(USED)).status_code == 302
+    assert make(client, make_data(USED)).status_code == 302
     assert client.post(B + "/manufacture/cancel", data={"run": "MK-01"}).status_code == 302
     assert client.post(B + "/manufacture/delete", data={"run": "MK-01"}).status_code == 403
     client.post("/firm/logout")
     sign_in(username="kevin.n")                      # staff see stock, nothing more
-    assert client.post(B + "/manufacture/make", data=make_data(USED)).status_code == 403
+    assert make(client, make_data(USED)).status_code == 403
     assert client.get(B + "/manufacture/").status_code == 403                    # the page is for managers and up
 
 
@@ -277,7 +336,7 @@ def test_the_production_report(client, make_user, sign_in):
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     page = client.get(B + "/manufacture/").data.decode()
     assert "MK-01" in page and "Bread" in page and "186" in page
     assert "+1" in page and "(+4.0%)" in page                                      # 26 flour instead of 25
@@ -288,9 +347,9 @@ def test_switching_off_keeps_the_recipes_and_runs(client, make_user, sign_in):
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     switch(client, on=False)
-    assert client.post(B + "/manufacture/make", data=make_data(USED)).status_code == 404
+    assert make(client, make_data(USED)).status_code == 404
     assert Recipe.query.count() == 1 and ProductionRun.query.count() == 1 and product("Bread").quantity == 192
     switch(client)
     assert b"MK-01" in client.get(B + "/manufacture/").data
@@ -325,13 +384,16 @@ def test_the_windows_app_makes_with_the_websites_forms(client, make_user):
     assert res.get_json()["ok"], res.get_json()
     page = get(client, "/manufacture", token).get_json()
     assert page["recipes"][0]["name"] == "Bread" and page["recipes"][0]["item_cost"] == 165 and page["recipes"][0]["unit"] == "QoP"
-    bad = post(client, "/web/manufacture/make", token, {"recipe": product("Bread").sku, "batches": 10, "made": 2000,
-                                                   "input_product": [ids["Flour"]], "input_qty": [250]}).get_json()
+    ref = product("Bread").sku
+    bad = post(client, f"/web/manufacture/make/{ref}/1", token, {"batches": 10, "input_product": [ids["Flour"]],
+                                                              "input_qty": [250]}).get_json()
     assert bad["ok"] is False and "Not enough in stock" in bad["errors"]["making_error"]
-    good = post(client, "/web/manufacture/make", token, {"recipe": product("Bread").sku, "batches": 1, "made": 200, "spoiled": 8,
-                                                    "other_cost": 2000, "other_note": "firewood",
-                                                    "occurred_on": date.today().isoformat(),
-                                                    "input_product": [ids[n] for n, _ in USED], "input_qty": [q for _, q in USED]})
+    for n, form in enumerate(({"batches": 1, "input_product": [ids[n] for n, _ in USED], "input_qty": [q for _, q in USED]},
+                              {"cost_kind": ["Fuel"], "cost_amount": [2000]},
+                              {"made": 200, "spoiled": 8, "occurred_on": date.today().isoformat()},
+                              {"profit_pct": 10, "price": 300}, {"note": "Morning batch"}), 1):
+        good = post(client, f"/web/manufacture/make/{ref}/{n}", token, form)
+        assert good.get_json()["ok"], (n, good.get_json())
     assert good.get_json()["ok"], good.get_json()
     report = get(client, "/manufacture", token).get_json()
     run = report["runs"][0]
@@ -352,7 +414,7 @@ def test_correcting_an_input_purchase_corrects_what_was_made(client, make_user, 
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     flour_buy = StockMovement.query.filter_by(kind="purchase", product_id=product("Flour").id).one()
     res = client.post(f"{B}/stock/purchases/{flour_buy.id}/edit",
                       data=edit_purchase(quantity="100", unit_cost="1000", note="Paid cash"))
@@ -370,11 +432,32 @@ def test_a_cancelled_run_can_be_deleted_and_its_number_is_never_used_again(clien
     sign_in()
     bakery(client)
     write_recipe(client)
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     client.post(B + "/manufacture/delete", data={"run": "MK-01"})
     assert ProductionRun.query.count() == 1                                 # not cancelled: it can't be deleted
     client.post(B + "/manufacture/cancel", data={"run": "MK-01"})
     assert client.post(B + "/manufacture/delete", data={"run": "MK-01"}).status_code == 302
     assert ProductionRun.query.count() == 0 and product("Flour").quantity == 100
-    client.post(B + "/manufacture/make", data=make_data(USED))
+    make(client, make_data(USED))
     assert ProductionRun.query.one().txn_no == "MK-02"
+
+
+def test_labour_is_part_of_what_each_one_costs_and_paid_out_in_finance(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    bakery(client)
+    write_recipe(client)
+    res = make(client, make_data(USED, labour_cost="-5"))
+    assert res.status_code == 422 and b"Step 2 of 5" in res.data and ProductionRun.query.count() == 0
+    assert '<option value="Labour" selected>' in res.get_data(as_text=True)                     # step 2: a line per cost
+    client.post(f"{B}/manufacture/make/{product('Bread').sku}/restart")
+    # 2 workers × 5,000 = 10,000: 33,800 inputs + 10,000 labour + 2,000 firewood = 45,800 for 192 good → 239 a loaf
+    assert make(client, make_data(USED, labour_cost="10000")).status_code == 302
+    run = ProductionRun.query.one()
+    assert run.labour_cost == 10_000 and run.total_cost == 45_800 and run.unit_cost == 239
+    assert product("Bread").stock_value == 45_800
+    paid = {t.category: t.amount for t in Transaction.query.filter_by(source="production")}
+    assert paid == {"Production labour": 10_000, "Production costs": 2_000}
+    assert all(t.kind == "stock" for t in Transaction.query.filter_by(source="production"))   # a cost of stock, not an expense
+    assert client.post(B + "/manufacture/cancel", data={"run": run.txn_no}).status_code == 302    # cancelled: both go
+    assert Transaction.query.filter_by(source="production").count() == 0

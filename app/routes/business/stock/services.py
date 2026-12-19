@@ -29,24 +29,28 @@ def generate_sku(business_id, name):
             return sku
 
 
-def find_product_by_name(business_id, name):
-    return for_business(Product, business_id).filter(func.lower(Product.name) == name.strip().lower()).first()
+def find_product_by_name(business_id, name, made=False):
+    """The bought product of that name (made=True: the made one). A made product and a bought one may share a name."""
+    return for_business(Product, business_id).filter(func.lower(Product.name) == name.strip().lower(),
+                                                     Product.made.is_(bool(made))).first()
 
 
-def create_product(business_id, name, quantity, unit_cost, unit=QOP):
+def create_product(business_id, name, quantity, unit_cost, unit=QOP, made=False):
     """New product with defaults: minimum = 25% of the first quantity, selling price suggested from the business's
     pricing (cost + 25% until a price has been set with the calculator; see pricing.py)."""
     from app.models import Business
     from app.routes.business.stock.pricing import new_product_price
 
     name = " ".join(name.split())
-    if find_product_by_name(business_id, name):
-        raise StockError("This product already exists — use Refill existing instead.")
+    if find_product_by_name(business_id, name, made):
+        raise StockError("You already make this product: pick it under Remake a product." if made
+                         else "This product already exists — use Refill existing instead.")
     product = Product(
         business_id=business_id,
         sku=generate_sku(business_id, name),
         name=name,
         unit=unit,
+        made=made,
         quantity=0,
         min_level=max(1, money.divide_rounding_half_up(quantity * DEFAULT_MIN_PERCENT, 100)),
         unit_cost=unit_cost,
@@ -68,6 +72,8 @@ def buy_stock(user, *, mode, quantity, unit_cost, purchased_on, product_id=None,
         product = for_business(Product, user.business_id).filter(Product.id == int(product_id)).with_for_update().first()
         if product is None:
             raise StockError("That product no longer exists.")
+        if product.made:
+            raise StockError(f"{product.name} is made here (Manufacture), not bought.")
         locations.sync(product)
 
     hallway = locations.bulk(user.business_id)

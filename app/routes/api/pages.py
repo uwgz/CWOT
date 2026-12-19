@@ -411,14 +411,35 @@ def stock():
 
 
 def _run_json(run):
-    """A production run, for the desktop app (and what Make again fills the Make pop-up with)."""
+    """A production run, for the desktop app."""
     return {"no": run.txn_no, "date": run.occurred_on.isoformat(), "product_id": run.product_id, "ref": run.product.sku,
             "name": run.product.name, "batches": run.batches, "made": run.made, "spoiled": run.spoiled, "good": run.good,
-            "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
+            "labour_cost": _mj(run.labour_cost), "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
             "unit_cost": _mj(run.unit_cost), "total": _mj(run.total_cost), "by": run.user.full_name if run.user else "",
             "cancelled": run.cancelled_at is not None,
             "used": [{"product_id": u.product_id, "name": u.product.name if u.product else "", "planned": u.planned,
                       "quantity": u.quantity, "cost": _mj(u.cost)} for u in run.used]}
+
+
+def _draft_json(d):
+    """A recipe's run in progress (Make, step by step): the steps done (locked) and what they hold; from step 3 on, what
+    one costs and the price it suggests (make_steps.costing)."""
+    if d is None:
+        return None
+    from app.routes.business.stock import make_steps
+
+    out = {"done": d.done, "batches": d.batches, "lines": [{"product_id": p, "quantity": q} for p, q in d.lines or []],
+           "costs": [{"kind": k, "amount": _mj(a)} for k, a in d.costs or []], "made": d.made, "spoiled": d.spoiled,
+           "occurred_on": d.occurred_on.isoformat() if d.occurred_on else None,
+           "price": _mj(d.price) if d.price else None, "profit_pct": d.profit_pct}
+    if d.done >= 3:
+        c = make_steps.costing(d)
+        out["costing"] = {"materials": _mj(c["materials"]), "extra": [{"kind": k, "amount": _mj(a)} for k, a in c["extra"].items()],
+                          "batch": _mj(c["batch"]), "made": c["made"], "spoiled": c["spoiled"], "good": c["good"],
+                          "each": _mj(c["each"]), "spoil_share": _mj(c["spoil_share"]), "overhead_pct": c["overhead_pct"],
+                          "breakeven": _mj(c["breakeven"]), "keep_pct": c["keep_pct"], "vat_pct": c["vat_pct"],
+                          "current": _mj(c["current"]), "suggested": _mj(c["suggested"])}
+    return out
 
 
 @bp.route("/manufacture")
@@ -426,7 +447,7 @@ def manufacture():
     """Manufacture (when Settings → Manufacturing is on), as on the website."""
     from app.routes.business.manufacture.routes import CANCEL_ROLE, MAKE_ROLE, PAGE_ROLE, RECIPE_ROLE, thread_links
     from app.routes.business.manufacture.page import ManufacturePage
-    from app.routes.business.stock import making
+    from app.routes.business.stock import make_steps, making
     from app.utils.money import decimals
     from app.utils.periods import DAY_PERIODS
 
@@ -437,12 +458,13 @@ def manufacture():
         return error(404, "not_here", "Manufacturing is off (Settings → Manufacturing).")
     page = ManufacturePage(current_user, days=request.args.get("days"))
     report = page.report
+    drafts = {d.recipe_id: d for d in make_steps.drafts(current_user.business_id)}
     return {
         "currency": _cur(), "decimals": decimals(_cur()), "days": page.days, "label": page.period_label,
         "periods": [{"key": k, "label": v} for k, v in DAY_PERIODS],
         "can_recipe": current_user.has_role(RECIPE_ROLE), "can_make": current_user.has_role(MAKE_ROLE),
         "admin": current_user.has_role(CANCEL_ROLE),
-        "totals": {**report["totals"], "cost": _mj(report["totals"]["cost"]), "other": _mj(report["totals"]["other"])},
+        "totals": {**report["totals"], "cost": _mj(report["totals"]["cost"]), "labour": _mj(report["totals"]["labour"]), "other": _mj(report["totals"]["other"])},
         "products": [{"id": r["product"].id, "name": r["product"].name, "unit": r["product"].unit, "runs": r["runs"], "made": r["made"],
                       "spoiled": r["spoiled"], "good": r["good"], "spoiled_pct": r["spoiled_pct"],
                       "unit_cost": _mj(r["unit_cost"]), "price": _mj(r["product"].selling_price),
@@ -450,14 +472,17 @@ def manufacture():
         "inputs": [{"id": i["product"].id, "name": i["product"].name, "unit": i["product"].unit, "planned": i["planned"], "used": i["used"],
                     "extra": i["extra"], "extra_pct": i["extra_pct"], "cost": _mj(i["cost"])} for i in report["inputs"]],
         "items": [{"id": p.id, "name": p.name, "sku": p.sku, "unit": p.unit, "quantity": p.quantity,
-                   "cost": _mj(p.average_cost)} for p in page.products],
+                   "cost": _mj(p.average_cost), "made": bool(p.made)} for p in page.products],
+        # Make, step by step (stock/make_steps.py): the steps, the kinds of extra cost, each recipe's run in progress
+        "steps": list(make_steps.STEPS), "cost_kinds": list(make_steps.COST_KINDS),
         "recipes": [{"ref": r.product.sku, "product_id": r.product_id, "name": r.product.name, "unit": r.product.unit,
                      "makes": r.makes, "note": r.note or "", "quantity": r.product.quantity,
                      "price": _mj(r.product.selling_price), "batch_cost": _mj(page.recipe_costs[r.id].batch_cost),
                      "item_cost": _mj(page.recipe_costs[r.id].item_cost),
                      "kept": page.recipe_costs[r.id].kept_percent,
                      "inputs": [{"product_id": i.product_id, "name": i.product.name, "unit": i.product.unit,
-                                 "quantity": i.quantity} for i in r.inputs]} for r in page.recipes],
+                                 "quantity": i.quantity} for i in r.inputs],
+                     "draft": _draft_json(drafts.get(r.id))} for r in page.recipes],
         "runs": [_run_json(run) for run in page.listed_runs],
         "links": thread_links(page.listed_runs),
     }

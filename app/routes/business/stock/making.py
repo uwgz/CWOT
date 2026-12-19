@@ -19,6 +19,7 @@ from app.utils.txno import new_no
 from app.utils.money import divide_rounding_half_up, percentage_of   # halves up: 35,800 ÷ 192 = 186
 
 OTHER_COSTS = "Production costs"      # the Finance category of a run's other costs
+LABOUR = "Production labour"          # … and of its labour (the people who made it)
 MAX_LINES = 30
 
 
@@ -58,7 +59,7 @@ def reprice(run_ids, depth=0):
             if u.product_id in used:
                 u.cost = used[u.product_id]
         run.inputs_cost = sum(used.values())
-        run.total_cost = run.inputs_cost + (run.other_cost or 0)
+        run.total_cost = run.inputs_cost + (run.labour_cost or 0) + (run.other_cost or 0)
         run.unit_cost = divide_rounding_half_up(run.total_cost, run.good)
         made = [m for m in moves if m.kind == "made"]
         if made and (made[0].total_cost != run.total_cost):
@@ -100,8 +101,9 @@ def _clean_lines(business_id, lines, output_id=None):
 
 
 def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lines, note=None):
-    """Add or change a recipe. The product it makes is picked, or created (new_name, counted in QoP) with nothing in
-    stock yet. Returns the recipe."""
+    """Add or change a recipe. What it makes is a made product, never a bought one: a new one (new_name, created with
+    nothing in stock, marked made) or one made before (product_id: Remake a product). Its materials come from the
+    stock list. Returns the recipe."""
     from app.routes.business.stock.services import StockError, create_product
 
     bid = user.business_id
@@ -109,16 +111,16 @@ def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lin
         raise MakeError("How many does one batch make? At least 1.", "makes")
     if recipe is not None:
         product = recipe.product
-    elif new_name:
+    elif (new_name or "").strip():
         try:
-            product = create_product(bid, new_name, makes, 0)
+            product = create_product(bid, new_name, makes, 0, made=True)
         except StockError as exc:
             raise MakeError(str(exc), "name") from exc
     else:
-        product = for_business(Product, bid).filter(Product.id == int(product_id)).first() \
+        product = for_business(Product, bid).filter(Product.id == int(product_id), Product.made.is_(True)).first() \
             if str(product_id or "").isdigit() else None
         if product is None:
-            raise MakeError("Pick what this recipe makes, or type the name of a new product.", "name")
+            raise MakeError("Type the name of what it makes, or pick one under Remake a product.", "name")
     inputs = _clean_lines(bid, lines, product.id)
     if recipe is None:
         recipe = for_business(Recipe, bid).filter(Recipe.product_id == product.id).first()
@@ -146,7 +148,8 @@ def _locked(business_id, ids):
     return {p.id: p for p in rows}
 
 
-def make(user, recipe, *, batches, lines, made, spoiled=0, other_cost=0, other_note=None, occurred_on, note=None):
+def make(user, recipe, *, batches, lines, made, spoiled=0, labour_cost=0, other_cost=0, other_note=None, occurred_on,
+         note=None):
     """A production run: lines = [(product_id, quantity really used)] (the pop-up fills them from the recipe ×
     batches; they can be changed to what was really used). Returns the run."""
     bid = user.business_id
@@ -157,9 +160,11 @@ def make(user, recipe, *, batches, lines, made, spoiled=0, other_cost=0, other_n
     spoiled = spoiled or 0
     if spoiled < 0 or spoiled >= made:
         raise MakeError(f"Spoiled must be less than the {made:,} made: at least one must be good.", "spoiled")
-    other_cost = other_cost or 0
+    other_cost, labour_cost = other_cost or 0, labour_cost or 0
     if other_cost < 0:
         raise MakeError("Other costs can't be negative.", "other_cost")
+    if labour_cost < 0:
+        raise MakeError("Labour can't be negative.", "labour_cost")
 
     output = recipe.product
     used = _clean_lines(bid, lines, output.id)
@@ -172,7 +177,7 @@ def make(user, recipe, *, batches, lines, made, spoiled=0, other_cost=0, other_n
 
     planned = {i.product_id: i.quantity * batches for i in recipe.inputs}
     run = ProductionRun(business_id=bid, txn_no=new_no(bid, "production"), product_id=output.id, product=output,
-                        batches=batches, made=made, spoiled=spoiled, other_cost=other_cost,
+                        batches=batches, made=made, spoiled=spoiled, labour_cost=labour_cost, other_cost=other_cost,
                         other_note=(other_note or "").strip()[:120] or None, occurred_on=occurred_on,
                         note=(note or "").strip()[:200] or None, user_id=user.id)
     db.session.add(run)
@@ -200,7 +205,7 @@ def make(user, recipe, *, batches, lines, made, spoiled=0, other_cost=0, other_n
 
     good = made - spoiled
     run.inputs_cost = inputs_cost
-    run.total_cost = inputs_cost + other_cost
+    run.total_cost = inputs_cost + labour_cost + other_cost
     run.unit_cost = divide_rounding_half_up(run.total_cost, good)
 
     hallway = locations.bulk(bid)
@@ -216,6 +221,11 @@ def make(user, recipe, *, batches, lines, made, spoiled=0, other_cost=0, other_n
     cost_new(output, [out])
     output.unit_cost = run.unit_cost            # the Cost on the Stock page: the latest run's (like a purchase's)
 
+    if labour_cost:                             # paid out, and part of what each one costs (like a purchase: kind stock)
+        db.session.add(Transaction(
+            business_id=bid, kind="stock", category=LABOUR, amount=labour_cost, occurred_on=occurred_on,
+            description=f"{output.name} × {good:,} ({run.txn_no})"[:200],
+            source="production", source_id=run.id, txn_no=run.txn_no, created_by_id=user.id))
     if other_cost:
         db.session.add(Transaction(
             business_id=bid, kind="stock", category=OTHER_COSTS, amount=other_cost, occurred_on=occurred_on,
@@ -321,5 +331,6 @@ def summary(business_id, start=None, end=None):
         inputs.append(i)
     inputs.sort(key=lambda i: -i["cost"])
     totals = {"runs": len(done), "made": sum(r.made for r in done), "spoiled": sum(r.spoiled for r in done),
-              "cost": sum(r.total_cost for r in done), "other": sum(r.other_cost for r in done)}
+              "cost": sum(r.total_cost for r in done), "labour": sum(r.labour_cost for r in done),
+              "other": sum(r.other_cost for r in done)}
     return {"products": products, "inputs": inputs, "totals": totals}

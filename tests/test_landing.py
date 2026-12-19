@@ -94,7 +94,7 @@ def test_manufacturing_is_on_the_front_page_with_its_own_page(client):
     page = client.get("/").get_data(as_text=True)
     assert "/product/manufacture" in page and "Make what you sell" in page and "d-manufacture.webp" in page
     product = client.get("/product/manufacture").get_data(as_text=True)
-    assert "d-make.webp" in product and "p-manufacture.webp" in product and "Make again" in product
+    assert "d-make.webp" in product and "p-manufacture.webp" in product and "Five short steps" in product
 
 
 def test_social_media_in_the_footer_only_the_pages_that_are_set(app, client):

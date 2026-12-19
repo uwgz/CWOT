@@ -71,7 +71,7 @@
       <tbody data-more="stock" id="stockItems" data-filter-none="{{ _('No item matches.') }}">
       {% for p in products %}
         <tr data-more-item data-tip="{{ p.name }} · {{ p.sku }} · stock value {{ p.stock_value|amount }} {{ cur }}">
-          <td><b>{{ p.name }}</b>{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
+          <td><b>{{ p.name }}</b>{% if p.made %} <span class="rounded-full bg-brand-soft px-1.5 py-px align-middle text-[10px] font-semibold text-brand" data-tip="{{ _('Made here (Manufacture), not bought') }}">{{ _('Made') }}</span>{% endif %}{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
           <td class="num">{{ p.quantity|money }}{% if p.is_low %} <span class="ml-1">{{ badge('Low', 'low') }}</span>{% endif %}</td>
           <td>{% set where = p.where %}
             <div class="flex max-w-[260px] flex-wrap gap-1" data-tip="{% for loc, n in where %}{{ loc.name }}: {{ n|money }}{% if not loop.last %} · {% endif %}{% else %}Nowhere: none in stock{% endfor %}">
@@ -90,7 +90,7 @@
             <button type="button" class="icon-btn" data-open-modal="historyModal" data-menu-label="{{ _('History') }}"
                     data-history="{{ url_for('stock.product_history', ref=p.ref) }}" data-history-title="{{ _('History') }} · {{ p.name }} ({{ p.sku }})">{{ icon('history') }}</button>
             {% if can_move and p.quantity %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-menu-label="{{ _('Move') }}">{{ icon('arrow') }}Move</button>{% endif %}
-            {% if can_manage %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
+            {% if can_manage and not p.made %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
             {% if is_admin %}
             <button type="button" class="btn btn-sm" data-open-modal="priceModal" data-menu-label="{{ _('Price') }}"
                     data-price='{{ {"action": url_for("stock.set_price", ref=p.ref), "name": p.name, "sku": p.sku,

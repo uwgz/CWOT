@@ -30,7 +30,7 @@ ALLOWED = [
         r"^ai/(agree|refresh|delivery)$",
         r"^stock/buy$", r"^stock/[^/]+/(price|minimum|delete|rename|description)$",
         # Manufacturing (Settings → Manufacturing): recipes, Make, cancelling a run
-        r"^manufacture/(recipe|recipe/delete|make|cancel|delete)$", r"^stock/purchases/\d+/(edit|delete)$",
+        r"^manufacture/(recipe|recipe/delete|cancel|delete)$", r"^manufacture/make/[^/]+/([1-5]|restart)$", r"^stock/purchases/\d+/(edit|delete)$",
         r"^stock/move$", r"^stock/locations$", r"^stock/locations/delete$",
         r"^stock/products/\d+/photos$", r"^stock/products/\d+/photos/[^/]+/delete$",
         r"^finance/(income|expense|salary|rental)$", r"^finance/entries/\d+/(edit|delete)$",

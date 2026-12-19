@@ -1,0 +1,127 @@
+{# Make, one step at a time (stock/make_steps.py): the next step of one recipe's run, in its own pop-up. Steps go in
+   order 1 → 5; a finished one shows ✓ and is locked; Restart throws the run away. Nothing moves until step 5. #}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% from "_ui.html" import asks_first %}
+{% set recipe, d = step.recipe, step.draft %}
+{% set done = d.done if d else 0 %}
+{% set n = done + 1 %}
+{% set ref = recipe.product.sku %}
+{% set c = step_costing %}
+{% set titles = {1: _('Materials'), 2: _('Extra costs'), 3: _('Results'), 4: _('Selling price'), 5: _('Notes')} %}
+{% set subs = {1: _('What this run used'), 2: _('Labour, power, transport…'), 3: _('What came out'), 4: _('From what one really cost'), 5: _('Then finish')} %}
+
+{% call modal('makeStep', true, action=url_for('manufacture.make_step', ref=ref, step=n), size='wide' if n in (1, 2, 4) else '',
+              attrs='data-loading="Saving…" id="makeStepForm"', stay=True) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head(recipe.product.name ~ ' · ' ~ titles[n], _m('Step {n} of 5', n=n) ~ ' · ' ~ subs[n], 'factory', '#0f6cbd') }}
+  <div class="m-body flex flex-col gap-4">
+    {# the five steps: ✓ done (locked), this one, the ones still to come #}
+    <ol class="grid grid-cols-5 gap-1.5 text-[11px]" aria-label="{{ _('Steps') }}">
+      {% for i in range(1, 6) %}
+      <li class="flex items-center gap-1.5 rounded-md px-1.5 py-1 {{ 'bg-good-soft text-good' if i <= done else 'bg-brand-soft font-semibold text-brand' if i == n else 'bg-subtle text-faint' }}"
+          {% if i <= done %}data-tip="{{ _('Done and locked') }}"{% endif %} {% if i == n %}aria-current="step"{% endif %}>
+        <span class="grid size-4 flex-none place-items-center rounded-full text-[10px] font-bold {{ 'bg-good text-white' if i <= done else 'bg-brand text-white' if i == n else 'bg-line text-muted' }}">{{ '✓' if i <= done else i }}</span>
+        <span class="truncate">{{ titles[i] }}</span></li>
+      {% endfor %}
+    </ol>
+    {% if step.error %}<div class="{{ err_box }}">{{ step.error }}</div>{% endif %}
+
+    {% if n == 1 %}
+    {# ---- 1 Materials: from the recipe × batches; change what was really used ---- #}
+    <label class="flex w-40 flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Batches') }}</span>
+      <input name="batches" id="msBatches" type="number" min="1" step="1" value="{{ d.batches if d else 1 }}" class="input" required></label>
+    <div>
+      <div class="mb-1.5 flex items-baseline justify-between gap-2"><span class="{{ label_cls }}">{{ _('Materials') }}</span>
+        <span class="text-[11px] text-faint">{{ _('From the recipe: change it if you used more or less') }}</span></div>
+      <div class="rounded-[10px] border border-line" id="msLines"
+           data-lines='{{ (d.lines if d else [])|tojson }}' data-recipe="{{ ref }}"></div>
+    </div>
+    <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="as_recipe" value="1" class="size-4">
+      {{ _('Save these materials as the recipe') }}</label>
+
+    {% elif n == 2 %}
+    {# ---- 2 Extra costs: one line each; none is fine ---- #}
+    <div class="rounded-[10px] border border-line" id="msCosts">
+      {% for kind, amount in (d.costs or [['Labour', 0]]) %}
+      <div class="grid grid-cols-[1fr_150px_30px] items-center gap-2 border-b border-line px-2.5 py-2" data-cost>
+        <select name="cost_kind" class="input h-[34px]!">{% for k in cost_kinds %}<option value="{{ k }}" {{ 'selected' if k == kind }}>{{ _(k) }}</option>{% endfor %}</select>
+        <input name="cost_amount" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input h-[34px]!" placeholder="0" aria-label="{{ _('Amount') }} ({{ current_business.currency }})">
+        <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink [&_svg]:size-4" data-remove-cost aria-label="{{ _('Remove') }}">{{ icon('x') }}</button>
+      </div>
+      {% endfor %}
+      <button type="button" class="flex w-full items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold text-brand hover:bg-hover [&_svg]:size-4" data-add-cost>{{ icon('plus') }}{{ _('Add a cost') }}</button>
+    </div>
+    <p class="text-[11px] text-faint">{{ _('Each is paid out in Finance and is part of what each one costs. None? Leave the amounts empty.') }}</p>
+
+    {% elif n == 3 %}
+    {# ---- 3 Results ---- #}
+    <div class="grid gap-3 sm:grid-cols-3">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('How many came out') }}</span>
+        <input name="made" type="number" min="1" step="1" class="input" required value="{{ recipe.makes * (d.batches if d else 1) }}"></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Of which spoiled') }}</span>
+        <input name="spoiled" type="number" min="0" step="1" value="0" class="input" required></label>
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Date') }}</span>
+        <input name="occurred_on" type="date" max="{{ today_iso }}" value="{{ today_iso }}" class="input" required></label>
+    </div>
+    <p class="text-[11px] text-faint">{{ _('Good ones = came out − spoiled. The spoiled ones’ cost is carried by the good ones.') }}</p>
+
+    {% elif n == 4 %}
+    {# ---- 4 Selling price: the cost of one, running costs, the profit wanted, VAT → the price ---- #}
+    {% set cur = c.currency %}
+    <div class="grid gap-4 sm:grid-cols-2">
+      <div class="{{ sum_box }}">
+        <div><span class="text-muted">{{ _('Materials') }}</span><span>{{ c.materials|amount }}</span></div>
+        {% for kind, amount in c.extra.items() %}<div><span class="text-muted">+ {{ _(kind) }}</span><span>{{ amount|amount }}</span></div>{% endfor %}
+        <div><span class="text-muted">= {{ _('The batch') }}</span><b>{{ c.batch|amount }}</b></div>
+        <div><span class="text-muted">÷ {{ _('Good ones') }} ({{ c.made|money }} − {{ c.spoiled|money }} {{ _('spoiled') }})</span><span>{{ c.good|money }}</span></div>
+        <div class="mt-1 border-t border-line pt-1.5"><b>{{ _('One costs') }}</b><b class="text-brand">{{ c.each|amount }} {{ cur }}</b></div>
+        {% if c.spoiled %}<div class="text-[11px]"><span class="text-faint">{{ _('of which for the spoiled ones') }}</span><span class="text-faint">{{ c.spoil_share|amount }}</span></div>{% endif %}
+        <div><span class="text-muted" data-tip="{{ _('Rent, salaries and other running costs of the last 3 months, as a share of what was sold') }}">+ {{ _('Running costs') }} {{ c.overhead_pct }}%</span>
+          <span>{{ (c.breakeven - c.each)|amount }}</span></div>
+        <div><b>{{ _('Break-even') }}</b><b>{{ c.breakeven|amount }} {{ cur }}</b></div>
+      </div>
+      <div class="flex flex-col gap-3" id="msPrice" data-each="{{ c.each }}" data-overhead="{{ c.overhead_pct }}" data-vat="{{ c.vat_pct }}"
+           data-good="{{ c.good }}" data-breakeven="{{ c.breakeven }}" data-decimals="{{ 2 if cur_step != '1' else 0 }}">
+        <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Profit you want') }} (%)</span>
+          <input name="profit_pct" id="msProfit" type="number" step="0.5" min="-99" max="999" value="{{ c.keep_pct }}" class="input" required></label>
+        <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Selling price') }} ({{ cur }})</span>
+          <input name="price" id="msPriceBox" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" class="input text-lg font-bold" required
+                 value="{{ c.suggested|plain_amount }}"></label>
+        <div class="{{ sum_box }}">
+          <div><span class="text-muted">{{ _('Suggested') }}</span><span data-p="suggested">{{ c.suggested|amount }}</span></div>
+          {% if c.vat_pct %}<div><span class="text-muted">{{ _('of which VAT') }} {{ c.vat_pct }}%</span><span data-p="vat">—</span></div>{% endif %}
+          <div><span class="text-muted">{{ _('Profit on one') }}</span><b data-p="profit">—</b></div>
+          <div><span class="text-muted">{{ _('Margin') }}</span><span data-p="margin">—</span></div>
+          <div><span class="text-muted">{{ _('Profit on this run') }} (× {{ c.good|money }})</span><b data-p="run">—</b></div>
+          <div><span class="text-muted">{{ _('Sells at now') }}</span><span>{{ c.current|amount if c.current else '—' }}</span></div>
+        </div>
+      </div>
+    </div>
+    <p class="text-[11px] text-faint">{{ _('Price = one costs × (1 + running costs % + profit %)') }}{% if c.vat_pct %} × (1 + {{ _('VAT') }} %){% endif %}{{ _(', rounded up. It becomes the product’s selling price when you finish.') }}</p>
+
+    {% else %}
+    {# ---- 5 Notes, then Finish ---- #}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Notes') }}</span>
+      <input name="note" maxlength="200" class="input" required placeholder="{{ _('e.g. morning batch, oven 2') }}"></label>
+    {% if c %}
+    <div class="{{ sum_box }}">
+      <div><span class="text-muted">{{ _('Good ones') }}</span><b>{{ c.good|money }} {{ recipe.product.unit }}</b></div>
+      <div><span class="text-muted">{{ _('One costs') }}</span><span>{{ c.each|amount }} {{ c.currency }}</span></div>
+      <div><span class="text-muted">{{ _('Selling price') }}</span><b>{{ d.price|amount }} {{ c.currency }}</b></div>
+    </div>
+    {% endif %}
+    <p class="text-[11px] text-faint">{{ _('Finish takes the materials out of stock, puts the good ones in Bulk H/W, pays the extra costs out in Finance and sets the selling price.') }}</p>
+    {% endif %}
+  </div>
+  <div class="m-foot">
+    {% if done %}
+    <button type="submit" class="btn mr-auto" form="makeRestartForm"
+            {{ asks_first(_('Restart this run?'), _('Restart'), explain=_('The steps done are thrown away and you start again from step 1. Nothing had moved yet.'), danger=true) }}>{{ icon('refresh') }}{{ _('Restart') }}</button>
+    {% endif %}
+    <button type="button" class="btn" data-close>{{ _('Close') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Finish') if n == 5 else _('Done: next step') }}</button>
+  </div>
+{% endcall %}
+{# Restart: its own form (a form can't sit inside the step's form) #}
+<form method="post" id="makeRestartForm" action="{{ url_for('manufacture.make_restart', ref=ref) }}" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"></form>

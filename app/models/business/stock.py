@@ -17,7 +17,8 @@ class Product(TenantMixin, TimestampMixin, db.Model):
 
     __tablename__ = "products"
     __table_args__ = (
-        db.UniqueConstraint("business_id", "name", name="uq_products_business_name"),
+        # a made product may have a bought one's name (Manufacture): they stay two products, "Made" shown on the made one
+        db.UniqueConstraint("business_id", "name", "made", name="uq_products_business_name"),
         db.UniqueConstraint("business_id", "sku", name="uq_products_business_sku"),
     )
 
@@ -31,6 +32,7 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     selling_price = db.Column(db.BigInteger, nullable=False, default=0)
     stock_cost = db.Column(db.BigInteger, nullable=False, default=0)   # weighted average cost of what's in stock (costing.py)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    made = db.Column(db.Boolean, nullable=False, default=False)   # made here (a recipe's product): never bought
     # What it is, in words: the names it goes by in other regions or languages (Purchases › ⋮ › Description)
     description = db.Column(db.Text)
     # The tax it is sold with (Settings → Receipts and tax); empty = the business's default rate

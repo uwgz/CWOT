@@ -49,7 +49,8 @@ class ProductionRun(TenantMixin, db.Model):
     made = db.Column(db.Integer, nullable=False)                   # everything that came out
     spoiled = db.Column(db.Integer, nullable=False, default=0)     # of which not good to sell
     inputs_cost = db.Column(db.BigInteger, nullable=False, default=0)
-    other_cost = db.Column(db.BigInteger, nullable=False, default=0)   # firewood, power, a day's worker…
+    labour_cost = db.Column(db.BigInteger, nullable=False, default=0)  # the people who made it (wages for this run)
+    other_cost = db.Column(db.BigInteger, nullable=False, default=0)   # firewood, power…
     other_note = db.Column(db.String(120))
     total_cost = db.Column(db.BigInteger, nullable=False, default=0)
     unit_cost = db.Column(db.BigInteger, nullable=False, default=0)    # per good item
@@ -85,3 +86,30 @@ class ProductionUse(TenantMixin, db.Model):
 
     run = db.relationship("ProductionRun", back_populates="used")
     product = db.relationship("Product")
+
+
+class ProductionDraft(TenantMixin, TimestampMixin, db.Model):
+    """A run being recorded, one step at a time (Manufacture → Make): 1 materials, 2 extra costs, 3 results,
+    4 selling price, 5 notes. Steps go in order; a finished one is locked (`done` counts them). Nothing moves until
+    the last step: then it becomes a ProductionRun. Restart throws it away. One per recipe."""
+
+    __tablename__ = "production_drafts"
+    __table_args__ = (db.UniqueConstraint("business_id", "recipe_id", name="uq_production_drafts_recipe"),)
+
+    STEPS = ("materials", "costs", "results", "price", "notes")
+
+    id = db.Column(db.Integer, primary_key=True)
+    recipe_id = db.Column(db.Integer, db.ForeignKey("recipes.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    done = db.Column(db.Integer, nullable=False, default=0)          # steps finished (and locked), 0 to 4
+    batches = db.Column(db.Integer, nullable=False, default=1)
+    lines = db.Column(db.JSON, nullable=False, default=list)         # materials really used: [[product id, quantity]]
+    costs = db.Column(db.JSON, nullable=False, default=list)         # extra costs: [[kind, amount (smallest unit)]]
+    made = db.Column(db.Integer)
+    spoiled = db.Column(db.Integer)
+    occurred_on = db.Column(db.Date)
+    price = db.Column(db.BigInteger)                                 # the selling price chosen (smallest unit)
+    profit_pct = db.Column(db.Float)                                 # … from this profit on top
+
+    recipe = db.relationship("Recipe")
+    user = db.relationship("User")

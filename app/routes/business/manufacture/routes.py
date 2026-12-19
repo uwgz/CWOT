@@ -10,7 +10,7 @@ from app.models import ProductionRun, Recipe, Role
 from app.routes.business.manufacture import bp
 from app.routes.business.manufacture.page import ManufacturePage
 from app.routes.business.notifications.services import sync_alerts
-from app.routes.business.stock import making
+from app.routes.business.stock import make_steps, making
 from app.routes.business.stock.locations import LocationError
 from app.utils.audit import audit
 from app.utils.money import AmountError, major_number, parse
@@ -31,7 +31,7 @@ def _on():
         abort(404)
 
 
-def _page(open_modal=None, error=None, draft=None, status=200):
+def _page(open_modal=None, error=None, draft=None, status=200, step=None):
     cur = current_user.business.currency
     page = ManufacturePage(current_user, days=request.args.get("days"))
     recipes, runs, products = page.recipes, page.listed_runs, page.products
@@ -41,16 +41,16 @@ def _page(open_modal=None, error=None, draft=None, status=200):
         report=page.report, runs=runs, recipes=recipes, products=products,
         recipe_costs=page.recipe_costs,
         recipe_products={r.product_id for r in recipes},
+        made_products=[p for p in products if p.made],      # Remake a product: only those made here, never bought
         can_recipe=current_user.has_role(RECIPE_ROLE), can_make=current_user.has_role(MAKE_ROLE),
         can_cancel=current_user.has_role(CANCEL_ROLE),
         is_admin=current_user.has_role(DELETE_ROLE),
         open_modal=open_modal, making_error=error, making_draft=draft, today_iso=date.today().isoformat(),
-        # Make again: a run's batches, inputs really used, amounts and other costs, to fill the Make pop-up with
-        make_again={run.id: {"no": run.txn_no, "batches": run.batches, "made": run.made, "spoiled": run.spoiled,
-                             "other_cost": major_number(run.other_cost, cur) if run.other_cost else "",
-                             "other_note": run.other_note or "", "note": run.note or "",
-                             "lines": [{"product_id": u.product_id, "quantity": u.quantity} for u in run.used if u.quantity]}
-                    for run in runs},
+        # Make, step by step: each recipe's run in progress (how many steps are done), and the one open now
+        drafts={d.recipe_id: d for d in make_steps.drafts(current_user.business_id)},
+        step_names=make_steps.STEPS, cost_kinds=make_steps.COST_KINDS,
+        step=step,
+        step_costing=make_steps.costing(step["draft"]) if step and step["draft"] and step["draft"].done >= 3 else None,
         # threads between "What each product really cost" and "Inputs used": {product id: [input ids its runs used]}
         thread_links=thread_links(runs),
         # for the pop-ups' scripts: every product (to pick inputs) and every recipe (to fill Make)
@@ -70,6 +70,9 @@ def _page(open_modal=None, error=None, draft=None, status=200):
 @require_role(PAGE_ROLE)
 def index():
     _on()
+    ref = (request.args.get("make") or "").strip()
+    if ref and current_user.has_role(MAKE_ROLE):
+        return _step_page(_recipe_of(ref))
     return _page()
 
 
@@ -126,16 +129,15 @@ def save_recipe():
     _on()
     ref = (request.form.get("recipe") or "").strip()
     recipe = _recipe_of(ref) if ref else None
-    draft = {"recipe": ref, "mode": request.form.get("mode") or "pick", "product_id": request.form.get("product_id") or "",
+    draft = {"recipe": ref, "mode": request.form.get("mode") or "new", "product_id": request.form.get("product_id") or "",
              "name": request.form.get("name") or "", "makes": request.form.get("makes") or "",
              "note": request.form.get("note") or "", "lines": [{"product_id": p, "quantity": q} for p, q in _lines()]}
     if not draft["note"].strip() and not request.environ.get("cw.bridged"):   # the website asks for a note (the app: not)
         return _page("recipeModal", "Write a note: how it is made, e.g. bake 35 minutes at 200°.", draft, 422)
     try:
         recipe = making.save_recipe(
-            current_user, recipe=recipe, product_id=draft["product_id"] if draft["mode"] != "new" else None,
-            new_name=draft["name"].strip() if draft["mode"] == "new" else None,
-            makes=_number("makes"), lines=_lines(), note=draft["note"])
+            current_user, recipe=recipe, product_id=draft["product_id"] if draft["mode"] == "remake" else None,
+            new_name=draft["name"] if draft["mode"] != "remake" else None, makes=_number("makes"), lines=_lines(), note=draft["note"])
     except making.MakeError as exc:
         db.session.rollback()
         return _page("recipeModal", str(exc), draft, 422)
@@ -159,48 +161,80 @@ def delete_recipe():
     return _back("recipes")
 
 
-@bp.route("/make", methods=["POST"])
+def _step_page(recipe, error=None, status=200):
+    """The page with the next step of this recipe's run open (make_steps.py): 1 materials … 5 notes."""
+    draft = make_steps.draft_of(recipe)
+    return _page("makeStep", error, None, status, step={"recipe": recipe, "draft": draft, "error": error})
+
+
+def _money(name):
+    raw = (request.form.get(name) or "").strip()
+    return parse(raw, current_user.business.currency) if raw else None
+
+
+@bp.route("/make/<ref>/<int:step>", methods=["POST"])
 @require_role(MAKE_ROLE)
-def make():
+def make_step(ref, step):
+    """One step of Make, in order; a finished step is locked. The last one (notes) records the run."""
     _on()
-    ref = (request.form.get("recipe") or "").strip()
-    draft = {k: request.form.get(k) or "" for k in ("recipe", "batches", "made", "spoiled", "other_cost", "other_note",
-                                                    "occurred_on", "note")}
-    draft["lines"] = [{"product_id": p, "quantity": q} for p, q in _lines()]
-    if not ref:
-        return _page("makeModal", "Pick what you made.", draft, 422)
     recipe = _recipe_of(ref)
+    draft = make_steps.start(current_user, recipe)
     try:
-        occurred_on = date.fromisoformat(draft["occurred_on"]) if draft["occurred_on"] else date.today()
-    except ValueError:
-        return _page("makeModal", "Pick a date.", draft, 422)
-    if occurred_on > date.today():
-        return _page("makeModal", "The date can't be in the future.", draft, 422)
-    website = not request.environ.get("cw.bridged")          # (the Windows app keeps its own rules)
-    if website and not draft["other_cost"].strip():
-        return _page("makeModal", "Other costs: type 0 if there were none.", draft, 422)
-    try:
-        other = parse(draft["other_cost"], current_user.business.currency) if draft["other_cost"].strip() else 0
-    except AmountError as exc:
-        return _page("makeModal", f"Other costs: {exc}.", draft, 422)
-    if website and other and not draft["other_note"].strip():
-        return _page("makeModal", "Other costs: say what they were, e.g. firewood.", draft, 422)
-    if website and not draft["note"].strip():
-        return _page("makeModal", "Write a note about this run, e.g. morning batch, oven 2.", draft, 422)
-    try:
-        run = making.make(current_user, recipe, batches=_number("batches", 1), lines=_lines(), made=_number("made"),
-                          spoiled=_number("spoiled", 0), other_cost=other, other_note=draft["other_note"],
-                          occurred_on=occurred_on, note=draft["note"])
-    except (making.MakeError, LocationError) as exc:
+        if step == 1:
+            make_steps.save_materials(draft, batches=_number("batches", 1), lines=_lines(),
+                                      as_recipe=bool(request.form.get("as_recipe")))
+        elif step == 2:
+            kinds, amounts = request.form.getlist("cost_kind"), request.form.getlist("cost_amount")
+            costs = []
+            for kind, raw in zip(kinds, amounts):
+                if (raw or "").strip():
+                    costs.append((kind, parse(raw, current_user.business.currency)))
+            make_steps.save_costs(draft, costs)
+        elif step == 3:
+            try:
+                occurred_on = date.fromisoformat(request.form.get("occurred_on") or "") if request.form.get("occurred_on") else date.today()
+            except ValueError:
+                raise making.MakeError("Pick a date.", "occurred_on")
+            make_steps.save_results(draft, made=_number("made"), spoiled=_number("spoiled", 0), occurred_on=occurred_on)
+        elif step == 4:
+            raw = (request.form.get("profit_pct") or "").replace(",", ".").strip()
+            try:
+                pct = float(raw) if raw else None
+            except ValueError:
+                raise making.MakeError("The profit is a percentage, e.g. 20.", "profit_pct")
+            make_steps.save_price(draft, price=_money("price"), profit_pct=pct)
+        elif step == 5:
+            run = make_steps.finish(current_user, draft, note=request.form.get("note"))
+        else:
+            abort(404)
+    except (making.MakeError, LocationError, AmountError) as exc:
         db.session.rollback()
-        return _page("makeModal", str(exc), draft, 422)
-    audit("production_run", f"{run.txn_no} {run.product.sku} +{run.good} ({run.spoiled} spoiled) cost {run.total_cost}")
-    sync_alerts(current_user.business_id)      # inputs may now be below their minimum
+        return _step_page(recipe, str(exc), 422)
+    if step < 5:
+        db.session.commit()
+        return redirect(url_for("manufacture.index", make=ref))          # the next step opens
+    audit("production_run", f"{run.txn_no} {run.product.sku} +{run.good} ({run.spoiled} spoiled) cost {run.total_cost}"
+          f" price {run.product.selling_price}")
+    sync_alerts(current_user.business_id)      # materials may now be below their minimum
     db.session.commit()
     flash(f"{run.txn_no}: {run.good:,} {run.product.name} added to stock"
           + (f" ({run.spoiled:,} spoiled)" if run.spoiled else "") + ". They are in Bulk H/W: on the Stock page, press "
           "Move to put them where they belong.", "success")
     return _back("runs")
+
+
+@bp.route("/make/<ref>/restart", methods=["POST"])
+@require_role(MAKE_ROLE)
+def make_restart(ref):
+    """Throw the run in progress away and start again from step 1 (nothing had moved)."""
+    _on()
+    recipe = _recipe_of(ref)
+    draft = make_steps.draft_of(recipe)
+    if draft is not None:
+        make_steps.restart(draft)
+        audit("production_restarted", recipe.product.sku)
+        db.session.commit()
+    return redirect(url_for("manufacture.index", make=ref))
 
 
 @bp.route("/delete", methods=["POST"])

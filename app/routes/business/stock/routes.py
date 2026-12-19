@@ -97,7 +97,8 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         page_detail=_low_text(len(page.low_products)),
         products=products,
         products_json=[{"id": p.id, "sku": p.sku, "name": p.name, "qty": p.quantity, "unit": p.unit, "cost": major_number(p.unit_cost, current_user.business.currency),
-                        "min": p.min_level, "where": [[loc.id, loc.name, n] for loc, n in p.where]} for p in products],
+                        "min": p.min_level, "where": [[loc.id, loc.name, n] for loc, n in p.where]} for p in products
+                       if not p.made],                  # Buy: bought products only (a made one comes from Manufacture)
         places=places,                                   # all of them: the Move pop-up lists every location
         **_places_card(page),
         hallway=page.bulk_location,
@@ -214,7 +215,7 @@ def rename_product(ref):
         flash("Write the new name.", "error")
     elif name == old:
         pass
-    elif (same := find_product_by_name(current_user.business_id, name)) is not None and same.id != product.id:
+    elif (same := find_product_by_name(current_user.business_id, name, product.made)) is not None and same.id != product.id:
         flash(f"Another product is already called {same.name} ({same.sku}). Choose another name.", "error")
     else:
         product.name = name
