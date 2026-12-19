@@ -232,8 +232,9 @@ def test_make_moves_stock_and_costs_the_bread_at_what_it_really_took(client, mak
     assert bread.quantity == 192 and bread.stock_value == 35_800 and bread.unit_cost == 186
     kinds = {(m.product.name, m.kind, m.quantity, m.txn_no) for m in StockMovement.query.filter(StockMovement.production_id == run.id)}
     assert ("Flour", "used", -26, "MK-01") in kinds and ("Bread", "made", 192, "MK-01") in kinds
-    # the recipe's amounts are kept next to what was really used (the report's "planned")
-    assert {u.product.name: (u.planned, u.quantity) for u in run.used}["Flour"] == (25, 26)
+    # the recipe was a plan (25 flour): the first run's 26 becomes the recipe, which is then locked
+    assert {i.product.name: i.quantity for i in Recipe.query.one().inputs}["Flour"] == 26
+    assert {u.product.name: (u.planned, u.quantity) for u in run.used}["Flour"] == (26, 26)
     # the firewood: money out, recorded in Finance with the run's number …
     tx = Transaction.query.filter_by(source="production").one()
     assert tx.amount == 2_000 and tx.category == "Production costs" and tx.txn_no == "MK-01"
@@ -284,11 +285,11 @@ def test_each_run_has_its_own_number(client, make_user, sign_in):
     bakery(client)
     write_recipe(client)
     make(client, make_data(USED))
-    # the second time: a little less flour, nothing spoiled, no firewood
-    make(client, make_data([("Flour", 25), ("Sugar", 2), ("Yeast", 1), ("Bread bags", 200)], spoiled="0", other_cost=""))
+    # the second time: the recipe as the first run settled it (26 flour), nothing spoiled, no firewood
+    make(client, make_data(USED, spoiled="0", other_cost=""))
     runs = ProductionRun.query.order_by(ProductionRun.id).all()
     assert [r.txn_no for r in runs] == ["MK-01", "MK-02"]
-    assert runs[1].total_cost == 33_000 and runs[1].unit_cost == 165
+    assert runs[1].total_cost == 33_800 and runs[1].unit_cost == 169
     assert product("Bread").quantity == 392 and Transaction.query.filter_by(source="production").count() == 1
 
 
@@ -350,7 +351,7 @@ def test_the_production_report(client, make_user, sign_in):
     make(client, make_data(USED))
     page = client.get(B + "/manufacture/").data.decode()
     assert "MK-01" in page and "Bread" in page and "186" in page
-    assert "+1" in page and "(+4.0%)" in page                                      # 26 flour instead of 25
+    assert "Difference" not in page.split('data-threads="inputs"')[1].split("</section>")[0]   # no column: the recipe is what was used
 
 
 def test_switching_off_keeps_the_recipes_and_runs(client, make_user, sign_in):
@@ -539,7 +540,7 @@ def test_a_used_recipe_is_locked_and_another_price_makes_a_twin(client, make_use
     more.add("input_qty", "50")                                         # tries to change the materials
     assert client.post(f"{B}/manufacture/make/{ref}/1", data=more).status_code == 302
     from app.models import ProductionDraft
-    assert sorted(ProductionDraft.query.one().lines) == sorted([[product(n).id, q] for n, q in BREAD])
+    assert sorted(ProductionDraft.query.one().lines) == sorted([[product(n).id, q] for n, q in USED])   # the recipe (settled by run 1)
     client.post(f"{B}/manufacture/make/{ref}/2", data=all_costs())
     client.post(f"{B}/manufacture/make/{ref}/3", data={"made": "200", "spoiled": "0", "occurred_on": date.today().isoformat()})
     page = client.get(f"{B}/manufacture/?make={ref}").get_data(as_text=True)
@@ -574,3 +575,18 @@ def test_the_runs_table_keeps_batches_labour_and_other_costs_for_copy_only(clien
     runs = page.split('id="runs"', 1)[1]
     assert '<th class="hidden">Batches</th>' in runs and '<th class="hidden">Labour</th>' in runs
     assert '<th class="hidden">Other costs</th>' in runs and "10,000" in runs
+
+
+def test_the_first_run_settles_the_recipe_and_only_what_was_used_leaves_stock(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    bakery(client)
+    recipe = write_recipe(client)                                     # the plan: 25 flour, 2 sugar, 1 yeast, 200 bags
+    less = [("Flour", 20), ("Sugar", 2), ("Yeast", 1), ("Bread bags", 200)]
+    make(client, make_data(less))                                     # really used: 20 flour
+    assert product("Flour").quantity == 80                            # only what was used left stock
+    assert {i.product.name: i.quantity for i in recipe.inputs}["Flour"] == 20
+    # more than in stock: refused at step 1, nothing moves
+    client.post(f"{B}/manufacture/make/{product('Bread').sku}/restart")
+    res = client.post(f"{B}/manufacture/make/{product('Bread').sku}/1", data=MultiDict({"batches": "5"}))
+    assert res.status_code == 422 and b"Not enough in stock" in res.data and product("Flour").quantity == 80

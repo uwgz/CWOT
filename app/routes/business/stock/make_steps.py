@@ -1,6 +1,6 @@
 """Make, one step at a time (Manufacture → a recipe's ⋮ → Make). A run is recorded in five small steps, in order:
 
-    1 Materials     what this run really used (from the recipe, × batches); can become the recipe
+    1 Materials     what this run really used (from the recipe, × batches); the first run's becomes the recipe
     2 Extra costs   labour, electricity, fuel, transport, packaging, tax, other: one line each
     3 Results       how many came out, how many spoiled, the day
     4 Selling price what one good item cost, the running costs it carries, the profit wanted → the price
@@ -60,25 +60,34 @@ def _expect(draft, step):
 
 
 # ---------- 1 Materials ----------
-def save_materials(draft, *, batches, lines, as_recipe=False):
+def save_materials(draft, *, batches, lines):
+    """What this run really used. The recipe is a plan until it is first made: what is entered here becomes the
+    recipe (per batch) when the run is finished, and the recipe is then locked. A used recipe: its materials as they
+    are, × batches (nothing typed counts)."""
     _expect(draft, 1)
     if not batches or batches < 1:
         raise MakeError("How many batches? At least 1.", "batches")
     recipe = draft.recipe
     if making.used(recipe):                          # locked: the recipe's materials as they are, × batches
-        lines, as_recipe = [(str(i.product_id), i.quantity * batches) for i in recipe.inputs], False
+        lines = [(str(i.product_id), i.quantity * batches) for i in recipe.inputs]
     used = making._clean_lines(draft.business_id, lines, recipe.product_id)
     short = [f"{p.name}: {p.quantity:,} in stock, {qty:,} needed" for p, qty in used.items() if p.quantity < qty]
     if short:
         raise MakeError("Not enough in stock. " + " · ".join(short) + ". Buy more first, or make fewer.", "inputs")
-    if as_recipe:                                    # what one batch really takes, from now on
-        if any(qty % batches for qty in used.values()):
-            raise MakeError(f"To save as the recipe, each quantity must divide by the {batches:,} batches.", "inputs")
-        recipe.inputs.clear()
-        db.session.flush()
-        for p, qty in used.items():
-            recipe.inputs.append(making.RecipeInput(business_id=recipe.business_id, product_id=p.id, quantity=qty // batches))
+    if any(qty % batches for qty in used.values()):  # it becomes what one batch takes: whole numbers per batch
+        raise MakeError(f"Each quantity must divide by the {batches:,} batches: it becomes what one batch takes.", "inputs")
     draft.batches, draft.lines, draft.done = batches, [[p.id, qty] for p, qty in used.items()], 1
+
+
+def _settle_recipe(draft):
+    """The first run of a recipe: what it really used becomes the recipe, per batch (then it is locked)."""
+    recipe = draft.recipe
+    if making.used(recipe):
+        return
+    recipe.inputs.clear()
+    db.session.flush()
+    for pid, qty in draft.lines:
+        recipe.inputs.append(making.RecipeInput(business_id=recipe.business_id, product_id=pid, quantity=qty // draft.batches))
 
 
 # ---------- 2 Extra costs ----------
@@ -209,6 +218,7 @@ def finish(user, draft, *, note):
     _expect(draft, 5)
     if not (note or "").strip():
         raise MakeError("Write a note about this run, e.g. morning batch, oven 2.", "note")
+    _settle_recipe(draft)                       # before making: once made, the recipe is used (locked)
     output, _new = output_for(draft)
     labour = sum(a for k, a in draft.costs if k == "Labour")
     others = [(k, a) for k, a in draft.costs if k != "Labour"]

@@ -5365,5 +5365,8 @@
   "Select the cost type of each line you added.": "Choisissez le type de coût de chaque ligne ajoutée.",
   "Enter an amount for each line you added, 0 if none.": "Entrez un montant pour chaque ligne ajoutée, 0 si aucun.",
   "This recipe was used to make something, so it is locked. Make uses it as it is.": "Cette recette a servi à fabriquer, elle est donc verrouillée. Fabriquer l’utilise telle quelle.",
-  ", rounded up. Fixed when you finish: it can’t change later.": ", arrondi au-dessus. Fixé à la fin : il ne pourra plus changer."
+  ", rounded up. Fixed when you finish: it can’t change later.": ", arrondi au-dessus. Fixé à la fin : il ne pourra plus changer.",
+  "The recipe is a plan: enter what you really used. It becomes the recipe, then it is locked.": "La recette est un plan : entrez ce que vous avez vraiment utilisé. Cela devient la recette, puis elle est verrouillée.",
+  "What went in": "Ce qui est entré",
+  "Each quantity must divide by the {batches} batches: it becomes what one batch takes.": "Chaque quantité doit se diviser par les {batches} lots : elle devient ce que prend un lot."
 }

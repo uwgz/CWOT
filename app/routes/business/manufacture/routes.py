@@ -183,8 +183,7 @@ def make_step(ref, step):
     draft = make_steps.start(current_user, recipe)
     try:
         if step == 1:
-            make_steps.save_materials(draft, batches=_number("batches", 1), lines=_lines(),
-                                      as_recipe=bool(request.form.get("as_recipe")))
+            make_steps.save_materials(draft, batches=_number("batches", 1), lines=_lines())
         elif step == 2:
             kinds, amounts = request.form.getlist("cost_kind"), request.form.getlist("cost_amount")
             costs = []                                   # an empty amount stays None: every cost must get one, 0 if none

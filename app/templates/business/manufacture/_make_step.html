@@ -44,12 +44,10 @@
     {% else %}
     <div>
       <div class="mb-1.5 flex items-baseline justify-between gap-2"><span class="{{ label_cls }}">{{ _('Materials') }}</span>
-        <span class="text-[11px] text-faint">{{ _('From the recipe: change it if you used more or less') }}</span></div>
+        <span class="text-[11px] text-faint">{{ _('The recipe is a plan: enter what you really used. It becomes the recipe, then it is locked.') }}</span></div>
       <div class="rounded-[10px] border border-line" id="msLines"
            data-lines='{{ (d.lines if d else [])|tojson }}' data-recipe="{{ ref }}"></div>
     </div>
-    <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="as_recipe" value="1" class="size-4">
-      {{ _('Save these materials as the recipe') }}</label>
     {% endif %}
 
     {% elif n == 2 %}

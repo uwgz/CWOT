@@ -77,20 +77,18 @@
   </div>
 
   {# ---- Real cost per product and inputs used, joined by threads (drag ⠿ to reorder) ---- #}
-  <section class="card {{ span.s6 }}" data-threads="inputs">
-    {% call card_head('Inputs') %}<span class="{{ hint }}">{{ _('What went in, against the recipes') }}</span>{% endcall %}
+  {# inputs narrower, a column of space before the outputs: room for the threads between them #}
+  <section class="card col-span-12 md:col-span-5" data-threads="inputs">
+    {% call card_head('Inputs') %}<span class="{{ hint }}">{{ _('What went in') }}</span>{% endcall %}
     {% if report.inputs %}
     <div class="tbl"><table>
-      <thead><tr><th class="w-6"></th><th>{{ _('Input') }}</th><th class="num">{{ _('Used') }}</th><th class="num">{{ _('Difference') }}</th><th class="num">{{ _('Cost') }} ({{ cur }})</th></tr></thead>
+      <thead><tr><th class="w-6"></th><th>{{ _('Input') }}</th><th class="num">{{ _('Used') }}</th><th class="num">{{ _('Cost') }} ({{ cur }})</th></tr></thead>
       <tbody>
       {% for i in report.inputs %}
-        {% set over = i.extra_pct is not none and i.extra_pct > 2 %}
-        <tr data-thread-id="{{ i.product.id }}" {% if over %}data-tip="{{ _('More was used than the recipes say: check the recipe, or where it goes.') }}"{% endif %}>
+        <tr data-thread-id="{{ i.product.id }}">
           <td class="thread-grip" aria-label="{{ _('Drag to move') }}">⠿</td>
           <td><b>{{ i.product.name }}</b></td>
           <td class="num">{{ i.used|money }} {{ i.product.unit }}</td>
-          <td class="num font-semibold {{ 'text-bad' if over else ('text-good' if i.extra < 0 else 'text-muted') }}">
-            {{ ('+' if i.extra > 0 else '') ~ i.extra|money }}{% if i.extra_pct is not none and i.extra %} <span class="text-xs">({{ ('+' if i.extra_pct > 0 else '') ~ i.extra_pct|round(1) }}%)</span>{% endif %}</td>
           <td class="num">{{ i.cost|amount }}</td>
         </tr>
       {% endfor %}
@@ -99,7 +97,7 @@
     {% else %}<p class="{{ hint }}">{{ _('Nothing used in this period.') }}</p>{% endif %}
   </section>
 
-  <section class="card {{ span.s6 }}" data-threads="outputs">
+  <section class="card col-span-12 md:col-span-6 md:col-start-7" data-threads="outputs">
     {% call card_head('Outputs') %}<span class="{{ hint }}">{{ _('What came out, and what one really cost') }}</span>{% endcall %}
     {% if report.products %}
     <div class="tbl"><table>
@@ -223,7 +221,7 @@
         path.setAttribute('d', `M${x1},${y1} C${mid},${y1} ${mid},${y2} ${x2},${y2}`);
         path.setAttribute('class', 'thread' + (on ? ' on' : lit ? ' off' : ''));
         svg.appendChild(path);
-        [[x1, y1], [x2, y2]].forEach(([cx, cy]) => {
+        [[x2, y2]].forEach(([cx, cy]) => {             // a dot where it arrives (the output) only
           const dot = document.createElementNS(NS, 'circle');
           dot.setAttribute('cx', cx); dot.setAttribute('cy', cy); dot.setAttribute('r', 4);
           dot.setAttribute('class', 'thread-dot' + (on ? ' on' : lit ? ' off' : ''));
