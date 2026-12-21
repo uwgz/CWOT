@@ -1,4 +1,4 @@
-{# Pictures of CountWell One in their devices, and lists with ticks (public pages: landing, products, pricing) #}
+{# Pictures of CountWellOne in their devices, and lists with ticks (public pages: landing, products, pricing) #}
 {# An app screenshot; its -dark twin (DARK_PICTURES) in dark mode, the hidden one never downloaded. #}
 {% macro pic(name, alt, phone=false) -%}
 {% set size %}width="{{ 600 if phone else 1600 }}" height="{{ 1298 if phone else 1000 }}"{% endset %}
@@ -18,12 +18,12 @@
 {% set folder %}<svg viewBox="0 0 48 40" aria-hidden="true"><path d="M2 6a4 4 0 0 1 4-4h12l5 5h19a4 4 0 0 1 4 4v23a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#e8a91c"/><path d="M2 13h44v21a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4z" fill="#f7c948"/></svg>{% endset %}
 <div class="lp-desk">
   <div class="lp-desk-icons" aria-hidden="true">
-    <span><img src="{{ logo }}" alt="">CountWell One</span>
+    <span><img src="{{ logo }}" alt="">CountWellOne</span>
     <span>{{ folder }}{{ _('Receipts') }}</span>
     <span>{{ folder }}{{ _('Documents') }}</span>
     <span><svg viewBox="0 0 48 48"><path d="M12 14h24l-2 28H14z" fill="#cfd8dc"/><path d="M9 10h30v4H9z" fill="#eceff1"/><path d="M20 6h8v4h-8z" fill="#eceff1"/><path d="M19 19v18M24 19v18M29 19v18" stroke="#90a4ae" stroke-width="2"/></svg>{{ _('Bin') }}</span>
   </div>
-  <div class="lp-win"><div class="lp-win-bar"><img src="{{ logo }}" alt="">CountWell One<em><i>&#8211;</i><i>&#9633;</i><i>&#10005;</i></em></div>{{ pic(name, alt) }}</div>
+  <div class="lp-win"><div class="lp-win-bar"><img src="{{ logo }}" alt="">CountWellOne<em><i>&#8211;</i><i>&#9633;</i><i>&#10005;</i></em></div>{{ pic(name, alt) }}</div>
   <div class="lp-desk-bar" aria-hidden="true">
     <i class="lp-desk-start"><b></b><b></b><b></b><b></b></i>
     <i class="lp-desk-search"></i>

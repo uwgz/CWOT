@@ -56,3 +56,12 @@ def test_deleting_a_business_tracker(client, make_user, sign_in):
     tracker = make(client)
     assert client.post(URL + f"trackers/{tracker.code}/delete").status_code == 302
     assert BusinessTracker.query.count() == 0
+
+
+def test_a_new_tracker_is_named_in_a_pop_up(client, make_user, sign_in):
+    make_user()
+    sign_in()
+    page = client.get("/kigaliretail/reports/trackers/").get_data(as_text=True)
+    shown, popup = page.split('id="trackerModal"', 1)
+    assert 'data-open-modal="trackerModal"' in shown and 'name="title"' not in shown     # a button, no box on the page
+    assert 'name="title"' in popup and "New tracker" in popup

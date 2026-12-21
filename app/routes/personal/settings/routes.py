@@ -13,6 +13,7 @@ from app.routes.personal.transactions import services as transactions
 from app.routes.personal.transactions.services import TransactionError
 from app.utils.forms import first_error
 from app.utils.permissions import personal_login_required
+from app.utils.timezones import choices, valid
 
 
 def _back():
@@ -40,7 +41,23 @@ def index():
     return render_template("personal/settings/index.html", flag_fields=transactions.flag_fields(current_user),
                            fx=rates, fx_report=fx.report_link(current_user, rates),
                            billing=services.billing_info(current_user), countries=COUNTRIES,
-                           heir=services.heir_info(current_user))
+                           heir=services.heir_info(current_user), zones=choices())
+
+
+@bp.route("/timezone", methods=["POST"])
+@personal_login_required
+def timezone():
+    """Your time zone: empty = follow this browser's (the default); or one you choose."""
+    from app.extensions import db
+
+    name = (request.form.get("timezone") or "").strip()
+    if name and not valid(name):
+        flash("Choose a time zone from the list.")
+        return _back()
+    current_user.timezone_chosen = name or None
+    db.session.commit()
+    flash(f"Time zone: {name.replace('_', ' ')}." if name else "Time zone: this browser's.")
+    return _back()
 
 
 @bp.route("/currency", methods=["POST"])

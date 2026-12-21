@@ -4,7 +4,6 @@ from datetime import date
 
 from app.extensions import db
 from app.models import RentalItem, SalaryPayment, Sale, StockMovement, Transaction, TxnCounter
-from app.utils import txno
 from tests.business.test_finance import add_employee, money, salary
 from tests.business.test_rentals import item_data, money_data
 from tests.business.test_stock import purchase

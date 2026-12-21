@@ -29,7 +29,7 @@ def test_the_platform_writes_a_story_and_everyone_reads_it(client):
     res = client.post("/altar/blog/new", data={"title": "How a hardware shop follows its sales from Kigali",
                                                "summary": "Jean checks the shop every evening.", "category": "Customer stories",
                                                "body": "First paragraph.\n\n## What changed\n\n> Now I know.\n\n- Sales\n- Stock",
-                                               "author_name": "CountWell One", "business_name": "One Transport LTD"})
+                                               "author_name": "CountWellOne", "business_name": "One Transport LTD"})
     assert res.status_code == 302
     post = BlogPost.query.one()
     assert post.slug == "how-a-hardware-shop-follows-its-sales-from-kigali" and not post.is_published    # a draft

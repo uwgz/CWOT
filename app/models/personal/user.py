@@ -37,6 +37,8 @@ class PersonalUser(UserMixin, db.Model):
     username = db.Column(db.String(40), unique=True, nullable=False, index=True)
 
     # ---- heir (contacted if the account stays unopened) ----
+    timezone = db.Column(db.String(64))         # the browser's, kept up to date, e.g. "America/Edmonton"
+    timezone_chosen = db.Column(db.String(64))  # one the person chose in Settings (empty = follow the browser)
     heir_email = db.Column(db.String(255))
     heir_dial  = db.Column(db.String(6))    # "+250"
     heir_phone = db.Column(db.String(15))   # national digits only, "788123456"
@@ -65,8 +67,13 @@ class PersonalUser(UserMixin, db.Model):
     trackers = db.relationship("PersonalTracker", back_populates="user", cascade="all, delete-orphan")
     quotes = db.relationship("Quote", cascade="all, delete-orphan", order_by="Quote.id")      # their favourite quotes
 
-    # ---- one sign-in for all of CountWell One: business users and personal users share Flask-Login ----
+    # ---- one sign-in for all of CountWellOne: business users and personal users share Flask-Login ----
     kind = "personal"              # business users have kind = "business"
+
+    @property
+    def zone(self):
+        """The time zone their day is counted in: the one they chose, else their browser's."""
+        return self.timezone_chosen or self.timezone
     must_change_password = False   # business-only idea; here so shared code can ask any user
     business = None
 

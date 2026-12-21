@@ -1,9 +1,8 @@
 """Branches for the people who work in more than one (and administrators): which branch after signing in, switching,
 and the All branches summary (administrators). See app/utils/branch_access.py."""
-from datetime import date
 
 from flask import abort, flash, redirect, render_template, request, url_for
-from flask_login import current_user, login_required
+from flask_login import current_user
 from sqlalchemy import func
 
 from app.extensions import db
@@ -13,8 +12,9 @@ from app.routes.business.branches import bp
 from app.utils import branch_access, branches
 from app.utils.audit import audit
 from app.utils.periods import month_start, next_month_start
-from app.utils.permissions import require_role
+from app.utils.permissions import business_login_required, require_role
 from app.utils.security import safe_next_url
+from app.utils.timezones import business_today
 
 
 def _find(slug):
@@ -24,7 +24,7 @@ def _find(slug):
 
 
 @bp.route("/choose")
-@login_required
+@business_login_required
 def choose():
     """Which branch? (after signing in, for someone who works in more than one)."""
     here = branch_access.places(current_user)
@@ -35,7 +35,7 @@ def choose():
 
 
 @bp.route("/go/<slug>", methods=["POST"])
-@login_required
+@business_login_required
 def go(slug):
     """Work in that branch now (no password again): the pages show its stock, sales and money."""
     branch = _find(slug)
@@ -60,7 +60,7 @@ def summary():
     company = current_user.business.company
     if not branch_access.is_company_admin(current_user.account):
         abort(404)
-    today = date.today()
+    today = business_today()
     rows, total = summary_rows(company, today)
     return render_template("business/branches/summary.html", rows=rows, total=total, company=company,
                            month_label=f"{today:%B %Y}", page_title="All branches",

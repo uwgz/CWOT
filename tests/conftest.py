@@ -64,12 +64,32 @@ def make_user(app):
     def _make(business="Kigali Retail", username="jody.d", role=Role.ADMIN, password=PASSWORD, must_change=False, name="Jody D",
               email=AUTO):
         biz = Business.find(Business.make_username(business)) or Business.create(business)
+        _general_goods(biz)
         email = f"{username}@example.com" if email is AUTO else email
         user = User.create(biz, username, name, password, role=role, email=email, must_change_password=must_change)
         db.session.commit()
         return user
 
     return _make
+
+
+def _general_goods(biz):
+    """Every test business has a "General goods" product type (administrators add types in Settings)."""
+    from app.models import ProductType
+
+    company = biz.company
+    if not ProductType.query.filter_by(business_id=company.id, name="General goods").first():
+        db.session.add(ProductType(business_id=company.id, name="General goods"))
+        db.session.flush()
+
+
+def general(business="kigaliretail"):
+    """The id of a test business's "General goods" type, for the forms that ask for a product type."""
+    from app.models import ProductType
+
+    biz = Business.find(business)
+    found = ProductType.query.filter_by(business_id=biz.company.id, name="General goods").first() if biz else None
+    return str(found.id) if found else ""
 
 
 @pytest.fixture

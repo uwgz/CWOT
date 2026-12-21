@@ -74,9 +74,9 @@ def authenticate(email, password, address):
         ratelimit.forget("password", who=_who(key))
         if user.switched_off:           # the right password, but the platform switched the account off
             raise AuthError("Your CountWell Personal subscription isn't paid, so your account is switched off. "
-                            "Your data is safe — pay the CountWell One team to switch it back on."
+                            "Your data is safe — pay the CountWellOne team to switch it back on."
                             if user.off_reason == "unpaid" else
-                            "Your CountWell Personal account is switched off. Contact the CountWell One team.")
+                            "Your CountWell Personal account is switched off. Contact the CountWellOne team.")
         return user
     tries = _failed(key)
     if user and tries == MAX_TRIES:     # this attempt tripped the lockout: tell the owner

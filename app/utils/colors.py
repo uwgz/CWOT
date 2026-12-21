@@ -1,9 +1,9 @@
 """A business's colours (Settings): bar (top bar), primary (buttons, links, tabs), second (markers, counts, loading
-line), third (chips, dashboard icons, brand line). Empty = CountWell One's. css_vars() derives tints, text shades and
+line), third (chips, dashboard icons, brand line). Empty = CountWellOne's. css_vars() derives tints, text shades and
 black or white writing for light and dark mode."""
 import re
 
-DEFAULT_BAR = "#0a2a31"            # CountWell One's deep teal (the logo, the front page)
+DEFAULT_BAR = "#0a2a31"            # CountWellOne's deep teal (the logo, the front page)
 DEFAULTS = {"bar": DEFAULT_BAR, "primary": "#0f766e", "second": "#f5b229", "third": "#0d9488"}
 SUGGESTED = ["#0a2a31", "#0f6cbd", "#14213d", "#1f5135", "#222831", "#7a1f2b", "#4b2e83", "#c2470a"]
 SUGGESTED_EXTRA = ["#f26b1d", "#f59e0b", "#e03a3e", "#0d9488", "#16a34a", "#7c3aed", "#db2777"]

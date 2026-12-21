@@ -18,6 +18,7 @@ from app.routes.business.finance.profit import profit_summary
 from app.utils.periods import month_start
 from app.utils.tenant import for_business
 from app.utils.money import round_to_whole_units
+from app.utils.timezones import business_today
 
 WINDOW_MONTHS = 3        # average over the last 3 complete months
 DAYS_PER_MONTH = 30.44   # average month length, for a business younger than one full month
@@ -50,7 +51,7 @@ def measurement_window(business_id, today):
 
 
 def loss_capacity(business_id, today=None):
-    today = today or date.today()
+    today = today or business_today()
     settings = settings_for(business_id)
     start, end, months, window_label = measurement_window(business_id, today)
 

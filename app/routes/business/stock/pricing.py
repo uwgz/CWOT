@@ -4,13 +4,14 @@
 
 expenses % = the last 3 months' running costs and salaries ÷ the cost of goods sold (or bought, before any sale).
 Rounded up to a tidy price (46,013 → 46,050)."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app.models import StockMovement
 from app.models.business.stock import DEFAULT_MARKUP_PERCENT
 from app.routes.business.finance.profit import profit_summary
 from app.utils.money import decimals, round_to_whole_units
 from app.utils.tenant import for_business
+from app.utils.timezones import business_today
 
 WINDOW_DAYS = 90
 DEFAULT_KEEP = 10          # suggested "keep %" the first time, when expenses come from real numbers
@@ -18,7 +19,7 @@ DEFAULT_KEEP = 10          # suggested "keep %" the first time, when expenses co
 
 def expenses_percent(business_id, today=None):
     """What running costs add to each item, from the last 3 months; None when there is nothing to go on."""
-    today = today or date.today()
+    today = today or business_today()
     start, end = today - timedelta(days=WINDOW_DAYS), today + timedelta(days=1)
     s = profit_summary(business_id, start, end)
     # running costs already hold equipment as depreciation (a share a month), not its whole price
@@ -60,9 +61,19 @@ def settings(business):
             "expenses_known": expenses is not None}
 
 
-def new_product_price(business, cost):
-    """The first selling price of a product bought for the first time."""
+def with_vat(price, rate_bp, currency):
+    """A price with the VAT of its tax type inside (VAT-registered businesses: taxes are inside prices)."""
+    if not rate_bp:
+        return price
+    return tidy(round_to_whole_units(price * (10000 + rate_bp) / 10000), currency)
+
+
+def new_product_price(business, cost, rate_bp=None):
+    """The first selling price of a product bought for the first time; with `rate_bp` (its tax type's VAT, when the
+    business is VAT-registered) that VAT goes inside the price."""
     if business.price_keep_pct is None and not business.price_transport_pct:
-        return (cost * (100 + DEFAULT_MARKUP_PERCENT) * 2 + 100) // 200     # nothing chosen yet: cost + 25% (halves up)
-    s = settings(business)
-    return suggest(cost, business.currency, s["transport"], s["expenses"] or 0, s["keep"])
+        price = (cost * (100 + DEFAULT_MARKUP_PERCENT) * 2 + 100) // 200     # nothing chosen yet: cost + 25% (halves up)
+    else:
+        s = settings(business)
+        price = suggest(cost, business.currency, s["transport"], s["expenses"] or 0, s["keep"])
+    return with_vat(price, rate_bp, business.currency)

@@ -1,5 +1,5 @@
-"""Orders and partners: the Partners page; an order's customer (walk-in, a typed name or a saved partner, changed
-later); delivery steps (Received → Picked → On the way → Delivered) that email the partner; the right-click menu."""
+"""Orders and customers: the Customers page; an order's customer (walk-in, a typed name or a known customer, changed
+later); delivery steps (Received → Picked → On the way → Delivered) that email the customer; the right-click menu."""
 from app.extensions import db
 from app.models import OrderStep, Partner, Role, Sale
 from tests.business.test_sales import add_product, sale_data
@@ -18,30 +18,37 @@ def outbox(app):
     return app.extensions.setdefault("mail_outbox", [])
 
 
-def test_partners_page_add_edit_remove(client, make_user, sign_in):
+def test_customers_page_add_edit_remove(client, make_user, sign_in):
     make_user()
     make_user(username="eric.n", role=Role.STAFF, name="Eric N")
+    make_user(username="mia.m", role=Role.MANAGER, name="Mia M")
     sign_in()
-    res = client.post(PARTNERS + "save", data={"name": "One  Transport LTD", "kind": "Customer", "phone": "0788 123 456",
+    res = client.post(PARTNERS + "save", data={"name": "One  Transport LTD", "phone": "0788 123 456",
                                                 "email": "Orders@OneTransport.example", "address": "Kimironko, stall 14",
-                                                "note": "Orders every Monday", "back": "partners"})
+                                                "note": "Orders every Monday"})
     assert res.status_code == 302 and res.headers["Location"].endswith(PARTNERS)
     p = Partner.query.one()
-    assert (p.name, p.phone, p.email, p.address) == ("One Transport LTD", "0788 123 456",
-                                                     "orders@onetransport.example", "Kimironko, stall 14")
+    assert (p.name, p.kind, p.phone, p.email, p.address) == ("One Transport LTD", "Customer", "0788 123 456",
+                                                             "orders@onetransport.example", "Kimironko, stall 14")
     page = client.get(PARTNERS).get_data(as_text=True)
     assert "One Transport LTD" in page and "orders@onetransport.example" in page and "Kimironko, stall 14" in page
-    assert "One Transport LTD" in client.get("/kigaliretail/org-chart/").get_data(as_text=True)     # the same list
-    assert client.post(PARTNERS + "save", data={"name": "X", "kind": "Customer", "email": "not-an-email"}).status_code == 422
-    client.post(PARTNERS + f"{p.id}/save", data={"name": "One Transport LTD", "kind": "Supplier", "phone": "", "email": "",
-                                                  "address": "", "note": "Delivers cement", "back": "org"})
-    assert db.session.get(Partner, p.id).kind == "Supplier" and db.session.get(Partner, p.id).email is None
+    assert "Customers" in page and "Partners" not in page
+    assert "One Transport LTD" not in client.get("/kigaliretail/org-chart/").get_data(as_text=True)   # not on the chart
+    assert client.post(PARTNERS + "save", data={"name": "X", "email": "not-an-email"}).status_code == 422
+    client.post(PARTNERS + f"{p.id}/save", data={"name": "One Transport LTD", "phone": "", "email": "",
+                                                  "address": "", "note": "Buys cement"})
+    assert db.session.get(Partner, p.id).email is None
     assert client.get(PARTNERS + "?q=transport").status_code == 200
+
+    client.post("/firm/logout")
+    sign_in(username="mia.m")                                                     # managers add and change …
+    assert client.post(PARTNERS + "save", data={"name": "Mama Aline", "note": "Buys rice"}).status_code == 302
+    assert client.post(PARTNERS + f"{p.id}/delete").status_code == 403           # … administrators remove
 
     client.post("/firm/logout")
     sign_in(username="eric.n")
     assert client.get(PARTNERS).status_code == 200                                  # staff can look …
-    assert client.post(PARTNERS + "save", data={"name": "Y", "kind": "Customer"}).status_code == 403   # … not change
+    assert client.post(PARTNERS + "save", data={"name": "Y", "note": "Z"}).status_code == 403   # … not change
     assert client.post(PARTNERS + f"{p.id}/delete").status_code == 403
 
 
@@ -54,12 +61,12 @@ def test_an_order_for_a_partner_is_delivered_step_by_step_with_emails(app, clien
     db.session.commit()
     sign_in()
     outbox(app).clear()
-    res = order(client, rice, one)
+    res = order(client, rice, one, paid_now="41000")                                   # a known customer: 5,000 later
     assert res.status_code == 302
     sale = Sale.query.one()
     assert sale.customer_name == "One Transport LTD" and sale.partner_id == one.id
-    assert sale.status == "received" and sale.deliver_to == "Kimironko, stall 14"         # the partner's address
-    assert sale.pay_state == "unpaid"
+    assert sale.status == "received" and sale.deliver_to == "Kimironko, stall 14"         # the customer's address
+    assert sale.pay_state == "part" and sale.pending == 5000
     mails = outbox(app)
     assert len(mails) == 1 and mails[0]["to"] == "orders@onetransport.example" and "is received" in mails[0]["subject"]
 
@@ -74,7 +81,7 @@ def test_an_order_for_a_partner_is_delivered_step_by_step_with_emails(app, clien
     client.post(f"/kigaliretail/sales/{sale.ref}/status", data={"status": "lost"})       # not a step
     assert OrderStep.query.count() == 4 and len(outbox(app)) == 4
 
-    client.post(f"/kigaliretail/sales/{sale.ref}/payment", data={"amount": "46000", "paid_on": sale.sold_on.isoformat(), "note": "MoMo"})
+    client.post(f"/kigaliretail/sales/{sale.ref}/payment", data={"amount": "5000", "paid_on": sale.sold_on.isoformat(), "note": "MoMo"})
     assert db.session.get(Sale, sale.id).pay_state == "paid"
     page = client.get("/kigaliretail/sales/?step=delivered").get_data(as_text=True)
     assert sale.invoice_no in page and "Delivered" in page
@@ -120,7 +127,7 @@ def test_an_unpaid_order_cant_go_back_to_walk_in(client, make_user, sign_in):
     db.session.add(aline)
     db.session.commit()
     sign_in()
-    order(client, rice, aline)
+    order(client, rice, aline, paid_now="41000")                                   # 5,000 still to pay
     sale = Sale.query.one()
     client.post(f"/kigaliretail/sales/{sale.ref}/customer", data={"partner_id": ""})
     assert db.session.get(Sale, sale.id).customer_name == "Mama Aline"

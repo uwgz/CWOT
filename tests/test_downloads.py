@@ -4,7 +4,7 @@ app/routes/downloads.py). Nobody types or sees a whole code."""
 from flask import g
 
 from app.extensions import db
-from app.models import Business, DownloadCode, FeaturePayment, Role, User
+from app.models import Business, FeaturePayment, Role, User
 from app.routes import downloads
 from app.utils import desktop_seats, features
 from tests.conftest import PASSWORD

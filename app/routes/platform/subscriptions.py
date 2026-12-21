@@ -10,6 +10,7 @@ from flask import current_app
 from sqlalchemy import func
 
 from app.extensions import db
+from app.models.mixins import as_utc
 from app.models import (Business, Notification, PersonalSubscriptionPayment, PersonalUser, PlatformAdmin,
                         PlatformNotification, Product, Role, Sale, SubscriptionPayment, User)
 from app.models.subscription import add_months, month_key, month_label
@@ -94,12 +95,12 @@ def fee_for(business):
 
 
 def first_month(business):
-    created = business.created_at.date() if business.created_at else date.today()
+    created = as_utc(business.created_at).date() if business.created_at else date.today()
     return month_key(created)
 
 
 def covered_months(business, payments=None):
-    """{'2026-11': 'free' | SubscriptionPayment}: every month this business may use CountWell One."""
+    """{'2026-11': 'free' | SubscriptionPayment}: every month this business may use CountWellOne."""
     if payments is None:
         payments = SubscriptionPayment.query.filter_by(business_id=business.id).all()
     months = {first_month(business): "free"}
@@ -115,7 +116,7 @@ def status(business, today=None, payments=None):
 
 
 def _status(months, is_active, off_reason, fee, today=None):
-    """The subscription state of a business or a personal account, from the months it may use CountWell One."""
+    """The subscription state of a business or a personal account, from the months it may use CountWellOne."""
     today = today or date.today()
     this, nxt = month_key(today), add_months(month_key(today), 1)
     paid_until = None
@@ -138,7 +139,7 @@ def _status(months, is_active, off_reason, fee, today=None):
     end = None
     if paid_until:
         y, m = (int(x) for x in add_months(paid_until, 1).split("-"))
-        end = date(y, m, 1) - timedelta(days=1)            # last day CountWell One can be used
+        end = date(y, m, 1) - timedelta(days=1)            # last day CountWellOne can be used
     return {"state": state, "label": label, "this": this, "next": nxt, "next_short": month_label(nxt, True), "paid_until": paid_until, "runs_until": end,
             "first_unpaid": first_unpaid, "covers_this": this in months, "covers_next": nxt in months,
             "fee": fee, "months": months}
@@ -156,7 +157,7 @@ def platform_notify(kind, key, title, body=None, link=None, email=None):
     if email is not None:
         for admin in PlatformAdmin.query.all():
             content = {"title": title, "intro": body, "button": ("Open the platform", link or PLATFORM_PREFIX + "/"),
-                       "note": "Sent to the CountWell One platform administrator. It is also in your platform notifications."}
+                       "note": "Sent to the CountWellOne platform administrator. It is also in your platform notifications."}
             content.update(email)
             subject = content.pop("subject", None) or f"CountWell Platform: {title}"
             send_email(admin.email, subject, **content)
@@ -171,8 +172,8 @@ def _tell_business(business, *, key, title, body, email):
     from app.routes.business.notifications.services import notify   # here to avoid a circular import
 
     notify(business.id, business_admins(business), kind="subscription", key=key, title=title, body=body,
-           link=None, email=dict({"button": ("Sign in to CountWell One", BUSINESS_PREFIX + "/login"),
-                                  "business": None}, **email))   # CountWell One's own email about its subscription
+           link=None, email=dict({"button": ("Sign in to CountWellOne", BUSINESS_PREFIX + "/login"),
+                                  "business": None}, **email))   # CountWellOne's own email about its subscription
 
 
 # ---- Recording payments ------------------------------------------------------------------------
@@ -214,11 +215,11 @@ def record_payment(admin, business, *, start_month, months, amount, paid_on, met
     rows = [("Business", business.name), ("Period", payment.period_label), ("Plan", payment.plan),
             ("Amount", f"{fmt(amount, cur, True)}"), ("Paid on", f"{paid_on:%B} {paid_on.day}, {paid_on.year}"), ("Method", method)]
     if st["runs_until"]:
-        rows.append(("CountWell One works until", f"{st['runs_until']:%B} {st['runs_until'].day}, {st['runs_until'].year}"))
+        rows.append(("CountWellOne works until", f"{st['runs_until']:%B} {st['runs_until'].day}, {st['runs_until'].year}"))
     _tell_business(business, key=f"sub-paid:{payment.id}", title=f"Payment received for {payment.period_label}",
                    body=f"{fmt(amount, cur, True)} · thank you!" + (" Your business is active again." if switched_on else ""),
-                   email={"subject": f"CountWell One: payment received — {payment.period_label}", "tone": "success",
-                          "intro": f"Thank you! We received {fmt(amount, cur, True)} for {business.name}'s CountWell One subscription."
+                   email={"subject": f"CountWellOne: payment received — {payment.period_label}", "tone": "success",
+                          "intro": f"Thank you! We received {fmt(amount, cur, True)} for {business.name}'s CountWellOne subscription."
                                    + (" Your business is switched back on — everyone can sign in again." if switched_on else ""),
                           "rows": rows, "note": "Keep this email as your receipt."})
     return payment, switched_on
@@ -260,23 +261,23 @@ def check_subscriptions(today=None, personal_out=None):
         cur = fee_currency()
         if business.is_active and not st["covers_this"] and today < off_day:
             _tell_business(business, key=f"sub-late:{this}", title=f"{month_label(this)} isn't paid: {business.name} switches off on {off_day:%B} {off_day.day}",
-                           body=f"{price_text(st['fee'], cur, 'Ask CountWell One for the price')} — pay before {off_day:%B} {off_day.day} to keep using CountWell One.",
-                           email={"subject": f"CountWell One: {month_label(this)} isn't paid yet", "tone": "danger",
-                                  "intro": f"The CountWell One subscription of {business.name} for {month_label(this)} "
+                           body=f"{price_text(st['fee'], cur, 'Ask CountWellOne for the price')} — pay before {off_day:%B} {off_day.day} to keep using CountWellOne.",
+                           email={"subject": f"CountWellOne: {month_label(this)} isn't paid yet", "tone": "danger",
+                                  "intro": f"The CountWellOne subscription of {business.name} for {month_label(this)} "
                                            f"hasn't been paid. It keeps working until {off_day:%B} {off_day.day}, then it "
                                            "is switched off until it is paid.",
-                                  "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWell One")),
+                                  "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWellOne")),
                                            ("Pay before", f"{off_day:%B} {off_day.day}, {off_day.year}")],
                                   "paragraphs": ["Your data is always kept."]})
         elif business.is_active and not st["covers_this"]:
             business.is_active, business.off_reason = False, "unpaid"
             switched_off.append(business)
             _tell_business(business, key=f"sub-off:{this}", title=f"{business.name} is switched off: {month_label(this)} isn't paid",
-                           body="Pay the CountWell One subscription to switch it back on. Your data is kept.",
-                           email={"subject": f"CountWell One: {business.name} is switched off", "tone": "danger",
-                                  "intro": f"The CountWell One subscription for {month_label(this)} hasn't been paid, so {business.name} "
+                           body="Pay the CountWellOne subscription to switch it back on. Your data is kept.",
+                           email={"subject": f"CountWellOne: {business.name} is switched off", "tone": "danger",
+                                  "intro": f"The CountWellOne subscription for {month_label(this)} hasn't been paid, so {business.name} "
                                            "has been switched off: nobody can sign in. All your data is kept.",
-                                  "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWell One"))],
+                                  "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWellOne"))],
                                   "paragraphs": ["Pay the platform administrator and your business is switched back on straight away."],
                                   "button": None})
             platform_notify("off", f"off:{business.id}:{this}", f"{business.name} was switched off — {month_label(this)} not paid",
@@ -284,11 +285,11 @@ def check_subscriptions(today=None, personal_out=None):
                             link=PLATFORM_PREFIX + "/subscriptions", email={"tone": "danger"})
         elif business.is_active and today.day >= reminder_day and not st["covers_next"]:
             switch_day = date(int(nxt[:4]), int(nxt[5:]), min(grace, 28))
-            _tell_business(business, key=f"sub-due:{nxt}", title=f"Your CountWell One subscription for {month_label(nxt)} is due",
-                           body=f"{price_text(st['fee'], cur, 'Ask CountWell One for the price')} — pay before {switch_day:%B} {switch_day.day} to keep using CountWell One.",
-                           email={"subject": f"CountWell One: subscription for {month_label(nxt)} is due", "tone": "warning",
-                                  "intro": f"The CountWell One subscription for {business.name} for {month_label(nxt)} isn't paid yet.",
-                                  "rows": [("Month", month_label(nxt)), ("Amount", price_text(st['fee'], cur, "Ask CountWell One")),
+            _tell_business(business, key=f"sub-due:{nxt}", title=f"Your CountWellOne subscription for {month_label(nxt)} is due",
+                           body=f"{price_text(st['fee'], cur, 'Ask CountWellOne for the price')} — pay before {switch_day:%B} {switch_day.day} to keep using CountWellOne.",
+                           email={"subject": f"CountWellOne: subscription for {month_label(nxt)} is due", "tone": "warning",
+                                  "intro": f"The CountWellOne subscription for {business.name} for {month_label(nxt)} isn't paid yet.",
+                                  "rows": [("Month", month_label(nxt)), ("Amount", price_text(st['fee'], cur, "Ask CountWellOne")),
                                            ("Pay before", f"{switch_day:%B} {switch_day.day}, {switch_day.year}")],
                                   "paragraphs": ["If it isn't paid by then, the business is switched off until it is. "
                                                  "Your data is always kept."]})
@@ -424,7 +425,7 @@ def personal_fee(user):
 
 
 def personal_first_month(user):
-    return month_key(user.created_at.date() if user.created_at else date.today())
+    return month_key(as_utc(user.created_at).date() if user.created_at else date.today())
 
 
 def personal_covered(user, payments=None):
@@ -531,12 +532,12 @@ def check_personal_subscriptions(today=None):
             switched_off.append(user)
             _tell_person(user, key=f"sub-off:{this}", level="danger",
                          title=f"CountWell Personal is switched off: {month_label(this)} isn't paid",
-                         body="Pay the CountWell One subscription to sign in again. All your data is kept.",
+                         body="Pay the CountWellOne subscription to sign in again. All your data is kept.",
                          email={"subject": "CountWell Personal: your account is switched off", "tone": "danger",
                                 "intro": f"Your CountWell Personal subscription for {month_label(this)} hasn't been paid, so your "
                                          "account is switched off: you can't sign in until it is paid. All your data is kept.",
-                                "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWell One"))],
-                                "paragraphs": ["Pay the CountWell One team and your account is switched back on straight away."],
+                                "rows": [("Month", month_label(this)), ("Amount", price_text(st['fee'], cur, "Ask CountWellOne"))],
+                                "paragraphs": ["Pay the CountWellOne team and your account is switched back on straight away."],
                                 "button": None})
             platform_notify("off", f"poff:{user.id}:{this}", f"{user.name} (Personal) was switched off — {month_label(this)} not paid",
                             body=f"Monthly fee {price_text(st['fee'], cur, 'not set')}. Record a payment to switch the account back on.",
@@ -545,10 +546,10 @@ def check_personal_subscriptions(today=None):
             switch_day = date(int(nxt[:4]), int(nxt[5:]), 1)
             _tell_person(user, key=f"sub-due:{nxt}", level="warning",
                          title=f"Your CountWell Personal subscription for {month_label(nxt)} is due",
-                         body=f"{price_text(st['fee'], cur, 'Ask CountWell One for the price')} — pay before {switch_day:%B} 1 to keep using CountWell Personal.",
+                         body=f"{price_text(st['fee'], cur, 'Ask CountWellOne for the price')} — pay before {switch_day:%B} 1 to keep using CountWell Personal.",
                          email={"subject": f"CountWell Personal: subscription for {month_label(nxt)} is due", "tone": "warning",
                                 "intro": f"Your CountWell Personal subscription for {month_label(nxt)} isn't paid yet.",
-                                "rows": [("Month", month_label(nxt)), ("Amount", price_text(st['fee'], cur, "Ask CountWell One")),
+                                "rows": [("Month", month_label(nxt)), ("Amount", price_text(st['fee'], cur, "Ask CountWellOne")),
                                          ("Pay before", f"{switch_day:%B} 1, {switch_day.year}")],
                                 "paragraphs": ["If it isn't paid by then, your account is switched off until it is. "
                                                "Your data is always kept."]})

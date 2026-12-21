@@ -1,7 +1,7 @@
 """AI suggests, in one call (page()): the numbers (worked out on every visit), the words (kept while the
 suggestions are the same, else from Gemini when allowed, else built in), then both put together."""
 import json
-from datetime import date, datetime
+from datetime import datetime
 
 from flask import current_app
 
@@ -133,7 +133,9 @@ def page(user, fresh=False, today=None):
     """Everything the Personal AI suggests page shows."""
     from app.insights.gather import personal_data
 
-    data = personal_data(user, today or date.today())
+    from app.utils.timezones import personal_today
+
+    data = personal_data(user, today or personal_today(user))
     report = analyse(data)
     lang = current_lang()
     words = words_for(_owner(user), report.ordered(), report.facts, data.base, lang, fresh=fresh)
@@ -229,14 +231,14 @@ def business_full(user, today=None):
     facts = report.facts
     return {
         "currency": cur, "dates": d, "level": report.level,
-        "inputs": [("Orders", len(a.orders)), ("Returns", len(a.returns)), ("Partners", a.customer_count),
+        "inputs": [("Orders", len(a.orders)), ("Returns", len(a.returns)), ("Known customers", a.customer_count),
                    ("Products", len(a.items)), ("Stock movements", len(a.movements)),
                    ("Spoiled runs", len(a.spoiled_runs)), ("Money entries", len(a.money)),
                    ("Team", len(a.employees)), ("Salary payments", len(a.salaries_paid))],
         "sales": [("Sales after returns", money(sales["sales"])), ("Orders", sales["orders"]),
                   ("Refunds", money(sales["refunds"])), ("Average order", money(sales["average_order"])),
                   ("Customers named on orders", sales["customers_named"]),
-                  ("Customers on the Partners page", sales["customers_on_partners_page"]),
+                  ("Customers on the Customers page", sales["customers_on_partners_page"]),
                   ("Returning customers", sales["returning_customers"])],
         "window": [("Sales", money(sales["sales"])), ("Cost of goods sold", money(profit["cogs"])),
                    ("Gross profit", money(gross_total)),

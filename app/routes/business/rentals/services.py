@@ -6,7 +6,6 @@
                 break-even = the first day earned reaches cost;  estimate = what's missing ÷ average month
 
 The caller commits."""
-from datetime import date
 
 from sqlalchemy import func
 
@@ -20,6 +19,7 @@ from app.routes.business.notifications.services import LINKS, notify
 from app.utils.money import fmt
 from app.utils.tenant import for_business
 from app.utils.money import round_to_whole_units
+from app.utils.timezones import business_today
 
 RENT, PURCHASE = "rental", "rental_purchase"
 DEFAULT_MONTHS = 36      # a rental item's cost is spread over 3 years in profit (depreciation)
@@ -64,7 +64,7 @@ def save_item(user, item=None, *, name, quantity, rate, rate_unit, cost, acquire
         raise RentalError("Between 1 month and 50 years.", "useful_years")
     if quantity < 1:
         raise RentalError("You own at least 1.", "quantity")
-    if acquired_on and acquired_on > date.today():
+    if acquired_on and acquired_on > business_today():
         raise RentalError("The date can't be in the future.", "acquired_on")
     clash = for_business(RentalItem, user.business_id).filter(func.lower(RentalItem.name) == name.lower())
     if item is not None:
@@ -77,7 +77,7 @@ def save_item(user, item=None, *, name, quantity, rate, rate_unit, cost, acquire
         db.session.add(item)
     item.kind = kind
     item.name, item.quantity, item.rate, item.rate_unit = name, quantity, rate, rate_unit
-    item.cost, item.acquired_on, item.note = cost or 0, acquired_on or date.today(), _clean(note, 200) or None
+    item.cost, item.acquired_on, item.note = cost or 0, acquired_on or business_today(), _clean(note, 200) or None
     item.useful_months = useful_months or item.useful_months or DEFAULT_MONTHS
     db.session.flush()
     tx = None if new else for_business(Transaction, user.business_id).filter_by(source=PURCHASE, source_id=item.id).first()
@@ -130,7 +130,7 @@ def record_money(user, item, *, kind, amount, occurred_on, category=None, party=
         raise RentalError("Pick a category from the list.", "category")
     if amount <= 0:
         raise RentalError("Enter the amount.", "amount")
-    if occurred_on > date.today():
+    if occurred_on > business_today():
         raise RentalError("The date can't be in the future.", "occurred_on")
     note = _clean(note, 120)
     if kind == "income":
@@ -159,7 +159,7 @@ def overview(business_id, today=None):
 
 def equipment_overview(business_id, today=None):
     """Stock page: business equipment, each with what it cost, how much of that is used up and its value now."""
-    today = today or date.today()
+    today = today or business_today()
     end = today.replace(day=1)                      # the months that are over, as Finance's depreciation entries
     items = (for_business(RentalItem, business_id).filter(RentalItem.kind == "equipment")
              .order_by(RentalItem.acquired_on.desc(), RentalItem.name).all())
@@ -186,7 +186,7 @@ def item_changed(tx):
 
 def numbers(item, txs=None, today=None):
     """Everything the page shows about one item's money."""
-    today = today or date.today()
+    today = today or business_today()
     txs = entries(item) if txs is None else txs
     income = sum(t.amount for t in txs if t.kind == "income")
     expenses = sum(t.amount for t in txs if t.kind != "income")

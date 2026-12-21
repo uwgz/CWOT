@@ -1,8 +1,7 @@
 """The Finance page, worked out once for the website (finance/routes.py) and the Windows app (api/pages.py).
 Amounts are in the currency's smallest unit."""
-from datetime import date
 
-from sqlalchemy import func, or_
+from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
@@ -17,6 +16,7 @@ from app.routes.business.finance.services import fully_paid, salaried_count
 from app.utils.search import clean_search_text
 from app.utils.periods import day_period, day_range
 from app.utils.tenant import scoped
+from app.utils.timezones import business_today
 
 KINDS = [("all", "All"), ("sale", "Sales"), ("income", "Other income"), ("expense", "Expenses"), ("stock", "Stock"), ("property", "Property"),
          ("financing", "Owner & loans"), ("refund", "Refunds"), ("salary", "Salaries"), ("depreciation", "Depreciation")]
@@ -107,9 +107,9 @@ class FinancePage:
             if self.unseen:
                 listing = listing.filter(~entry_seen())
             if self.search_text:
-                like = f"%{self.search_text}%"
-                listing = listing.filter(or_(Transaction.description.ilike(like), Transaction.party.ilike(like),
-                                             Transaction.category.ilike(like), Transaction.txn_no.ilike(like)))
+                from app.utils.search import matching
+                listing = listing.filter(matching(self.search_text, Transaction.description, Transaction.party,
+                                                  Transaction.category, Transaction.txn_no))
             self._listed_transactions = (listing.options(joinedload(Transaction.created_by))
                                          .order_by(Transaction.occurred_on.desc(), Transaction.id.desc())
                                          .limit(TRANSACTIONS_LISTED).all())
@@ -140,7 +140,7 @@ class FinancePage:
 
     @property
     def this_month_key(self):
-        return period_key(date.today())
+        return period_key(business_today())
 
     @property
     def this_month_label(self):

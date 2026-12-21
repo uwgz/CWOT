@@ -3,6 +3,7 @@
 
     GET  /api/v1/sales?q=&price=under|over        POST /api/v1/sales                 POST /api/v1/sales/<ref>/payment
     GET  /api/v1/stock?q=&where=                  POST /api/v1/stock/buy
+    GET  /api/v1/stock/shelves                    (3D view: locations and what each holds)
     GET  /api/v1/finance?period=&kind=&q=         POST /api/v1/finance/income|expense
 """
 
@@ -14,6 +15,7 @@ from app.extensions import db
 from app.models import Role
 from app.routes.api import bp, error
 from app.utils.audit import audit
+from app.utils import taxes
 from app.utils.money import fmt, major_number
 from app.utils.tenant import scoped
 
@@ -131,12 +133,18 @@ def sales():
     later = later_paid(rows) if page.is_admin else {}
     picked = _picked_from(rows)
     seen = marks(current_user.business_id, [("sale", x.id) for x in rows])
+    from app.routes.business.sales.orders import credit_terms, owed_by_all
+
+    owes, (share, most) = owed_by_all(current_user.business_id), credit_terms(current_user.business)
+    added = taxes.added_bps(current_user.business, page.products_for_sale)
     return {
         "currency": _cur(), "admin": page.is_admin, "month_label": page.month_label,
         "q": page.search_text, "price": page.price_filter, "step": page.step_filter, "step_counts": page.step_counts,
         "statuses": [{"key": k, "label": label} for k, label in STATUSES],
         "partners": [{"id": pt.id, "name": pt.name, "phone": pt.phone or "", "email": pt.email or "",
-                      "address": pt.address or ""} for pt in scoped(Partner).order_by(func.lower(Partner.name))],
+                      "address": pt.address or "", "owes": _mj(owes.get(pt.id, 0))}
+                     for pt in scoped(Partner).order_by(func.lower(Partner.name))],
+        "credit": {"share": share, "most": _mj(most)},        # Settings → Known customers
         "kpis": {"month_total": _mj(page.month_total), "month_orders": page.month_orders,
                  "change": page.change_percent,
                  "compare_label": page.compared_days_label,
@@ -149,7 +157,7 @@ def sales():
         "top_customers": [{"name": n, "amount": _mj(int(a or 0))} for n, a in page.top_customers],
         "top_products": [{"name": n, "amount": _mj(int(a or 0))} for n, a in page.top_products],
         "products": [{"id": p.id, "sku": p.sku, "name": p.name, "quantity": p.quantity, "unit": p.unit,
-                      "price": _mj(p.selling_price)} for p in page.products_for_sale],
+                      "price": _mj(p.selling_price), "tax_bp": added.get(p.id, 0)} for p in page.products_for_sale],
         "customers": page.customer_names,
     }
 
@@ -181,14 +189,14 @@ def sale_detail(ref):
 
 @bp.route("/sales", methods=["POST"])
 def record_sale():
-    """Create an order with the website's rules: {"partner_id": "" (walk-in: paid in full) or a partner's id
-    (starts unpaid, gets steps), "date", "notes", "lines": [{"product_id", "quantity", "unit_price"}]}."""
+    """Create an order with the website's rules: {"partner_id": "" (walk-in: paid in full) or a known customer's id
+    (gets steps), "paid_now" (a known customer: empty = in full; the rest within Settings → Known customers), "date", "notes", "lines": [{"product_id", "quantity", "unit_price"}]}."""
     from sqlalchemy.exc import IntegrityError
 
     from app.models import Partner
     from app.routes.business.notifications.services import sync_alerts
     from app.routes.business.sales.forms import SaleForm
-    from app.routes.business.sales.orders import set_customer, start
+    from app.routes.business.sales.orders import check_credit, set_customer, start
     from app.routes.business.sales.routes import _tell_admins_about_price
     from app.routes.business.sales.services import SaleError, parse_lines
     from app.routes.business.sales.services import record_sale as save_sale
@@ -199,14 +207,15 @@ def record_sale():
         return stop
     data = _body()
     lines_in = data.get("lines") if isinstance(data.get("lines"), list) else []
-    fields = MultiDict({"sold_on": str(data.get("date") or ""), "notes": str(data.get("notes") or "")})
+    fields = MultiDict({"sold_on": str(data.get("date") or ""), "notes": str(data.get("notes") or ""),
+                        "paid_now": "" if data.get("paid_now") is None else str(data.get("paid_now"))})
     partner = None
     pid = str(data.get("partner_id") or "").strip()
     if pid:
         partner = scoped(Partner).filter(Partner.id == int(pid)).first() if pid.isdigit() else None
         if partner is None:
-            return error(422, "invalid", "That partner isn't there any more. Pick another one.",
-                         fields={"partner_id": "That partner isn't there any more. Pick another one."})
+            return error(422, "invalid", "That customer isn't there any more. Pick another one.",
+                         fields={"partner_id": "That customer isn't there any more. Pick another one."})
     fields.add("partner_id", str(partner.id) if partner else "")
     for line in lines_in[:100]:
         if isinstance(line, dict):
@@ -219,12 +228,14 @@ def record_sale():
         return _invalid(form)
     if line_error or not lines:
         return error(422, "invalid", line_error or "Add at least one item.", fields={"lines": line_error or "Add at least one item."})
-    # a walk-in pays in full and is handed over; a partner's order starts unpaid and gets steps
-    customer, paid_now, deliver = (partner.name, 0, True) if partner else ("Walk-in customer", None, False)
+    # a walk-in pays in full and is handed over; a known customer may leave part to pay later and gets steps
+    customer, deliver = (partner.name, True) if partner else ("Walk-in customer", False)
+    paid_now = form.paid_now.data if partner else None
     try:
         sale, now_low, picks = save_sale(current_user, customer=customer, sold_on=form.sold_on.data,
                                          notes=form.notes.data, lines=lines, paid_now=paid_now)
         set_customer(sale, sale.customer_name, partner.id if partner else None)
+        check_credit(sale, current_user.business, now=sale.paid)
         start(current_user, sale, deliver=deliver)
     except SaleError as exc:
         db.session.rollback()
@@ -270,7 +281,7 @@ def sale_receipt(ref):
 def sale_payment(ref):
     """The customer pays what was pending: {"amount", "date", "note"}."""
     from app.routes.business.sales.forms import PaymentForm
-    from app.routes.business.sales.services import SaleError, record_payment
+    from app.routes.business.sales.services import SaleError, lock_sale, record_payment
     from app.utils.refs import sale_or_404
 
     stop = _need(Role.STAFF, "Receiving payments")
@@ -282,7 +293,11 @@ def sale_payment(ref):
                                "note": str(data.get("note") or "")})
     if not form.validate():
         return _invalid(form)
+    from app.routes.business.sales.orders import check_pay
+
     try:
+        lock_sale(sale)                                                # (another payment at the same moment)
+        check_pay(sale, form.amount.data, current_user.business)       # known-customer limits
         tx = record_payment(current_user, sale, amount=form.amount.data, paid_on=form.paid_on.data, note=form.note.data)
     except SaleError as exc:
         db.session.rollback()
@@ -316,10 +331,24 @@ def _capacity_details(cap):
 
 # ================================================================ Stock
 
+def _types_json():
+    from app.routes.business.stock.types import json_list
+
+    return json_list(current_user.business.company.id)
+
+
 def _tax_rates_json():
     from app.routes.business.stock.routes import _tax_rates
 
-    return [{"id": r.id, "label": r.label, "default": bool(r.is_default)} for r in _tax_rates()]
+    return [{"id": r.id, "label": r.label, "default": bool(r.is_default), "bp": r.rate_bp or 0} for r in _tax_rates()]
+
+
+@bp.route("/stock/shelves")
+def stock_shelves():
+    """Stock → ≡ → 3D view (the website's /stock/shelves)."""
+    from app.routes.business.stock.locations import shelf_map
+
+    return _need(Role.STAFF, "Stock") or shelf_map(current_user.business_id)
 
 
 @bp.route("/stock")
@@ -331,7 +360,7 @@ def stock():
     stop = _need(Role.STAFF, "Stock")
     if stop:
         return stop
-    page = StockPage(current_user, search_text=request.args.get("q"))
+    page = StockPage(current_user, search_text=request.args.get("q"), type_id=request.args.get("type") or "")
     bid, products, places, purchases = current_user.business_id, page.products, page.locations, page.listed_purchases
     where, found = page.locations_matching(request.args.get("where"))
     last_buy = page.last_purchase_date
@@ -356,8 +385,13 @@ def stock():
         "can_move": current_user.has_role(Role.STAFF), "can_place": current_user.has_role(Role.MANAGER),
         "can_photo": current_user.has_role(Role.MANAGER),           # product photos: managers and administrators
         "pricing": pricing_settings(current_user.business) if admin else None,
-        # Settings → Receipts and tax: the rate each product is sold with (administrators, when registered for tax)
-        "tax_rates": _tax_rates_json() if admin and current_user.business.company.vat_registered else [],
+        # Settings → Receipts and tax: each product's tax type (when registered for VAT): set when it is first bought,
+        # changed with its price (administrators); its VAT goes inside the price
+        "tax_rates": (_tax_rates_json() if current_user.has_role(MANAGE_ROLE) and current_user.business.company.vat_registered
+                      else []),
+        # every product has a type (Settings → Receipts and tax): exempt ones sell without VAT
+        "product_types": _types_json(), "vat_registered": bool(current_user.business.company.vat_registered),
+        "tax_added": taxes.adds_tax(current_user.business),
         "all_locations": [{"id": loc.id, "name": loc.name, "bulk": loc.is_bulk, "items": int(qty)} for loc, _, qty in places],
         "q": page.search_text, "where": where,
         "kpis": {"items": len(products), "low": len(page.low_products),
@@ -368,7 +402,7 @@ def stock():
                     for p, loc, n in page.waiting_in_bulk],
         "products": [{"id": p.id, "ref": p.ref, "sku": p.sku, "name": p.name, "base_name": p.base_name, "variant": p.variant or "", "quantity": p.quantity, "unit": p.unit,
                       "min_level": p.min_level, "cost": _mj(p.average_cost), "latest_cost": _mj(p.unit_cost), "made": bool(p.made), "price": _mj(p.selling_price), "low": p.is_low,
-                      "tax": p.tax_rate_id, "description": p.description or "",
+                      "tax": p.tax_rate_id, "type": p.type_id, "description": p.description or "",
                       "photos": [ph["code"] for ph in photos.get(p.id, [])],
                       "deletable": p.id in deletable,
                       "where": [{"id": loc.id, "name": loc.name, "quantity": n, "bulk": loc.is_bulk} for loc, n in p.where]}
@@ -416,7 +450,7 @@ def _run_json(run):
     """A production run, for the desktop app."""
     return {"no": run.txn_no, "date": run.occurred_on.isoformat(), "product_id": run.product_id, "ref": run.product.sku,
             "name": run.product.name, "batches": run.batches, "made": run.made, "spoiled": run.spoiled, "good": run.good,
-            "labour_cost": _mj(run.labour_cost or 0), "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
+            "labour_cost": _mj(run.labour_cost), "other_cost": _mj(run.other_cost), "other_note": run.other_note or "", "note": run.note or "",
             "unit_cost": _mj(run.unit_cost), "total": _mj(run.total_cost), "by": run.user.full_name if run.user else "",
             "cancelled": run.cancelled_at is not None,
             "used": [{"product_id": u.product_id, "name": u.product.name if u.product else "", "planned": u.planned,
@@ -477,6 +511,7 @@ def manufacture():
         "items": [{"id": p.id, "name": p.name, "sku": p.sku, "unit": p.unit, "quantity": p.quantity,
                    "cost": _mj(p.average_cost), "made": bool(p.made)} for p in page.products],
         # Make, step by step (stock/make_steps.py): the steps, the kinds of extra cost, each recipe's run in progress
+        "product_types": _types_json(), "vat_registered": bool(current_user.business.company.vat_registered),
         "steps": list(make_steps.STEPS), "cost_kinds": list(make_steps.COST_KINDS), "asked_kinds": list(make_steps.ASKED_KINDS),
         "recipes": [{"ref": r.product.sku, "product_id": r.product_id, "name": r.product.name, "unit": r.product.unit,
                      "makes": r.makes, "note": r.note or "", "quantity": r.product.quantity,
@@ -494,7 +529,7 @@ def manufacture():
 
 @bp.route("/stock/buy", methods=["POST"])
 def buy_stock():
-    """Buy stock: {"mode": "refill"|"new", "product_id" or "name", "quantity", "unit_cost", "date", "notes"} — the
+    """Buy stock: {"mode": "refill"|"new", "product_id" or "name" (+ "product_type": its id), "quantity", "unit_cost", "date", "notes"} — the
     website's Buy stock (it arrives in Bulk H/W and is recorded as an expense)."""
     from app.routes.business.notifications.services import sync_alerts
     from app.routes.business.stock.forms import BuyStockForm
@@ -512,10 +547,17 @@ def buy_stock():
                                 "notes": str(data.get("notes") or "")})
     if not form.validate():
         return _invalid(form)
+    ptype = None
+    if form.mode.data == "new":            # a new product's type: required, it decides its tax (stock/types.py)
+        from app.routes.business.stock import types
+        ptype, type_error = types.choose(current_user.business.company, data.get("product_type"))
+        if type_error:
+            db.session.rollback()
+            return error(422, "invalid", type_error, fields={"product_type": type_error})
     try:
         product, movement, is_new = save(current_user, mode=form.mode.data, product_id=form.product_id.data,
                                          name=form.name.data, quantity=form.quantity.data, unit_cost=form.unit_cost.data,
-                                         purchased_on=form.purchased_on.data, notes=form.notes.data)
+                                         purchased_on=form.purchased_on.data, notes=form.notes.data, ptype=ptype)
     except StockError as exc:
         db.session.rollback()
         field = "name" if form.mode.data == "new" else "product_id"

@@ -14,8 +14,8 @@
 
 <div class="{{ kpis }}">
   {{ kpi('Paid', 'check', summary.paid, ' of ' ~ rows|length, month_text, 'good' if not summary.unpaid else 'flat',
-         tip='Businesses and people who can use CountWell One in ' ~ month_text ~ ' (paid, or their free first month)') }}
-  {{ kpi('Not paid', 'warn', summary.unpaid, '', 'Can\'t use CountWell One then' if summary.unpaid else 'Nobody', 'bad' if summary.unpaid else 'good') }}
+         tip='Businesses and people who can use CountWellOne in ' ~ month_text ~ ' (paid, or their free first month)') }}
+  {{ kpi('Not paid', 'warn', summary.unpaid, '', 'Can\'t use CountWellOne then' if summary.unpaid else 'Nobody', 'bad' if summary.unpaid else 'good') }}
   {{ kpi('For ' ~ month_text.split()[0], 'cash', summary.amount|short_amount(fee_cur), ' ' ~ fee_cur, 'Share of payments',
          tip='What was paid for ' ~ month_text ~ '. A yearly payment counts one twelfth here.' ~ (' (' ~ summary.amount_also ~ ')' if summary.amount_also else '')) }}
   {{ kpi('Received this year', 'chart', summary.collected_year|short_amount(fee_cur), ' ' ~ fee_cur, 'All payments', tip=summary.collected_year|amount(fee_cur) ~ ' ' ~ fee_cur ~ (' (' ~ summary.collected_year_also ~ ')' if summary.collected_year_also else '')) }}

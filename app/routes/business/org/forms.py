@@ -1,8 +1,7 @@
 from flask_wtf import FlaskForm
-from wtforms import SelectField, StringField
+from wtforms import StringField
 from wtforms.validators import DataRequired, Email, Length, Optional
 
-from app.models import Partner
 
 
 def _strip(value):
@@ -10,8 +9,9 @@ def _strip(value):
 
 
 class PartnerForm(FlaskForm):
-    name = StringField("Name", filters=[_strip], validators=[DataRequired("Enter the partner's name"), Length(max=120)])
-    kind = SelectField("Type", choices=list(Partner.TYPES), default="Supplier")
+    """A known customer (Customers page)."""
+
+    name = StringField("Name", filters=[_strip], validators=[DataRequired("Enter the customer's name"), Length(max=120)])
     phone = StringField("Phone", filters=[_strip], validators=[Length(max=40)])
     email = StringField("Email", filters=[_strip], validators=[Optional(), Email("Check the email address"), Length(max=120)])
     address = StringField("Address", filters=[_strip], validators=[Length(max=200)])

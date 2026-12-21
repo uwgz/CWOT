@@ -1,4 +1,3 @@
-import re
 from datetime import date
 
 from werkzeug.datastructures import MultiDict

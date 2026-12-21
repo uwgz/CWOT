@@ -1,7 +1,7 @@
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin
+from app.utils.timezones import business_today
 
 
 # An order's steps (the website says "order"; the code says "sale"). Empty = handed over at the counter.
@@ -21,7 +21,7 @@ class Sale(TenantMixin, TimestampMixin, db.Model):
     number = db.Column(db.Integer, nullable=False)
     txn_no = db.Column(db.String(12), index=True)   # transaction number, e.g. S-INV-12 (app/utils/txno.py)
     customer_name = db.Column(db.String(120), nullable=False, index=True)
-    sold_on = db.Column(db.Date, nullable=False, default=date.today, index=True)
+    sold_on = db.Column(db.Date, nullable=False, default=lambda: business_today(), index=True)
     notes = db.Column(db.String(255), nullable=False, default="")
     total = db.Column(db.BigInteger, nullable=False, default=0)  # smallest unit of the business currency (app/utils/money.py)
     paid_amount = db.Column(db.BigInteger, nullable=False, default=0)   # received so far
@@ -93,7 +93,7 @@ class Sale(TenantMixin, TimestampMixin, db.Model):
 
     @property
     def taxes(self):
-        """[(code, name, rate_bp, amount with the tax inside, tax)] — one row per tax on this sale, for the receipt."""
+        """[(code, name, rate_bp, amount with its tax, tax)] — one row per tax on this sale, for the receipt."""
         rows = {}
         for i in self.items:
             if i.tax_name is None:

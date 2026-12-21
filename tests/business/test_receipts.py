@@ -44,10 +44,13 @@ def test_registering_for_vat_adds_the_countrys_rates_and_sales_keep_their_tax(cl
     assert [(r.code, r.name, r.rate_bp, r.is_default) for r in rates] == [
         ("B", "VAT", 1800, True), ("C", "Zero-rated", 0, False), ("A", "Exempt", None, False)]
     exempt = rates[2]
-    # the tank is exempt (Stock → Price)
-    client.post(f"/kigaliretail/stock/{tank.ref}/price", data={"selling_price": "165000", "tax_rate": str(exempt.id)})
+    # the tank's type is tax exempt (Settings → Receipts and tax → Product types; Stock → Price gives it the type)
+    from app.models import ProductType
+    client.post("/kigaliretail/settings/product-types", data={"name": "Water storage", "tax_exempt": "1"})
+    kind = ProductType.query.filter_by(name="Water storage").one()
+    client.post(f"/kigaliretail/stock/{tank.ref}/price", data={"selling_price": "165000", "product_type": str(kind.id)})
     db.session.refresh(tank)
-    assert tank.tax_rate_id == exempt.id
+    assert tank.type_id == kind.id and tank.tax_rate_id == exempt.id
 
     client.post("/kigaliretail/sales/new", data=sale_data([(rice.id, 2, 11800), (tank.id, 1, 165000)]))
     sale = Sale.query.one()
@@ -164,3 +167,46 @@ def test_profit_and_loss_shows_the_tax_inside_the_sales(client, make_user, sign_
     p = profit_summary(user.business_id)
     assert p["sales"] == 23_600 and p["tax_inside"] == 3_600
     assert "of which tax" in client.get("/kigaliretail/finance/").get_data(as_text=True)
+
+
+def test_every_country_starts_with_rates_and_the_usual_way():
+    for code, info in taxes.COUNTRIES.items():
+        rows = taxes.presets(code)
+        assert rows and sum(1 for r in rows if r[3]) == 1, code                 # one default rate
+        assert all(r[2] is None or 0 <= r[2] <= taxes.MAX_RATE_BP for r in rows), code
+    assert taxes.added_by_default("CA") and taxes.added_by_default("US") and not taxes.added_by_default("RW")
+    assert taxes.on_top(10000, 1300) == 1300 and taxes.on_top(999, 750) == 75 and taxes.on_top(5000, None) == 0
+
+
+def test_tax_added_on_top_of_prices(client, make_user, sign_in):
+    """Sales tax or GST: the price is before tax, the customer pays the tax too, and a return gives it back."""
+    from tests.business.test_returns import give_back
+
+    user = make_user()
+    chair = add_product(user, name="Office chair", qty=10, price=10000)
+    sign_in()
+    client.post("/kigaliretail/settings/receipts", data={"country": "CA", "vat_registered": "1", "tax_added": "1"})
+    business = db.session.get(Business, user.business_id)
+    assert business.tax_added and TaxRate.query.filter_by(is_default=True).one().rate_bp == 500       # GST 5%
+    assert "tax_bp" in client.get("/kigaliretail/sales/").get_data(as_text=True)
+
+    res = client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10000)], paid_now="20000"))
+    assert res.status_code == 422 and Sale.query.count() == 0              # a walk-in pays the tax too
+
+    client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10000)]))
+    sale = Sale.query.one()
+    item = sale.items[0]
+    assert (item.unit_price, item.tax_amount, item.line_total) == (10000, 1000, 21000)
+    assert sale.total == 21000 and sale.tax_total == 1000 and sale.paid == 21000
+    page = client.get(f"/kigaliretail/sales/{sale.ref}/receipt").get_data(as_text=True)
+    assert "20,000" in page and "Total tax" in page and "21,000" in page
+
+    assert give_back(client, sale, 1).status_code == 302
+    from app.models import StockReturn
+    assert StockReturn.query.one().refund == 10500
+
+    # back to prices with the tax inside: new orders only
+    client.post("/kigaliretail/settings/receipts", data={"country": "CA", "vat_registered": "1", "tax_added": ""})
+    client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10500)]))
+    newer = Sale.query.order_by(Sale.id.desc()).first()
+    assert newer.total == 21000 and newer.tax_total == 1000 and db.session.get(Sale, sale.id).total == 21000

@@ -43,6 +43,7 @@
       <div><span class="text-muted">+ Transport</span><span data-b-transport>—</span></div>
       <div><span class="text-muted">+ Expenses</span><span data-b-expenses>—</span></div>
       <div><span class="text-muted">+ You keep</span><span data-b-keep>—</span></div>
+      {% if vat_registered %}<div><span class="text-muted">+ {{ _('VAT (its type)') }}</span><span data-b-vat>—</span></div>{% endif %}
       <div class="mt-1 border-t border-line pt-1.5"><b>Suggested price</b><b class="text-brand" data-b-suggested>—</b></div>
     </div>
 
@@ -56,17 +57,15 @@
       <div class="text-xs" data-price-check></div>
       <div class="text-[11px] text-faint">Check nearby shops: if they sell it cheaper, lower it — but stay above cost + transport.</div>
     </div>
-    {% if tax_rates %}
+    {# its type: it decides the VAT inside the price (Settings → Receipts and tax) #}
     <label class="flex flex-col gap-[5px]">
-      <span class="{{ label_cls }}">Tax inside this price</span>
-      <select name="tax_rate" class="input" data-tax-select>
-        {% set d = tax_rates|selectattr('is_default')|first %}
-        <option value="">{{ _('Default') }}{% if d %} ({{ d.label }}){% endif %}</option>
-        {% for r in tax_rates %}<option value="{{ r.id }}" {{ 'selected' if ep and ep.tax_rate_id == r.id }}>{{ r.label }}</option>{% endfor %}
+      <span class="{{ label_cls }}">{{ _('Product type') }}</span>
+      <select name="product_type" class="input" data-type-select required>
+        <option value="" disabled {{ 'selected' if not (ep and ep.type_id) }}>{{ _('Select a type') }}</option>
+        {% for t in product_types %}<option value="{{ t.id }}" data-bp="{{ 0 if t.tax_exempt else default_vat_bp }}" {{ 'selected' if ep and ep.type_id == t.id }}>{{ t.name }}{% if vat_registered and t.tax_exempt %} · {{ _('tax exempt') }}{% endif %}</option>{% endfor %}
       </select>
-      <span class="text-[11px] text-faint">Printed on receipts (Settings → Receipts and tax).</span>
+      <span class="text-[11px] text-faint">{{ _('Its VAT goes inside the suggested price and on receipts (Settings → Receipts and tax).') if vat_registered else _('Settings → Receipts and tax: the types, and which are tax exempt.') }}</span>
     </label>
-    {% endif %}
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>Cancel</button>
@@ -90,11 +89,15 @@
     const step = DEC ? (minor >= 10000 ? 50 : minor >= 1000 ? 10 : 1) : (minor >= 1000 ? 50 : minor >= 100 ? 10 : 1);
     return Math.ceil(minor / step) * step / Math.pow(10, DEC);
   }
+  // the VAT of the chosen tax type (VAT-registered businesses): inside the price, like the server (pricing.with_vat)
+  const vatBp = () => { const s = $('[data-type-select]'); const o = s && s.selectedOptions[0]; return o ? +(o.dataset.bp || 0) : 0; };
   function calc() {
     if (!p) return;
-    const t = pct('transport_pct'), e = pct('expenses_pct'), k = pct('keep_pct');
+    const t = pct('transport_pct'), e = pct('expenses_pct'), k = pct('keep_pct'), v = vatBp();
     const landed = p.cost * (1 + t / 100), exp = landed * e / 100, keep = landed * k / 100;
-    suggested = tidy(landed + exp + keep);
+    const before = landed + exp + keep, vat = before * v / 10000;
+    suggested = tidy(before + vat);
+    const bv = $('[data-b-vat]'); if (bv) bv.textContent = money(vat) + (v ? ' (' + v / 100 + '%)' : '');
     $('[data-b-cost]').textContent = money(p.cost) + ' ' + cur;
     $('[data-b-transport]').textContent = money(landed - p.cost) + (t ? ' (' + t + '%)' : '');
     $('[data-b-expenses]').textContent = money(exp) + (e ? ' (' + e + '%)' : '');
@@ -107,11 +110,11 @@
     const price = +input.value || 0;
     useBtn.hidden = !typed || Math.abs(price - suggested) < 1e-9;
     if (!input.value) { check.textContent = ''; return; }
-    const left = price - landed - exp;
+    const left = price * 10000 / (10000 + vatBp()) - landed - exp;      // (the VAT inside is not yours to keep)
     check.className = 'text-xs ' + (price < landed ? 'text-bad font-semibold' : left < 0 ? 'text-warn font-semibold' : 'text-good');
     check.textContent = price < landed ? 'Below what the item costs you (' + money(landed) + ' ' + cur + ') — you lose money on every sale.'
       : left < 0 ? 'Covers the item, but not its share of your expenses (' + money(landed + exp) + ' ' + cur + ').'
-      : 'You keep about ' + money(left) + ' ' + cur + ' per item after costs and expenses.';
+      : 'You keep about ' + money(left) + ' ' + cur + ' per item after costs, expenses' + (vatBp() ? ' and VAT.' : '.');
   }
   function fill(start) {
     for (const [name, key] of [['transport_pct', 'transport'], ['expenses_pct', 'expenses'], ['keep_pct', 'keep']]) {
@@ -125,13 +128,13 @@
     form.action = p.action;
     $('[data-p-name]').textContent = p.name; $('[data-p-sku]').textContent = p.sku;
     $('[data-p-cost]').textContent = money(p.cost); $('[data-p-now]').textContent = money(p.price);
-    const tax = $('[data-tax-select]'); if (tax) tax.value = String(p.tax || '');
+    const kind = $('[data-type-select]'); if (kind) kind.value = String(p.type || '');
     form.querySelectorAll('.text-bad.text-xs, [data-error]').forEach(el => { if (!el.hasAttribute('data-price-check')) el.remove(); });
     fill(START); typed = false; calc();
   }, true);
   form.addEventListener('input', e => {
     if (e.target === input) { typed = true; const t = pct('transport_pct'), l = p ? p.cost * (1 + t / 100) : 0; review(l, l * pct('expenses_pct') / 100); }
-    else if (e.target.dataset.pct) calc();
+    else if (e.target.dataset.pct || e.target.matches('[data-type-select]')) calc();
   });
   useBtn.addEventListener('click', () => { typed = false; calc(); input.focus(); });
   if (p) { if (!{{ 'true' if pf.transport_pct.raw_data else 'false' }}) fill(START); calc(); }   // re-opened after an error

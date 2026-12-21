@@ -64,7 +64,6 @@ class User(UserMixin, TenantMixin, TimestampMixin, db.Model):
     # Profile picture (JPEG, 256 × 256), deferred: loaded only when served
     photo = db.deferred(db.Column(StoredFile("photos", "image/jpeg")))      # in Vercel Blob (app/utils/blobstore.py)
     photo_version = db.Column(db.Integer)           # empty = no picture (initials are shown)
-    timezone = db.Column(db.String(64))             # e.g. "Africa/Kigali"; empty = the business's (app/utils/timezones.py)
     # A manager the administrator lets work offline (Employees; administrators always may) — app/utils/offline_lock.py
     can_work_offline = db.Column(db.Boolean)
 

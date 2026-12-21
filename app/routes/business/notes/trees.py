@@ -7,7 +7,7 @@ def T(formula, meaning, mark=None, *kids):
     return {"f": formula, "say": meaning, "mark": mark, "kids": list(kids)}
 
 
-MARKS = {"typed": ("◆", "typed into CountWell One"), "choice": ("◇", "a setting you choose"),
+MARKS = {"typed": ("◆", "typed into CountWellOne"), "choice": ("◇", "a setting you choose"),
          "count": ("#", "counted or measured"), "see": ("↺", "broken down in another tree")}
 
 TREES = [

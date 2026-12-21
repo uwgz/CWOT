@@ -1,4 +1,4 @@
-/* CountWell One styles (Tailwind CSS v4): colour tokens (light and dark) and a few @apply building blocks.
+/* CountWellOne styles (Tailwind CSS v4): colour tokens (light and dark) and a few @apply building blocks.
    Build: npm run build:css (→ public/static/css/app.css) */
 @import "tailwindcss";
 

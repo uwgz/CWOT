@@ -284,21 +284,24 @@
   document.addEventListener('cw:page', pageMore);
 
   /* ---------- <input data-filter="tbodyId">: filter the rows on the page as you type (accents and case ignored) ---------- */
-  const plainText = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  document.addEventListener('input', e => {
-    const box = e.target.closest('input[data-filter]'); if (!box) return;
-    const body = document.getElementById(box.dataset.filter); if (!body) return;
-    const words = plainText(box.value).split(/\s+/).filter(Boolean);
+  // (and 79,350 is 79350: numbers are found with or without their thousands commas)
+  const plainText = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d),(?=\d{3})/g, '$1');
+  // …together with a <select data-filter-type="tbodyId">: only the rows whose data-type is the one chosen
+  function filterRows(body) {
+    const box = document.querySelector(`input[data-filter="${body.id}"]`);
+    const kind = document.querySelector(`select[data-filter-type="${body.id}"]`);
+    const words = plainText(box ? box.value : '').split(/\s+/).filter(Boolean);
+    const want = kind ? kind.value : '';
     let shown = 0;
     [...body.children].forEach(row => {
       if (row.hasAttribute('data-filter-empty')) return;
       const said = plainText([...(row.cells || row.children)].filter(c => !c.classList.contains('row-actions')).map(c => c.textContent).join(' '));
-      const ok = !words.length || words.every(w => said.includes(w));
+      const ok = (!words.length || words.every(w => said.includes(w))) && (!want || (row.dataset.type || '') === want);
       row.toggleAttribute('data-filtered', !ok);
       if (!body.hasAttribute('data-more')) row.hidden = !ok;
       if (ok) shown++;
     });
-    body.dataset.filtering = words.length ? '1' : '';
+    body.dataset.filtering = words.length || want ? '1' : '';
     let none = body.querySelector('[data-filter-empty]');
     if (!none) {
       none = document.createElement('tr'); none.setAttribute('data-filter-empty', '');
@@ -307,6 +310,10 @@
     }
     none.hidden = shown > 0;
     pageMore();
+  }
+  document.addEventListener('input', e => {
+    const box = e.target.closest('input[data-filter], select[data-filter-type]'); if (!box) return;
+    const body = document.getElementById(box.dataset.filter || box.dataset.filterType); if (body) filterRows(body);
   });
 
   /* ---------- A link from a message (⋮ › Chat): #find=S-INV-12 lights up that line on the page ---------- */
@@ -325,6 +332,16 @@
   }
   setTimeout(findFromLink, 300);
   document.addEventListener('cw:page', () => setTimeout(findFromLink, 100));
+
+  /* ---------- ≡ More menus (<details data-more-menu>): a choice, a click outside or Escape closes them ---------- */
+  document.addEventListener('click', e => {
+    document.querySelectorAll('details[data-more-menu][open]').forEach(m => {
+      if (!m.contains(e.target) || e.target.closest('details[data-more-menu] > div button')) m.open = false;
+    });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') document.querySelectorAll('details[data-more-menu][open]').forEach(m => { m.open = false; });
+  });
 
   /* ---------- ⋮ › History: <button data-open-modal="historyModal" data-history="url" data-history-title="…"> ---------- */
   document.addEventListener('click', e => {
@@ -859,54 +876,63 @@
     }
   }, true);
 
-  /* ---------- Search forms (role="search"): results while typing, only the card changes, the address stays ---------- */
-  const searchIndex = form => [...document.querySelectorAll('form[role="search"]')].indexOf(form);
+  /* ---------- Search forms (role="search"): results while typing, only the card changes, the address stays ----------
+     A search box is known by its place among the page's search boxes: the card (and the box) is replaced by each
+     answer, so a search waiting to run, or an answer arriving, always works on the box that is on the page now. */
+  const searchForms = () => document.querySelectorAll('form[role="search"]');
   const searchArea = form => form.closest('.card') || form.parentElement;
-  const searchTimers = new WeakMap(), searchRuns = new WeakMap();
-  async function liveSearch(form) {
-    const run = (searchRuns.get(form) || 0) + 1; searchRuns.set(form, run);
+  const searchTimers = [], searchRuns = [];
+  async function liveSearch(i) {
+    const form = searchForms()[i]; if (!form) return;
+    const run = (searchRuns[i] || 0) + 1; searchRuns[i] = run;
     const action = new URL(form.getAttribute('action') || location.pathname, location.href);
     const params = new URLSearchParams(new FormData(form));
     for (const [k, v] of [...params]) if (!v) params.delete(k);
     action.search = params.toString(); action.hash = '';
-    const area = searchArea(form), i = searchIndex(form);
-    area.setAttribute('aria-busy', 'true');
+    searchArea(form).setAttribute('aria-busy', 'true');
+    let html;
     try {
       const res = await fetch(action, { credentials: 'same-origin', headers: { 'X-Search': '1' } });
-      if (searchRuns.get(form) !== run) return;                 // a newer search already started
       if (!res.ok) throw new Error(res.status);
-      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-      const nextForm = doc.querySelectorAll('form[role="search"]')[i];
-      if (!nextForm) throw new Error('no box');
-      const input = document.activeElement && form.contains(document.activeElement) ? document.activeElement : null;
-      const name = input && input.name, caret = input && input.selectionStart;
-      const next = document.adoptNode(searchArea(nextForm));
-      // keep what is being typed right now (the answer may be for a slightly older text)
-      if (name) { const n = next.querySelector(`form[role="search"] [name="${name}"]`); if (n) n.value = input.value; }
-      area.replaceWith(next);
-      if (name) { const n = next.querySelector(`form[role="search"] [name="${name}"]`); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) {} } }
+      html = await res.text();
     } catch (e) {
-      area.removeAttribute('aria-busy');
+      if (searchRuns[i] !== run) return;
+      const now = searchForms()[i]; if (now) searchArea(now).removeAttribute('aria-busy');
       toast && toast('Search did not work. Check the internet and try again.', 'error');
+      return;
     }
+    if (searchRuns[i] !== run) return;                         // a newer search already started
+    const nextForm = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('form[role="search"]')[i];
+    const current = searchForms()[i];
+    if (!nextForm || !current) { location.assign(action); return; }   // (the page changed: open the answer instead)
+    const input = document.activeElement && current.contains(document.activeElement) ? document.activeElement : null;
+    const name = input && input.name, caret = input && input.selectionStart;
+    const next = document.adoptNode(searchArea(nextForm));
+    // keep what is being typed right now (the answer may be for a slightly older text)
+    if (name) { const n = next.querySelector(`form[role="search"] [name="${name}"]`); if (n) n.value = input.value; }
+    searchArea(current).replaceWith(next);
+    if (name) { const n = next.querySelector(`form[role="search"] [name="${name}"]`); if (n) { n.focus(); try { n.setSelectionRange(caret, caret); } catch (e) {} } }
   }
   document.addEventListener('input', e => {
     const form = e.target.closest && e.target.closest('form[role="search"]');
     if (!form || !window.fetch) return;
-    clearTimeout(searchTimers.get(form));
-    searchTimers.set(form, setTimeout(() => liveSearch(form), 350));
+    const i = [...searchForms()].indexOf(form);
+    clearTimeout(searchTimers[i]);
+    searchTimers[i] = setTimeout(() => liveSearch(i), 350);
   });
   document.addEventListener('submit', e => {
     const form = e.target;
     if (!form.matches || !form.matches('form[role="search"]') || !window.fetch) return;
-    e.preventDefault(); clearTimeout(searchTimers.get(form)); liveSearch(form);
+    const i = [...searchForms()].indexOf(form);
+    e.preventDefault(); clearTimeout(searchTimers[i]); liveSearch(i);
   });
   document.addEventListener('click', e => {             // "Show all" next to results: empty the box and search again
     const a = e.target.closest('[data-search-clear]'); if (!a) return;
     const form = searchArea(a).querySelector('form[role="search"]'); if (!form || !window.fetch) return;
     e.preventDefault();
     form.querySelectorAll('input[type="search"], input:not([type]), input[type="text"]').forEach(i => { i.value = ''; });
-    liveSearch(form);
+    const i = [...searchForms()].indexOf(form);
+    clearTimeout(searchTimers[i]); liveSearch(i);
   });
 
   /* ---------- Language switch (a cookie): return to the page open now, reload pages brought back from memory, and

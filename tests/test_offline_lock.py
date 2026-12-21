@@ -76,7 +76,6 @@ def test_everyone_else_only_views_but_personal_things_still_work(client, make_us
 
     # personal things: still fine
     assert post(client, "/punch", manager, {"action": "in"}).status_code == 200
-    assert post(client, "/web/account/timezone", manager, {"timezone": "Africa/Nairobi"}).get_json()["ok"]
     from app.models.business.message import EVERYONE
     from app.routes.business.messages.services import peer_code
     everyone = peer_code(Business.query.filter_by(username="kigaliretail").one().id, EVERYONE)

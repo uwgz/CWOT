@@ -46,7 +46,7 @@ def test_the_terms_come_first_then_the_suggestions(client, person, signed_in):
     assert db.session.get(PersonalUser, person.id).ai_terms_at is not None
     page = client.get(signed_in("/private/ai")).get_data(as_text=True)
     assert "How we worked this out" in page and "Spend less on" in page
-    assert "The wording is CountWell One" in page          # AI_SUGGESTS_SEND is empty in tests: built-in words
+    assert "The wording is CountWellOne" in page          # AI_SUGGESTS_SEND is empty in tests: built-in words
 
 
 def test_gemini_is_asked_once_and_its_digits_are_refused(app, client, person, signed_in, monkeypatch):
@@ -92,4 +92,4 @@ def test_switched_off_on_the_platform_gemini_is_never_asked(app, client, person,
     client.post(signed_in("/private/ai/agree"), data={"agree": "1"})
     monkeypatch.setattr(flora, "_post", lambda *a: (_ for _ in ()).throw(AssertionError("Gemini was asked")))
     page = client.get(signed_in("/private/ai")).get_data(as_text=True)
-    assert "The wording is CountWell One" in page
+    assert "The wording is CountWellOne" in page

@@ -10,6 +10,7 @@ from app.routes.business.finance import bp
 from app.utils import owners
 from app.utils.owners import OwnerError
 from app.utils.permissions import require_role
+from app.utils.timezones import business_today
 
 
 def _back():
@@ -25,7 +26,7 @@ def _link():
 
 def _day():
     try:
-        return date.fromisoformat(request.form.get("date") or date.today().isoformat())
+        return date.fromisoformat(request.form.get("date") or business_today().isoformat())
     except ValueError:
         return None
 
@@ -52,7 +53,7 @@ def owner_money_context(business):
                          "undo_asks": [t for t in done if t.undo_waiting], "recent": done})
     recent = sorted(((t, r["link"]) for r in rows for t in r["recent"]),
                     key=lambda pair: (pair[0].happened_on or date.min), reverse=True)    # every owner's, newest first
-    return {"owner_rows": rows, "owner_recent": recent, "out_kinds": owners.OUT_KINDS, "today_iso": date.today().isoformat(),
+    return {"owner_rows": rows, "owner_recent": recent, "out_kinds": owners.OUT_KINDS, "today_iso": business_today().isoformat(),
             "can_undo": owners.can_undo, "undo_days": owners.UNDO_DAYS}
 
 
@@ -94,7 +95,7 @@ def owner_money_confirm(code):
     """The money an owner sent arrived: how much really arrived, and who carries the difference."""
     t = _transfer(code)
     try:
-        on = date.fromisoformat(request.form.get("date") or date.today().isoformat())
+        on = date.fromisoformat(request.form.get("date") or business_today().isoformat())
     except ValueError:
         on = None
     try:

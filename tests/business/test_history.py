@@ -17,17 +17,17 @@ def test_an_orders_history(client, make_user, sign_in):
     db.session.add_all([one, aline])
     db.session.commit()
     sign_in()
-    order(client, rice, one)
+    order(client, rice, one, paid_now="41000")                                          # 5,000 to pay later
     sale = Sale.query.one()
     client.post(f"{B}/sales/{sale.ref}/status", data={"status": "picked"})
-    client.post(f"{B}/sales/{sale.ref}/payment", data={"amount": "42000", "paid_on": sale.sold_on.isoformat(), "note": "MoMo"})
+    client.post(f"{B}/sales/{sale.ref}/payment", data={"amount": "5000", "paid_on": sale.sold_on.isoformat(), "note": "MoMo"})
     client.post(f"{B}/sales/{sale.ref}/customer", data={"partner_id": str(aline.id)})
     assert RecordEvent.query.filter_by(kind="order", record_id=sale.id, action="customer").count() == 1
 
     res = client.get(f"{B}/sales/{sale.ref}/history")
     assert res.status_code == 200
     page = res.get_data(as_text=True)
-    for words in ("Order created", "Status: Received", "Status changed from Received to Picked", "Payment received: 42,000",
+    for words in ("Order created", "Status: Received", "Status changed from Received to Picked", "Payment received: 5,000",
                   "MoMo", "Customer changed from One Transport LTD to Mama Aline", "Jody D"):
         assert words in page, words
     assert page.index("Customer changed") < page.index("Order created")              # newest first

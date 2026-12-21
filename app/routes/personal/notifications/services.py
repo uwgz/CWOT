@@ -12,6 +12,7 @@ from app.models.personal.finance import AccountType, LoanDirection
 from app.models.mixins import utc_naive
 from app.utils.currency import base_of
 from app.utils.mail import send_email
+from app.utils.timezones import personal_today
 
 LEVELS = ("info", "success", "warning", "danger")
 
@@ -67,7 +68,7 @@ def daily_quotes(today=None):
     from app.models import PersonalUser
     from app.utils import quotes
 
-    today = today or date.today()
+    today = today or personal_today()
     sent = 0
     for user in PersonalUser.query.filter(PersonalUser.subscription_off.isnot(True)).order_by(PersonalUser.id).all():
         q = quotes.for_person(user.id, today)
@@ -169,7 +170,7 @@ def _heir(user):
 def sync(user):
     """Create a notification for everything noteworthy that has not been announced yet."""
     from app.routes.personal.dashboard.services import summary   # the other pages' services import this module
-    today = date.today()
+    today = personal_today(user)
     s = summary(user)
     found = [*_loans(user, today), *_accounts(s["accts"], today), *_goal(user, s),
              *_flags(user, s, today), *_recurring(user, today), *_properties(user), *_heir(user)]

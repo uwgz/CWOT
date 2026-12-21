@@ -17,7 +17,7 @@ as_of = None                 # when the rates in use were fetched (None = config
 
 
 def _fetch(timeout=5):
-    req = urllib.request.Request(SOURCE, headers={"User-Agent": "CountWell One"})
+    req = urllib.request.Request(SOURCE, headers={"User-Agent": "CountWellOne"})
     with urllib.request.urlopen(req, timeout=timeout) as res:           # noqa: S310 — a fixed https address
         data = json.loads(res.read().decode("utf-8"))
     if data.get("result") != "success" or data.get("base_code") != "CAD":

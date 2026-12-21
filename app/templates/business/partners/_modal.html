@@ -1,15 +1,13 @@
-{# Add / edit a partner (Partners page and Org chart). Needs partner_form, editing_partner, open_modal; "back" is
-   "org" or "partners". Opened by data-partner-new or data-partner='{…}'. #}
+{# Add / edit a known customer (Customers page). Needs partner_form, editing_partner, open_modal. Opened by
+   data-partner-new or data-partner='{…}'. #}
 {% from "_form.html" import modal, modal_head, field %}
 {% set ep = editing_partner %}
 {% call modal('partnerModal', open_modal == 'partnerModal', action=url_for('partners.save', partner_id=ep.id) if ep else url_for('partners.save'),
               size='narrow', attrs='data-loading="Saving…" id="partnerForm"') %}
   {{ partner_form.hidden_tag() }}
-  <input type="hidden" name="back" value="{{ back }}">
-  {{ modal_head('Edit partner' if ep else 'Add partner', 'A business or a person you work with: customer, supplier, investor …', 'handshake', '#0ea5e9') }}
+  {{ modal_head('Edit customer' if ep else 'Add customer', 'A person or a business you know by name', 'user', '#0ea5e9') }}
   <div class="m-body flex flex-col gap-3">
     {{ field(partner_form.name, placeholder="e.g. Nyabugogo Wholesalers, or Jean Habimana") }}
-    {{ field(partner_form.kind) }}
     <div class="grid grid-cols-2 gap-3 max-sm:grid-cols-1">
       {{ field(partner_form.phone, placeholder="e.g. 0788 123 456", type="tel") }}
       {{ field(partner_form.email, placeholder="name@example.com", type="email") }}
@@ -19,7 +17,7 @@
     <p class="text-xs text-faint">{{ _('With an email, they hear each time their order moves on.') }}</p>
   </div>
   <div class="m-foot">
-    {# Remove: in the partner's ⋮ menu on the Partners page #}
+    {# Remove: in the customer's ⋮ menu on the Customers page #}
     <span class="mr-auto"></span>
     <button type="button" class="btn" data-close>Cancel</button>
     <button type="submit" class="btn btn-pri">Save</button>
@@ -29,14 +27,14 @@
 (function () {
   const form = document.getElementById('partnerForm');
   const newUrl = {{ url_for('partners.save')|tojson }};
-  const titles = {{ {"new": _("Add partner"), "edit": _("Edit partner")}|tojson }};
-  const fields = ['name', 'kind', 'phone', 'email', 'address', 'note'];
+  const titles = {{ {"new": _("Add customer"), "edit": _("Edit customer")}|tojson }};
+  const fields = ['name', 'phone', 'email', 'address', 'note'];
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-partner], [data-partner-new]'); if (!b) return;
     const d = b.dataset.partner ? JSON.parse(b.dataset.partner) : null;
     form.action = d ? d.action : newUrl;
     form.querySelector('h3').textContent = d ? titles.edit : titles.new;
-    fields.forEach(f => { const el = form.querySelector('#' + f); if (el) el.value = d ? (d[f] || '') : (f === 'kind' ? {{ (back == 'org')|tojson }} ? 'Supplier' : 'Customer' : ''); });
+    fields.forEach(f => { const el = form.querySelector('#' + f); if (el) el.value = d ? (d[f] || '') : ''; });
     form.querySelectorAll('[data-error]').forEach(el => el.remove());
     form.querySelectorAll('[data-field]').forEach(el => el.classList.remove('[&_.input]:border-bad'));
   }, true);

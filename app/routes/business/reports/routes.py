@@ -11,6 +11,7 @@ from app.routes.business.reports.exports import EXPORTS, allowed_exports, build_
 from app.utils.audit import audit
 from app.utils.periods import PERIODS, period_range
 from app.utils.permissions import require_role
+from app.utils.timezones import business_today
 
 FORMATS = {"pdf": ("application/pdf", "pdf"),
            "xlsx": ("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx")}
@@ -32,7 +33,7 @@ def report_guide(user):
 def _page(error=None, status=200, data_error=None):
     return render_template("business/reports/index.html", page_title="Reports", page_detail="PDF and Excel",
                            reports=allowed_reports(current_user), guide=report_guide(current_user), periods=PERIODS,
-                           exports=allowed_exports(current_user), today=date.today(), error=error,
+                           exports=allowed_exports(current_user), today=business_today(), error=error,
                            data_error=data_error), status
 
 

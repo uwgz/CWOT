@@ -1,4 +1,7 @@
 {# Home-screen app; included in the <head> of every page. #}
+{# The browser's time zone, for the server: a personal user's "today" is their own day (app/routes/personal) #}
+<script>try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if (z && !document.cookie.includes("cw_tz=" + z)) document.cookie = "cw_tz=" + z + "; path=/; max-age=31536000; samesite=lax; secure"; } catch (e) {}</script>
 {% set hs = home_screen() %}
 {% if hs.area == 'business' and current_business %}
     <link rel="manifest" href="{{ url_for('pwa.business_manifest', username=current_business.username) }}">
@@ -12,5 +15,5 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="{{ hs.name or 'CountWell One' }}">
+    <meta name="apple-mobile-web-app-title" content="{{ hs.name or 'CountWellOne' }}">
     <script src="{{ url_for('static', filename='js/submit-once.js') }}" defer></script>

@@ -1,4 +1,4 @@
-"""Announcements from CountWell One (Platform → Announcements), shown during sign-in to people with an account."""
+"""Announcements from CountWellOne (Platform → Announcements), shown during sign-in to people with an account."""
 from datetime import date
 
 from app.extensions import db

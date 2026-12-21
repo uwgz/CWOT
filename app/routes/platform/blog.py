@@ -103,7 +103,7 @@ def _save(post):
     post.category = request.form.get("category") if request.form.get("category") in CATEGORIES else CATEGORIES[0]
     post.summary = _clean("summary", 300)
     post.body = (request.form.get("body") or "").replace("\r\n", "\n").strip()[:60000]
-    post.author_name = _clean("author_name", 80) or "CountWell One"
+    post.author_name = _clean("author_name", 80) or "CountWellOne"
     post.author_role = _clean("author_role", 80) or None
     post.business_name = _clean("business_name", 120) or None
     post.title_fr = _clean("title_fr", 160) or None

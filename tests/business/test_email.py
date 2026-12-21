@@ -31,10 +31,10 @@ def link_in(mail):
 def test_email_looks_right_and_has_the_logo(app):
     with app.test_request_context():
         html, text = render_email(title="TD Bank is below zero", intro="The balance is -131.72", rows=[("Balance", "-131.72", True)],
-                                  button=("Open in CountWell One", "/kigaliretail/finance/"), tone="danger")
-        msg = build_message("a@example.com", "CountWell One: test", html, text)
+                                  button=("Open in CountWellOne", "/kigaliretail/finance/"), tone="danger")
+        msg = build_message("a@example.com", "CountWellOne: test", html, text)
     assert "BUILT AROUND YOUR SUCCESS" in html and "Important" in html and "cid:countwell-logo" in html
-    assert "http://localhost/kigaliretail/finance/" in html and "Open in CountWell One: http://localhost/kigaliretail/finance/" in text
+    assert "http://localhost/kigaliretail/finance/" in html and "Open in CountWellOne: http://localhost/kigaliretail/finance/" in text
     parts = [p.get_content_type() for p in msg.walk()]
     assert "text/plain" in parts and "text/html" in parts and "image/png" in parts
 
@@ -207,7 +207,7 @@ def test_changing_own_password_sends_a_warning(app, client, make_user, sign_in):
     mail = outbox(app)[-1]
     assert mail["subject"] == "Kigali Retail: your password was changed"           # sent as the business
     assert "Kigali Retail" in mail["html"] and "BUILT AROUND" not in mail["html"]
-    assert mail["html"].count("CountWell One") == 1 and "through <a href=" in mail["html"]   # only once, at the bottom, linked
+    assert mail["html"].count("CountWellOne") == 1 and "through <a href=" in mail["html"]   # only once, at the bottom, linked
 
 
 def test_page_says_when_sign_in_details_were_not_emailed(client):

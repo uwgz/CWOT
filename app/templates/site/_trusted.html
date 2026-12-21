@@ -1,12 +1,12 @@
 {# "Trusted by …": counted from the database (site.py trusted()); names only of businesses that agreed. #}
 {% if trusted %}
-<section class="lp-section site-trust" aria-label="{{ _('Businesses using CountWell One') }}">
+<section class="lp-section site-trust" aria-label="{{ _('Businesses using CountWellOne') }}">
   <div class="lp-wrap">
-    <h2 class="site-trust-title" data-reveal="0">{{ _('Run and grow, with CountWell One.') }}</h2>
+    <h2 class="site-trust-title" data-reveal="0">{{ _('Run and grow, with CountWellOne.') }}</h2>
     <div class="site-stats">
       {% for value, label, text in [
-          (trusted.businesses, 'Businesses', 'Using CountWell One for their orders, stock and money.'),
-          (trusted.records, 'Records this month', 'Orders, purchases, expenses and production kept in CountWell One since the 1st.'),
+          (trusted.businesses, 'Businesses', 'Using CountWellOne for their orders, stock and money.'),
+          (trusted.records, 'Records this month', 'Orders, purchases, expenses and production kept in CountWellOne since the 1st.'),
           (trusted.personal, 'Personal accounts', 'People keeping their own money in order with CountWell Personal.')] %}
       <div class="site-stat" data-reveal="{{ loop.index0 }}">
         <span>{{ _(label) }}</span>

@@ -16,7 +16,7 @@ from app.extensions import db
 
 FEATURES = {
     "desktop": {"name": "Desktop app", "icon": "monitor", "fee": ("DESKTOP_MONTHLY_FEE", "5"), "needs": None,
-                "what": "CountWell One for Windows: the whole business in its own window, and its downloads."},
+                "what": "CountWellOne for Windows: the whole business in its own window, and its downloads."},
     "offline": {"name": "Offline work", "icon": "globe", "fee": ("OFFLINE_MONTHLY_FEE", "3"), "needs": "desktop",
                 "what": "One person at a time keeps working in the desktop app without internet."},
     "ai": {"name": "AI suggests", "icon": "sparkle", "fee": ("AI_MONTHLY_FEE", "2"), "needs": None,
@@ -232,13 +232,13 @@ def check(today=None):
             if until is None:
                 continue
             name = info["name"]
-            a_month = (f"{price_text(fee(key), cur)} a month" if cur and fee(key) else "ask CountWell One for the price")
+            a_month = (f"{price_text(fee(key), cur)} a month" if cur and fee(key) else "ask CountWellOne for the price")
             extra = (" Offline work stops with it." if key == "desktop" and paid_until(business, "offline") else "")
             if 0 < (until - today).days <= REMIND_DAYS:
                 _tell_business(business, key=f"feat-due:{key}:{until.isoformat()}",
                                title=f"{name} switches off on {until:%B} {until.day} unless renewed",
-                               body=f"{a_month[:1].upper() + a_month[1:]}. Pay CountWell One before {until:%B} {until.day} to keep it.{extra}",
-                               email={"subject": f"CountWell One: {name} renews on {until:%B} {until.day}", "tone": "warning",
+                               body=f"{a_month[:1].upper() + a_month[1:]}. Pay CountWellOne before {until:%B} {until.day} to keep it.{extra}",
+                               email={"subject": f"CountWellOne: {name} renews on {until:%B} {until.day}", "tone": "warning",
                                       "intro": f"The {name} of {business.name} is paid until {long_day(until)}.",
                                       "rows": [("Feature", name), ("Price", a_month),
                                                ("Switches off on", f"{long_day(until)}")],
@@ -248,8 +248,8 @@ def check(today=None):
             elif until <= today and (today - until).days <= 7:
                 _tell_business(business, key=f"feat-off:{key}:{until.isoformat()}",
                                title=f"{name} is switched off: not renewed",
-                               body=f"Pay CountWell One ({a_month}) to turn it back on.{extra}",
-                               email={"subject": f"CountWell One: {name} is switched off", "tone": "danger",
+                               body=f"Pay CountWellOne ({a_month}) to turn it back on.{extra}",
+                               email={"subject": f"CountWellOne: {name} is switched off", "tone": "danger",
                                       "intro": f"The {name} of {business.name} wasn't renewed, so it switched off "
                                                f"on {long_day(until)}. Everything else keeps working, and all your "
                                                "data is kept.",
@@ -380,12 +380,12 @@ def check_personal(today=None):
             if until is None:
                 continue
             name = info["name"]
-            a_month = f"{price_text(fee(key), cur)} a month" if cur and fee(key) else "ask CountWell One for the price"
+            a_month = f"{price_text(fee(key), cur)} a month" if cur and fee(key) else "ask CountWellOne for the price"
             if 0 < (until - today).days <= REMIND_DAYS:
                 add(user, "subscription", f"{name} switches off on {until:%B} {until.day} unless renewed",
-                    f"{a_month[:1].upper() + a_month[1:]}. Pay CountWell One before then to keep it.", level="warning",
+                    f"{a_month[:1].upper() + a_month[1:]}. Pay CountWellOne before then to keep it.", level="warning",
                     endpoint="personal.insights.index", key=f"feat-due:{key}:{until.isoformat()}", commit=False)
             elif until <= today and (today - until).days <= 7:
                 add(user, "subscription", f"{name} is switched off: not renewed",
-                    f"Everything else keeps working. Pay CountWell One ({a_month}) to turn it back on.", level="warning",
+                    f"Everything else keeps working. Pay CountWellOne ({a_month}) to turn it back on.", level="warning",
                     endpoint="personal.insights.index", key=f"feat-off:{key}:{until.isoformat()}", commit=False)

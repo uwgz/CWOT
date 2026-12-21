@@ -31,7 +31,6 @@ def test_no_page_shows_another_business_records(app, client, make_user, sign_in)
     client.post("/kigaliretail/logout")
     attacker_client = app.test_client()
     make_user(business="Other Co", username="eric.m", name="Eric M")
-    from tests.conftest import sign_in as _s
     c = attacker_client
     g.pop("_login_user", None)
     c.post("/firm/login", data={"business": "otherco"})

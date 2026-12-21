@@ -12,6 +12,7 @@ from app.utils import confirm_code, owners
 from app.utils.confirm_code import ConfirmError
 from app.utils.owners import OwnerError
 from app.utils.permissions import require_role
+from app.utils.timezones import business_today
 
 KIND = "blink"
 
@@ -30,7 +31,7 @@ def _link(code):
 def owners_context(business):
     """For the Owners card in Settings: who asked to link, and the owners."""
     return {"owner_links": owners.links_of_business(business.id), "owner_team": owners.team_choices(business.id),
-            "owner_link_team": owners.link_choices(business.id), "today_iso": date.today().isoformat()}
+            "owner_link_team": owners.link_choices(business.id), "today_iso": business_today().isoformat()}
 
 
 def _employee():

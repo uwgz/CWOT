@@ -24,6 +24,14 @@
         {# what it makes is made here, never bought: a new product (typed), or one made before (Remake a product) #}
         <div id="rcNewBox">
           <input name="name" id="rcName" class="input" maxlength="120" placeholder="{{ _('e.g. Bread 500 g') }}" aria-label="{{ _('What it makes') }}">
+          {# a new product's type (required): it decides its tax (Settings → Receipts and tax) #}
+          <div class="mt-2 flex flex-col gap-[5px]" id="rcTypeBox">
+            <span class="{{ label_cls }}">{{ _('Product type') }}</span>
+            <select name="product_type" id="rcType" class="input">
+              <option value="" disabled {{ 'selected' if not (draft and draft.product_type) }}>{{ _('Select a type') }}</option>
+              {% for t in product_types %}<option value="{{ t.id }}" {{ 'selected' if draft and draft.product_type == t.id|string }}>{{ t.name }}{% if current_business.vat_registered and t.tax_exempt %} · {{ _('tax exempt') }}{% endif %}</option>{% endfor %}
+            </select>
+          </div>
           {% if made_products %}<button type="button" class="mt-1 text-xs font-semibold text-brand hover:underline" data-rc-mode="remake">{{ _('Remake a product') }}</button>{% endif %}
         </div>
         <div id="rcRemakeBox" hidden>
@@ -203,6 +211,7 @@
       $('rcRef').value = fixed ? fixed.ref : '';
       $('rcFixed').textContent = fixed ? fixed.name : '';
       sel.value = d.product_id || ''; $('rcName').value = d.name || '';
+      $('rcType').value = d.product_type || '';
       makes.value = d.makes || (fixed ? fixed.makes : ''); $('rcNote').value = d.note != null ? d.note : (fixed ? fixed.note : '');
       mode(d.mode || 'new');
       lines.set(d.lines || (fixed ? fixed.inputs : []));
@@ -220,6 +229,10 @@
         e.preventDefault(); e.stopImmediatePropagation();
         $('rcError').textContent = {{ _('Type the name of what it makes, or pick one under Remake a product.')|tojson }};
         $('rcError').hidden = false; (m === 'new' ? $('rcName') : sel).focus();
+      } else if (!fixed && m === 'new' && !$('rcType').value) {
+        e.preventDefault(); e.stopImmediatePropagation();          // a new product needs its type (its tax)
+        $('rcError').textContent = {{ _('Select a product type')|tojson }};
+        $('rcError').hidden = false; $('rcType').focus();
       }
     }, true);
     fill(restore.modal === 'recipeModal' ? restore.draft : {});
@@ -262,7 +275,9 @@
     const dec = +mp.dataset.decimals, unit = 10 ** dec;          // the boxes are in whole currency, the data in the smallest unit
     const profit = document.getElementById('msProfit'), price = document.getElementById('msPriceBox');
     const p = k => mp.querySelector(`[data-p="${k}"]`);
-    const tidy = m => { const step = m >= 1000 ? 50 : m >= 100 ? 10 : 1; return Math.ceil(m / step) * step; };
+    // the same steps as pricing.tidy: cents round to 0.50 / 0.10 / 0.01, whole currencies to 50 / 10 / 1
+    const tidy = m => { const step = dec ? (m >= 10000 ? 50 : m >= 1000 ? 10 : 1) : (m >= 1000 ? 50 : m >= 100 ? 10 : 1);
+                        return m <= 0 ? 0 : Math.ceil(m / step) * step; };
     const fmt = m => money(m / unit) + ' ' + cur;
     function suggested() { return tidy(Math.round(each * (1 + (over + (+profit.value || 0)) / 100) * (1 + vat / 100))); }
     function show() {

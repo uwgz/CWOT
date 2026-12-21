@@ -24,12 +24,19 @@ def index():
     data["chart_js"] = {k: ([major_number(v, cur) for v in vals] if k in MONEY_SERIES and vals is not None else vals)
                         for k, vals in data["chart"].items()}
     data["out_categories_js"] = [(name, major_number(amount, cur)) for name, amount in data["out_categories"]]
+    goal_plan = None
+    if show_money:
+        from app.routes.business.reports import goal
+
+        goal_plan = goal.plan(current_user.business)
     return render_template(
         "business/dashboard/index.html",
         page_title="Dashboard",
         page_detail=data["range_label"],
         d=data,
         show_money=show_money,
+        goal=goal_plan.goal if goal_plan else None,
+        plan=goal_plan,
     )
 
 
@@ -40,3 +47,4 @@ def set_range():
     days = request.form.get("range", type=int)
     session["dash_range"] = days if days in RANGE_KEYS else DEFAULT_RANGE
     return redirect(url_for("dashboard.index"))
+

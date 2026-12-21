@@ -13,6 +13,7 @@ class Attendance(TenantMixin, db.Model):
     day = db.Column(db.Date, nullable=False, index=True)          # the day it started, in the person's time zone
     clock_in = db.Column(db.DateTime(timezone=True), nullable=False, default=utcnow)
     clock_out = db.Column(db.DateTime(timezone=True))
+    clock_out_by = db.Column(db.String(120))                      # an administrator set it (a forgotten clock-out)
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False)
 
     user = db.relationship("User")

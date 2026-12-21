@@ -34,7 +34,7 @@ KEYS = [
     # sign-in
     "Sign in to your business", "Business username", "e.g. onetransport", "Continue",
     "Need an account? Ask your business administrator to create one for you.", "Your own money?",
-    "CountWell Personal", "About CountWell One", "Your business accountant", "on CountWell One", "Welcome back",
+    "CountWell Personal", "About CountWellOne", "Your business accountant", "on CountWellOne", "Welcome back",
     "Change", "Username", "Password", "e.g. jody.d", "Forgot password?", "Sign in", "Signing in…", "Checking…",
     "Check your email", "Back to sign in",
     "We sent a 6-digit code to {email}. Enter it to finish signing in. It works for {minutes} minutes.",

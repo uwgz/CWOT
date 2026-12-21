@@ -82,9 +82,6 @@
               <button type="button" class="btn btn-sm" aria-label="Change username" data-tip="Change username ({{ e.user.username }})"
                       data-open-modal="usernameModal" data-edit-url="{{ url_for('employees.change_username', ref=e.ref) }}"
                       data-edit-value="{{ e.user.username }}" data-edit-label="{{ e.full_name }}">{{ icon('user') }}</button>
-              <button type="button" class="btn btn-sm" aria-label="Time zone" data-tip="Time zone: {{ (e.user.timezone or _('same as the business'))|replace('_', ' ') }}"
-                      data-open-modal="timezoneModal" data-tz-url="{{ url_for('employees.change_timezone', ref=e.ref) }}"
-                      data-tz-name="{{ e.full_name }}" data-tz-value="{{ e.user.timezone or '' }}">{{ icon('clock') }}</button>
               <form method="post" action="{{ url_for('employees.reset_password', ref=e.ref) }}" {{ asks_first('Give ' ~ e.first_name ~ ' a new temporary password?', 'Reset password', explain=e.full_name ~ "'s current password stops working. You'll see the new one once, to give to them.") }}>
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm" aria-label="Reset password" data-tip="Reset password — give {{ e.first_name }} a new temporary password">{{ icon('key') }}</button>
@@ -131,7 +128,6 @@
 {% endif %}
 
 {% include "business/employees/_add_modal.html" %}
-{% include "business/employees/_timezone_modal.html" %}
 {{ one_field_modal('usernameModal', 'Change username', 'What they type to sign in', 'user', '#3b82f6',
                    username_form.username, 'Username', open_modal == 'usernameModal',
                    {'name': edit_employee.full_name} if edit_employee else none,

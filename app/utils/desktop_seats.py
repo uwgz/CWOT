@@ -90,7 +90,7 @@ def give(admin, business, code_id, user):
     from app.models.mixins import utcnow
 
     if not business.desktop_on:
-        raise SeatError("The desktop app isn't on for this business. Ask CountWell One.")
+        raise SeatError("The desktop app isn't on for this business. Ask CountWellOne.")
     dc = db.session.get(DownloadCode, int(code_id or 0)) if str(code_id or "").isdigit() else None
     if dc is None or dc.business_id != business.id or dc.revoked_at:
         raise SeatError("That code isn't one of this business's.")

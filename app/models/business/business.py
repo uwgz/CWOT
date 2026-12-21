@@ -44,6 +44,7 @@ class Business(TimestampMixin, db.Model):
     # Receipts and tax (Settings → Receipts and tax, app/utils/taxes.py). Empty country = Rwanda.
     country = db.Column(db.String(2))
     vat_registered = db.Column(db.Boolean)             # prints the tax on receipts; empty = not registered
+    tax_added = db.Column(db.Boolean)                  # the tax is added on top of prices (sales tax); empty = inside
     receipt_footer = db.Column(db.String(200))          # e.g. "Thank you! Goods sold are not returned."
     timezone = db.Column(db.String(64))               # everyone's default time zone (empty = Africa/Kigali)
     # Messages colours, chosen by an administrator for everyone (app/models/business/message.py CHAT_*; empty = default)
@@ -54,13 +55,16 @@ class Business(TimestampMixin, db.Model):
     chat_photo_version = db.Column(db.Integer)        # empty = no photo; goes up at each upload (cache-busting)
     clock_in_required = db.Column(db.Boolean)         # Settings → Clock in: everyone must clock in before using the app
     manufacturing = db.Column(db.Boolean)             # Settings → Manufacturing (the company's): recipes, Make, Production
-    on_site = db.Column(db.Boolean)                   # its name and logo on CountWell One's public site (platform, with its OK)
+    # Settings → Known customers (the company's; empty = 25 % and 5,000): what a known customer may leave to pay later
+    credit_share = db.Column(db.Integer)              #   at most this % of an order
+    credit_most = db.Column(db.BigInteger)            #   and at most this much owed in all (smallest units)
+    on_site = db.Column(db.Boolean)                   # its name and logo on CountWellOne's public site (platform, with its OK)
     bar_color = db.Column(db.String(7))               # the top bar's colour, chosen by an administrator (empty = blue)
-    color_primary = db.Column(db.String(7))           # the three colours of the business's logo (empty = CountWell One's):
+    color_primary = db.Column(db.String(7))           # the three colours of the business's logo (empty = CountWellOne's):
     color_second = db.Column(db.String(7))            #   buttons and links; counts and markers; chips, icons and the
     color_third = db.Column(db.String(7))
     share_text = db.Column(db.String(200))             # the text under the name when its address is shared (Settings)             #   brand line (see app/utils/colors.py)
-    # The business's own logo (PNG, at most 600 px), shown instead of CountWell One's. Deferred: loaded only when served.
+    # The business's own logo (PNG, at most 600 px), shown instead of CountWellOne's. Deferred: loaded only when served.
     logo = db.deferred(db.Column(StoredFile("logos", "image/png")))          # in Vercel Blob (app/utils/blobstore.py)
     logo_version = db.Column(db.Integer)            # empty = no logo; goes up at each upload (cache-busting)
     off_reason = db.Column(db.String(20))     # 'unpaid' (switched off automatically) | 'manual' | empty when on
@@ -151,12 +155,12 @@ class Business(TimestampMixin, db.Model):
         if not USERNAME_RE.match(text.lower()):
             return "Use 2–30 letters or numbers only, e.g. onetransport."
         if text.lower() in RESERVED_USERNAMES or re.fullmatch(r"p\d+", text.lower()):   # p12 = a personal account
-            return f"'{text.lower()}' is used by CountWell One itself. Pick another business username."
+            return f"'{text.lower()}' is used by CountWellOne itself. Pick another business username."
         return None
 
     @staticmethod
     def currency_problem(code):
-        """None if CountWell One businesses can use this currency code, else a message."""
+        """None if CountWellOne businesses can use this currency code, else a message."""
         from config import BUSINESS_CURRENCIES
 
         if (code or "").upper() not in BUSINESS_CURRENCIES:
@@ -213,7 +217,7 @@ class Business(TimestampMixin, db.Model):
             raise ValueError(f"The business username '{username}' is already taken.")
         currency = (currency or "RWF").upper()
         if cls.currency_problem(currency):
-            raise ValueError(f"CountWell One doesn't support the currency '{currency}'.")
+            raise ValueError(f"CountWellOne doesn't support the currency '{currency}'.")
         business = cls(name=name, username=username, currency=currency)
         db.session.add(business)
         db.session.flush()  # gives it an id

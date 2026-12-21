@@ -1,10 +1,10 @@
 """Manufacturing: recipes and production runs (app/routes/business/stock/making.py). A recipe is per batch
 ("1 batch makes 200 Bread: 25 kg Flour …"), as stock is whole numbers. A run takes the inputs out ("used", at average
 cost) and brings the good items in ("made", at the inputs' cost plus other costs ÷ good items), all numbered MK-14."""
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin, utcnow
+from app.utils.timezones import business_today
 
 
 class Recipe(TenantMixin, TimestampMixin, db.Model):
@@ -49,12 +49,12 @@ class ProductionRun(TenantMixin, db.Model):
     made = db.Column(db.Integer, nullable=False)                   # everything that came out
     spoiled = db.Column(db.Integer, nullable=False, default=0)     # of which not good to sell
     inputs_cost = db.Column(db.BigInteger, nullable=False, default=0)
-    labour_cost = db.Column(db.BigInteger, default=0)  # the people who made it (wages for this run); empty = 0
+    labour_cost = db.Column(db.BigInteger, nullable=False, default=0)  # the people who made it (wages for this run)
     other_cost = db.Column(db.BigInteger, nullable=False, default=0)   # firewood, power…
     other_note = db.Column(db.String(120))
     total_cost = db.Column(db.BigInteger, nullable=False, default=0)
     unit_cost = db.Column(db.BigInteger, nullable=False, default=0)    # per good item
-    occurred_on = db.Column(db.Date, nullable=False, default=date.today)
+    occurred_on = db.Column(db.Date, nullable=False, default=lambda: business_today())
     note = db.Column(db.String(200))
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False, index=True)

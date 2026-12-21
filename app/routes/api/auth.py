@@ -43,7 +43,7 @@ def business_card(business):
 def _off_message(username):
     off = Business.query.filter_by(username=username, is_active=False).first()
     if off and off.off_reason == "unpaid":
-        return ("This business is switched off because its CountWell One subscription isn't paid. "
+        return ("This business is switched off because its CountWellOne subscription isn't paid. "
                 "Your data is safe — pay the platform administrator to switch it back on.")
     if off:
         return "This business is switched off. Contact the platform administrator."
@@ -52,7 +52,7 @@ def _off_message(username):
 
 @bp.route("/health")
 def health():
-    """For the app to check it can reach CountWell One."""
+    """For the app to check it can reach CountWellOne."""
     return {"ok": True}
 
 

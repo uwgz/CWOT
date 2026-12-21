@@ -147,3 +147,34 @@ def test_a_password_reset_lifts_the_personal_sign_in_pause(app, client, person):
     assert RateHit.query.filter(RateHit.key.like("password:%")).count() == 0
     res = client.post("/private/login", data={"email": P_EMAIL, "password": "Another1234"})
     assert res.status_code == 302                                              # on to the emailed code
+
+
+def test_only_the_sites_own_addresses_are_trusted_for_links():
+    """Production: links in emails come from the request's host, so only the site's own hosts are accepted."""
+    from app import trusted_hosts
+
+    env = {"ALLOWED_HOSTS": "www.example.com, shop.example.com", "VERCEL_URL": "cwone-abc123.vercel.app"}
+    assert trusted_hosts("https://cwone.vercel.app", env) == ["cwone.vercel.app", "www.example.com", "shop.example.com",
+                                                              "cwone-abc123.vercel.app"]
+    assert trusted_hosts("http://127.0.0.1:5000", {}) == []
+
+
+def test_a_forged_host_is_refused(app):
+    app.config["TRUSTED_HOSTS"] = ["cwone.vercel.app"]
+    client = app.test_client()
+    assert client.get("/", base_url="https://cwone.vercel.app").status_code == 200
+    assert client.post("/private/forgot-password", data={"email": "a@example.com"},
+                       base_url="https://evil.example").status_code == 400
+
+
+def test_a_database_error_still_draws_the_error_page(app):
+    """A missing column (a database from an older version) aborts the transaction: the 500 page must still be drawn,
+    and the log says what to do."""
+    from sqlalchemy.exc import ProgrammingError
+
+    def broken():
+        raise ProgrammingError("SELECT x", {}, Exception("column personal_users.timezone does not exist"))
+    app.add_url_rule("/_broken", "broken_for_test", broken)
+    app.config["PROPAGATE_EXCEPTIONS"] = False
+    res = app.test_client().get("/_broken")
+    assert res.status_code == 500 and "Something went wrong on our side" in res.get_data(as_text=True)

@@ -59,7 +59,7 @@ def reprice(run_ids, depth=0):
             if u.product_id in used:
                 u.cost = used[u.product_id]
         run.inputs_cost = sum(used.values())
-        run.total_cost = run.inputs_cost + (run.labour_cost or 0) + (run.other_cost or 0)
+        run.total_cost = run.inputs_cost + run.labour_cost + (run.other_cost or 0)
         run.unit_cost = divide_rounding_half_up(run.total_cost, run.good)
         made = [m for m in moves if m.kind == "made"]
         if made and (made[0].total_cost != run.total_cost):
@@ -100,7 +100,7 @@ def _clean_lines(business_id, lines, output_id=None):
     return {products[pid]: qty for pid, qty in wanted.items()}
 
 
-def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lines, note=None):
+def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lines, note=None, ptype=None):
     """Add or change a recipe. What it makes is a made product, never a bought one: a new one (new_name, created with
     nothing in stock, marked made) or one made before (product_id: Remake a product). Its materials come from the
     stock list. Returns the recipe."""
@@ -115,7 +115,7 @@ def save_recipe(user, *, recipe=None, product_id=None, new_name=None, makes, lin
         product = recipe.product
     elif (new_name or "").strip():
         try:
-            product = create_product(bid, new_name, makes, 0, made=True)
+            product = create_product(bid, new_name, makes, 0, made=True, ptype=ptype)   # its type: its tax
         except StockError as exc:
             raise MakeError(str(exc), "name") from exc
     else:
@@ -344,6 +344,6 @@ def summary(business_id, start=None, end=None):
         inputs.append(i)
     inputs.sort(key=lambda i: -i["cost"])
     totals = {"runs": len(done), "made": sum(r.made for r in done), "spoiled": sum(r.spoiled for r in done),
-              "cost": sum(r.total_cost for r in done), "labour": sum(r.labour_cost or 0 for r in done),
+              "cost": sum(r.total_cost for r in done), "labour": sum(r.labour_cost for r in done),
               "other": sum(r.other_cost for r in done)}
     return {"products": products, "inputs": inputs, "totals": totals}

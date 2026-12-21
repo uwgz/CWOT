@@ -1,6 +1,6 @@
 """Quotes of the day: only quotes people add (a business in Notes, a person in Journal). One a day, taking turns so
 each comes round before any repeats; no quotes, no quote of the day."""
-from datetime import date
+from app.utils.timezones import local_today
 
 
 def pick(day, own):
@@ -16,11 +16,11 @@ def _rows(**owner):
 
 
 def for_business(business_id, day=None):
-    return pick(day or date.today(), _rows(business_id=business_id))
+    return pick(day or local_today(), _rows(business_id=business_id))
 
 
 def for_person(user_id, day=None):
-    return pick(day or date.today(), _rows(personal_user_id=user_id))
+    return pick(day or local_today(), _rows(personal_user_id=user_id))
 
 
 # ---------------------------------------------------------------- quotes people add themselves

@@ -769,7 +769,7 @@ html:has(body.lp) { background: var(--lp-bg); }
   .site-logos { gap: 20px 32px; }
 }
 
-/* ---- CountWell One's colours on every public page: the deep teal of the logo, one amber accent ----
+/* ---- CountWellOne's colours on every public page: the deep teal of the logo, one amber accent ----
    (the front page adds its own sections in home.css; the app itself: --c-bar / --c-brand in tailwind.css) */
 :root { --lp-bg: #eef3f3; --lp-brand: #0f766e; --lp-deep: #0a2a31; --lp-amber: #f5b229; --lp-amber-ink: #1d1503; }
 [data-theme="dark"] { --lp-bg: #0b1a1e; --lp-card: #12262b; --lp-line: rgb(255 255 255 / 0.1); --lp-brand: #2dd4bf; }

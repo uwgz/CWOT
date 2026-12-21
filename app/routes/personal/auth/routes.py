@@ -45,7 +45,7 @@ def login():
             if shown:
                 flash(shown, "info")
             from app.models import Announcement
-            if Announcement.current():                 # news from CountWell One first, then the code
+            if Announcement.current():                 # news from CountWellOne first, then the code
                 return redirect(_news_address(user))
             return redirect(_code_address(user))
     elif request.method == "POST":
@@ -87,7 +87,7 @@ def news():
     lang = current_lang()
     return render_template("business/auth/news.html", business=None, greet=user.name.split()[0] if user.name else "",
                            items=[(a, *a.text(lang)) for a in items], continue_url=_code_address(user),
-                           after_password=True, personal=True, step=None, page_title="News from CountWell One")
+                           after_password=True, personal=True, step=None, page_title="News from CountWellOne")
 
 
 def code():

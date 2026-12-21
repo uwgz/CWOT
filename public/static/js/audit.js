@@ -1,5 +1,5 @@
 /* The auditor's job (Audit jobs): saved to the server a moment after typing stops and at once to localStorage (cw-audit:<token>);
-   photos shrunk to 1600 px JPEG; signature on a canvas; requests carry X-Audit: 1. */
+   photos shrunk to 1600 px JPEG; signature on a canvas; requests carry X-Audit: 1 and the CSRF token. */
 (function () {
   "use strict";
   const form = document.getElementById("auditForm");
@@ -7,7 +7,8 @@
   const W = JSON.parse(form.dataset.words || "{}");
   const KEY = "cw-audit:" + form.dataset.token;
   const status = document.getElementById("auditSaved"), bar = document.getElementById("auditBar"), count = document.getElementById("auditCount");
-  const HEAD = { "X-Audit": "1" };
+  const token = document.querySelector('meta[name="csrf-token"]');
+  const HEAD = { "X-Audit": "1", "X-CSRFToken": token ? token.content : "" };
 
   // ---------------------------------------------------------------- what is on the page, as the server expects it
   function collect() {

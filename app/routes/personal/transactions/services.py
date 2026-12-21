@@ -14,6 +14,7 @@ from app.models.personal.user import FLAG_DEFAULTS
 from app.routes.personal.notifications import services as notify
 from app.utils.currency import base_of, convert, money, to_base
 from app.utils.money import round_to_cents   # 2 decimals, halves up (round() gives 2.675 → 2.67)
+from app.utils.timezones import personal_today
 
 # What the Add transaction pop-up may create. Loan cash is only ever created on the Loans page.
 MANUAL_KINDS = ("expense", "income", "transfer")
@@ -139,7 +140,7 @@ def all_tx(user, limit=None):
     rows = [dict(id=t.id, user_id=t.user_id, account_id=t.account_id, date=t.date.isoformat(),
                  amount=t.amount, type=t.type.value, category=t.category, note=t.note,
                  transfer_id=t.transfer_id, loan_id=t.loan_id, loan=person, account=name, currency=cur,
-                 balance=round_to_cents(bal), scheduled=t.date > date.today(),
+                 balance=round_to_cents(bal), scheduled=t.date > personal_today(user),
                  recurring=t.is_recurring, recur_freq=t.recur_freq.value if t.recur_freq else None)
             for t, name, cur, bal, person in ((t, n, c, (op or 0) + (r or 0), p) for t, n, c, r, p, op in q)]
     legs = {r["transfer_id"]: r for r in rows if r["transfer_id"] and r["amount"] > 0}
@@ -165,26 +166,34 @@ def all_tx(user, limit=None):
 
 def tx_totals(user):
     """Income, expenses and transfers over the whole ledger (a transfer is counted once), in the base currency."""
-    q = (db.session.query(Transaction.amount, Transaction.transfer_id, Account.currency)
-         .join(Account, Account.id == Transaction.account_id)
-         .filter(Transaction.user_id == user.id, Transaction.type != TransactionType.LOAN,
-                 Transaction.date <= date.today()))                   # (scheduled ones once their day has come)
     inc = exp = xfer = 0.0
-    for amount, transfer_id, cur in q:
-        v = to_base(abs(amount), cur)
-        if transfer_id:
-            if amount < 0:
+    for cur, transfer, money_in, total, _ in _sums(user, Transaction.type != TransactionType.LOAN,
+                                                   Transaction.date <= personal_today(user)):   # (scheduled: once due)
+        v = to_base(abs(total), cur)
+        if transfer:
+            if not money_in:                 # a transfer counted once, by the money that left
                 xfer += v
-        elif amount > 0:
+        elif money_in:
             inc += v
         else:
             exp += v
     return inc, exp, xfer
 
 
+def _sums(user, *where):
+    """[(currency, is a transfer, money in, total, count)]: the ledger added up in the database, one line per
+    currency and kind, so each currency is converted once (never row by row)."""
+    transfer = Transaction.transfer_id.isnot(None)
+    money_in = Transaction.amount > 0
+    return (db.session.query(Account.currency, transfer, money_in, func.sum(Transaction.amount), func.count())
+            .join(Account, Account.id == Transaction.account_id)
+            .filter(Transaction.user_id == user.id, *where)
+            .group_by(Account.currency, transfer, money_in).all())
+
+
 def edit_cutoff():
     """Transactions on or after this date (ISO) can still be edited."""
-    return (date.today() - timedelta(days=EDIT_WINDOW_DAYS)).isoformat()
+    return (personal_today() - timedelta(days=EDIT_WINDOW_DAYS)).isoformat()
 
 
 # ---- add, edit, delete --------------------------------------------------------------------------
@@ -252,7 +261,8 @@ def edit_transaction(user, tid, *, account_id, to_account_id, amount, received, 
         raise TransactionError(LOAN_LOCKED_MESSAGE)
     _not_recorded_with_business(user, t)
     locked = _owner_locked(user, t)
-    if locked or to_account_id in _stakes(user) or account_id in _stakes(user):
+    stakes = _stakes(user)
+    if locked or to_account_id in stakes or account_id in stakes:
         raise TransactionError(OWNER_LOCKED_MESSAGE.format(business=locked or "This account"))
     accs = _accounts(user)
     src = accs.get(account_id)
@@ -384,9 +394,14 @@ def _notify_recurring(user, tip, last, n):
 
 def run_due_recurring(user):
     """Create every copy that has come due, catching up on missed periods. Call before reading the ledger."""
-    today = date.today()
+    today = personal_today(user)
     changed = False
-    for cur in Transaction.query.filter_by(user_id=user.id, is_recurring=True).all():
+    repeating = Transaction.query.filter_by(user_id=user.id, is_recurring=True)
+    if not any(t.recur_freq and next_date(t.date, t.recur_freq, t.date.day) <= today for t in repeating):
+        return                               # (the usual case: nothing due, nothing locked)
+    # Something is due: lock those rows, so two pages opened at once can't post the same copy twice (the second
+    # waits, then finds the flag already moved to the new copy). SQLite (tests) has no row locks.
+    for cur in repeating.with_for_update().all():
         freq = cur.recur_freq
         if freq is None:
             continue
@@ -408,7 +423,7 @@ def run_due_recurring(user):
 def recurring_calendar(user, months=24):
     """{iso date: [info, ...]} for every repeating transaction, from its latest copy up to `months` ahead.
     Uses the same stepping as run_due_recurring, so the dates match."""
-    horizon = date.today() + timedelta(days=31 * months)
+    horizon = personal_today(user) + timedelta(days=31 * months)
     out = {}
     for t in Transaction.query.filter_by(user_id=user.id, is_recurring=True):
         if t.recur_freq is None:
@@ -476,15 +491,12 @@ def reset_flag_prefs(user):
 def _window_stats(user, since):
     """[sum, count] of income and of expenses since a date, in the base currency.
     Transfers and loan cash are left out, like everywhere else."""
-    q = (db.session.query(Transaction.amount, Account.currency)
-         .join(Account, Account.id == Transaction.account_id)
-         .filter(Transaction.user_id == user.id, Transaction.transfer_id.is_(None),
-                 Transaction.type != TransactionType.LOAN, Transaction.date >= since))
     inc, exp = [0.0, 0], [0.0, 0]
-    for amount, cur in q:
-        t = inc if amount > 0 else exp
-        t[0] += to_base(abs(amount), cur)
-        t[1] += 1
+    for cur, _, money_in, total, n in _sums(user, Transaction.transfer_id.is_(None),
+                                            Transaction.type != TransactionType.LOAN, Transaction.date >= since):
+        t = inc if money_in else exp
+        t[0] += to_base(abs(total), cur)
+        t[1] += n
     return inc, exp
 
 
@@ -496,7 +508,7 @@ def flag_transactions(user, rows, s=None):
     for r in rows:
         r["flag"], r["flag_note"] = None, ""
 
-    cutoff = date.today() - timedelta(days=FLAG_DAYS)
+    cutoff = personal_today(user) - timedelta(days=FLAG_DAYS)
     (inc_sum, inc_n), (exp_sum, exp_n) = _window_stats(user, cutoff)
     p = flag_prefs(user)
 

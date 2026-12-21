@@ -12,7 +12,7 @@
 {% block content %}
 {% call page_head(survey.title, (survey.questions|length ~ ' questions · made by ' ~ (survey.created_by_name or '—'))) %}
   <a class="btn" href="{{ url_for('surveys.index') }}">{{ icon('back') }}Surveys</a>
-  <a class="btn" href="{{ url_for('surveys.edit', code=survey.token) }}">{{ icon('edit') }}Edit</a>
+  <a class="btn" href="{{ url_for('surveys.index', edit=survey.token, step='questions') }}">{{ icon('edit') }}{{ _('Edit questions') }}</a>
   <a class="btn" href="{{ url_for('surveys.download', code=survey.token) }}">{{ icon('download') }}Excel</a>
 {% endcall %}
 

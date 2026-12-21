@@ -1,10 +1,11 @@
 """Goal rules: one active savings goal at a time, measured against net worth or account balances only."""
-from datetime import date
+
 
 from app.extensions import db
 from app.models import PersonalGoal as Goal
 from app.routes.personal.notifications import services as notify
 from app.utils.currency import base_of
+from app.utils.timezones import personal_today
 
 
 class GoalError(ValueError):
@@ -20,12 +21,18 @@ def goal_history(user):
             .order_by(Goal.completed_on.desc(), Goal.id.desc()).all())
 
 
-def set_goal(user, amount):
+def set_goal(user, amount, target_date):
+    """The active goal: an amount and the date to reach it by (1 month to 30 years away: goal_plan)."""
+    from app.utils.goal_plan import deadline_error
+
+    problem = deadline_error(personal_today(user), target_date)
+    if problem:
+        raise GoalError(problem)
     g = active_goal(user)
     if g:
-        g.amount = amount
+        g.amount, g.target_date = amount, target_date
     else:
-        db.session.add(Goal(user_id=user.id, amount=amount))
+        db.session.add(Goal(user_id=user.id, amount=amount, target_date=target_date))
     db.session.commit()
 
 
@@ -46,7 +53,7 @@ def complete_goal(user):
         raise GoalError("You have no active goal.")
     if summary(user)["progress"] < g.amount:
         raise GoalError("You have not reached this goal yet.")
-    g.completed_on = date.today()
+    g.completed_on = personal_today()
     notify.add(user, "goal", "Goal completed",
                f"You reached {g.amount:,.0f} {base_of(user)}. Set your next goal when you are ready.",
                level="success", endpoint="personal.goals.index", commit=False)

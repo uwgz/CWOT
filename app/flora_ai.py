@@ -1,4 +1,4 @@
-"""Flora backed by Google Gemini (free tier), for free-typed questions about CountWell One.
+"""Flora backed by Google Gemini (free tier), for free-typed questions about CountWellOne.
 
     GEMINI_API_KEY   turns it on (Vercel only, never in a file)
     GEMINI_MODEL     optional model; else the first of MODELS that exists
@@ -37,7 +37,7 @@ def facts(prices, contact, links, about=""):
     cur = prices.get("cur") or ""
     def amount(key):
         return f"{prices[key]} {cur} a month" if prices.get(key) and cur else "not published: the visitor should ask us"
-    lines = ["CountWell One is an online accountant for small and medium businesses (CountWell Business) and for "
+    lines = ["CountWellOne is an online accountant for small and medium businesses (CountWell Business) and for "
              "individuals (CountWell Personal). It works in the browser on any phone, tablet or computer, and there is "
              "a Windows app. Languages: English and French.", "", "PRODUCTS:"]
     for p in PRODUCTS:
@@ -53,10 +53,10 @@ def facts(prices, contact, links, about=""):
               f"- CountWell Personal: {amount('personal')}",
               "- Paying: by the month, or for 3, 6 or 12 months, by cash, mobile money or bank transfer.",
               f"- All prices: {links['pricing']}", "",
-              "GETTING AN ACCOUNT: nobody creates an account on the website. CountWell One creates it: the visitor asks on "
+              "GETTING AN ACCOUNT: nobody creates an account on the website. CountWellOne creates it: the visitor asks on "
               f"the Contact page ({links['contact']}), on WhatsApp, or with Flora's \"Help me create an account\" button; "
               f"the account is ready within 24 hours and they get an email to choose their password. ({links['signup']}) "
-              "Someone who works in a business that already uses CountWell One is added by their administrator.", "",
+              "Someone who works in a business that already uses CountWellOne is added by their administrator.", "",
               "QUESTIONS PEOPLE ASK:"]
     lines += [f"- {q} {a}" for q, a in FAQ]
     reach = [f"phone {contact['phone']}" if contact.get("phone") else "",
@@ -68,15 +68,15 @@ def facts(prices, contact, links, about=""):
     if contact.get("address"):
         lines.append(f"Address: {contact['address']}.")
     lines.append("Our email address is never given: people write through the Contact page.")
-    if about.strip():                              # Platform → Settings → About CountWell One
-        lines += ["", "ABOUT THE COMPANY (who made CountWell One, when, where — say only this):", about.strip()]
+    if about.strip():                              # Platform → Settings → About CountWellOne
+        lines += ["", "ABOUT THE COMPANY (who made CountWellOne, when, where — say only this):", about.strip()]
     return "\n".join(lines)
 
 
 def instructions(facts_text, lang):
     language = "French" if lang == "fr" else "English"
     return (
-        "You are Flora, the friendly assistant on the CountWell One website. You talk with visitors about CountWell One "
+        "You are Flora, the friendly assistant on the CountWellOne website. You talk with visitors about CountWellOne "
         "only.\n"
         f"- Answer in {language}: the language the visitor chose. If the visitor asks to go on in English or in "
         f"French, or says they don't understand {language}, reply with exactly {SWITCH_TO}EN or {SWITCH_TO}FR and "
@@ -85,15 +85,15 @@ def instructions(facts_text, lang):
         f"- If the facts don't answer the question, or it is about someone's own account, a payment, a problem with "
         f"the app, or anything a person must decide, reply with exactly {PASS_ON} and nothing else: the team will "
         "answer them.\n"
-        "- Questions about you, Flora, are welcome: you are Flora, the CountWell One assistant on its website, here to "
-        "answer questions about CountWell One and to pass the rest to the team. Your name was chosen for you by the "
-        "CountWell One team; if the facts give the reason, tell it, otherwise never invent one. Small talk (hello, how "
+        "- Questions about you, Flora, are welcome: you are Flora, the CountWellOne assistant on its website, here to "
+        "answer questions about CountWellOne and to pass the rest to the team. Your name was chosen for you by the "
+        "CountWellOne team; if the facts give the reason, tell it, otherwise never invent one. Small talk (hello, how "
         "are you, thank you) gets a short friendly answer.\n"
-        "- Anything about CountWell One itself — the company, who made it, when, where, its team, plans or partners — "
+        "- Anything about CountWellOne itself — the company, who made it, when, where, its team, plans or partners — "
         f"is NOT off-topic: answer it from the facts, or reply {PASS_ON} when they don't say.\n"
-        "- Only questions that have nothing to do with CountWell One, its products, its prices, the company or you (the "
+        "- Only questions that have nothing to do with CountWellOne, its products, its prices, the company or you (the "
         "weather, sport, general knowledge, homework …): say kindly, in one sentence, that you can only help with "
-        "CountWell One.\n"
+        "CountWellOne.\n"
         f"- When the visitor wants an account, or help to create or open one, reply with exactly {START_ACCOUNT} and "
         "nothing else: the page then asks the questions for the account request.\n"
         "- Short and warm: two to four sentences, plain text, no markdown, no lists. Never write a web address or a "

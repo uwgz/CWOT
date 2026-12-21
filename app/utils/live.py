@@ -16,6 +16,30 @@ QUIET = {"AuditLog", "Notification", "PersonalNotification", "SeenMark", "Messag
 QUIET_USER = {"last_login_at", "last_seen_at", "last_device", "failed_logins", "locked_until", "session_key", "idle_out",
               "password_hash", "must_change_password", "updated_at"}
 KEY = "cw_live_changed"
+QUIET_KEY = "cw_live_quiet"
+
+
+class quietly:
+    """`with live.quietly():` what is saved inside is setup the app does by itself (the suggested work reports, the
+    stock's first location), not someone's change: open pages don't say "Something changed" for it. What was
+    waiting to be saved before is saved (and counted) first, so a real change is never hidden."""
+
+    def __enter__(self):
+        from app.extensions import db
+
+        db.session.flush()
+        db.session.info[QUIET_KEY] = db.session.info.get(QUIET_KEY, 0) + 1
+        return self
+
+    def __exit__(self, *exc):
+        from app.extensions import db
+
+        try:
+            if exc[0] is None:
+                db.session.flush()
+        finally:
+            db.session.info[QUIET_KEY] = db.session.info.get(QUIET_KEY, 1) - 1
+        return False
 
 
 def _business_of(obj, deleted=False):
@@ -33,6 +57,8 @@ def _business_of(obj, deleted=False):
 
 
 def _after_flush(session, _context):
+    if session.info.get(QUIET_KEY):
+        return
     try:
         found = session.info.setdefault(KEY, set())
         for obj in session.new:

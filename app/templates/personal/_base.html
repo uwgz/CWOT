@@ -6,7 +6,9 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="theme-color" content="#ffffff">
     {% include "_app_head.html" %}
-    <title data-short="{% block title_short %}{% endblock %}">{% block title %}Private - CountWell One{% endblock %}</title>
+    {% set tab_page = self.title()|trim %}
+    <title data-short="{% block title_short %}{% endblock %}">CountWellOne - {{ tab_page or 'Private' }}</title>
+    {% if false %}{% block title %}{% endblock %}{% endif %}
     <script>
         (function () {
             const t = document.querySelector("title");
@@ -14,7 +16,7 @@
             if (!short) return;                    // pages without a short title are left alone
             const full = t.textContent;
             const mq = window.matchMedia("(min-width: 640px)");   // same breakpoint as Tailwind's sm:
-            const apply = () => { document.title = mq.matches ? full : short; };
+            const apply = () => { document.title = mq.matches ? full : "CountWellOne - " + short; };   // (always who first)
             apply();
             mq.addEventListener("change", apply);
         })();
@@ -165,7 +167,7 @@
         input::-webkit-date-and-time-value { text-align: left; }
 
         /* ---------- Modals ---------- */
-        dialog { padding: 0; border: 0; margin: 0; max-width: none; max-height: none; outline: none; }
+        dialog { border: 0; margin: 0; max-width: none; max-height: none; outline: none; }
         dialog:not([open]) { display: none !important; }
         dialog[open] { display: flex !important; background: transparent !important; }
         dialog::backdrop { background: rgba(15,23,42,.5); backdrop-filter: blur(4px); }
@@ -288,8 +290,8 @@
         <div class="side-in bg-white border-r border-slate-200">
             <div class="h-16 shrink-0 pl-4 pr-2 border-b border-slate-100 flex items-center justify-between gap-1">
                 <a class="flex min-w-0 items-center gap-2 whitespace-nowrap text-lg font-bold tracking-tight text-slate-900" href="{{ url_for('personal.dashboard.index') }}">
-                    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="CountWell One logo" class="w-8 h-8 shrink-0">
-                    CountWell One
+                    <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="CountWellOne logo" class="w-8 h-8 shrink-0">
+                    CountWellOne
                 </a>
                 <button class="group relative p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors" data-toggle aria-label="Collapse sidebar">
                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg>

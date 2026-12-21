@@ -2,6 +2,7 @@
 The caller commits."""
 import secrets
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 
 from app.extensions import db
@@ -9,6 +10,7 @@ from app.models import Product, StockMovement, Transaction
 from app.models.business.stock import DEFAULT_MIN_PERCENT, QOP
 from app.routes.business.stock import locations
 from app.routes.business.stock.costing import cost_new, recost
+from app.utils.locks import locked
 from app.utils.tenant import for_business
 from app.utils import money
 
@@ -33,12 +35,13 @@ def find_product_by_name(business_id, name, made=False):
     """The bought product of that (full) name (made=True: the made one). A made product and a bought one may share a
     name. A type is part of the name ("Cement Type 1"), so two types of one product are two names."""
     return for_business(Product, business_id).filter(func.lower(Product.name) == name.strip().lower(),
-                                                     func.coalesce(Product.made, False).is_(bool(made))).first()
+                                                     Product.made.is_(bool(made))).first()
 
 
-def create_product(business_id, name, quantity, unit_cost, unit=QOP, made=False):
+def create_product(business_id, name, quantity, unit_cost, unit=QOP, made=False, ptype=None):
     """New product with defaults: minimum = 25% of the first quantity, selling price suggested from the business's
-    pricing (cost + 25% until a price has been set with the calculator; see pricing.py)."""
+    pricing (cost + 25% until a price has been set with the calculator; see pricing.py), with the VAT of its product
+    type inside (`ptype`: exempt, or the default VAT when the business is registered; stock/types.py)."""
     from app.models import Business
     from app.routes.business.stock.pricing import new_product_price
 
@@ -46,6 +49,9 @@ def create_product(business_id, name, quantity, unit_cost, unit=QOP, made=False)
     if find_product_by_name(business_id, name, made):
         raise StockError("You already make this product: pick it under Remake a product." if made
                          else "This product already exists — use Refill existing instead.")
+    from app.routes.business.stock import types
+
+    company = db.session.get(Business, business_id).company
     product = Product(
         business_id=business_id,
         sku=generate_sku(business_id, name),
@@ -55,22 +61,29 @@ def create_product(business_id, name, quantity, unit_cost, unit=QOP, made=False)
         quantity=0,
         min_level=max(1, money.divide_rounding_half_up(quantity * DEFAULT_MIN_PERCENT, 100)),
         unit_cost=unit_cost,
-        selling_price=new_product_price(db.session.get(Business, business_id), unit_cost),
+        selling_price=new_product_price(db.session.get(Business, business_id), unit_cost, types.vat_bp(company, ptype)),
     )
-    db.session.add(product)
-    db.session.flush()
+    types.apply(product, company, ptype)
+    try:
+        with db.session.begin_nested():         # someone else adding the same name at the same moment
+            db.session.add(product)
+            db.session.flush()
+    except IntegrityError:
+        raise StockError(f"{product.name} was just added by someone else. Choose it in the list and buy it as stock "
+                         "you already have.") from None
     return product
 
 
-def buy_stock(user, *, mode, quantity, unit_cost, purchased_on, product_id=None, name=None, notes=None):
+def buy_stock(user, *, mode, quantity, unit_cost, purchased_on, product_id=None, name=None, notes=None,
+              ptype=None):
     """Refill or create a product and record the purchase; it arrives in Bulk H/W (managers are told to move it).
     Returns (product, movement, is_new)."""
     is_new = mode == "new"
     if is_new:
-        product = create_product(user.business_id, name, quantity, unit_cost)
+        product = create_product(user.business_id, name, quantity, unit_cost, ptype=ptype)
     else:
         # Lock the row so two people buying at once can't overwrite each other's quantity (PostgreSQL).
-        product = for_business(Product, user.business_id).filter(Product.id == int(product_id)).with_for_update().first()
+        product = for_business(Product, user.business_id).filter(Product.id == int(product_id)).with_for_update().populate_existing().first()
         if product is None:
             raise StockError("That product no longer exists.")
         if product.made:
@@ -154,7 +167,7 @@ def update_purchase(user, movement, *, quantity, unit_cost, occurred_on, note):
         raise StockError("Stock that left through an order is changed by editing the order.")
     if movement.kind == "audit":
         raise StockError("An audit correction can't be changed.")
-    product = for_business(Product, user.business_id).filter(Product.id == movement.product_id).with_for_update().first()
+    product = for_business(Product, user.business_id).filter(Product.id == movement.product_id).with_for_update().populate_existing().first()
     change = quantity - movement.quantity
     if product.quantity + change < 0:
         lowest = movement.quantity - product.quantity
@@ -191,7 +204,7 @@ def delete_purchase(user, movement):
         raise StockError("Stock that left through an order is removed by deleting the order.")
     if movement.kind == "audit":
         raise StockError("An audit correction can't be removed.")
-    product = for_business(Product, user.business_id).filter(Product.id == movement.product_id).with_for_update().first()
+    product = for_business(Product, user.business_id).filter(Product.id == movement.product_id).with_for_update().populate_existing().first()
     if product.quantity < movement.quantity:
         if _audit_removed(product):
             raise StockError(f"Only {product.quantity:,} {product.name} left: some were sold or removed by an audit "
@@ -228,6 +241,8 @@ def delete_product(user, product):
     """Remove a product with no purchases or sales left (administrators); its places and moves go with it."""
     from app.models import Notification, ProductLocation, StockTransfer
 
+    if locked(product) is None:                # a sale at the same moment finishes first, then this checks again
+        return
     if product.id in products_with_history(user.business_id):
         raise StockError(f"{product.name} still has purchases or sales. Delete those first — or keep the product: "
                          "its history stays correct.")

@@ -6,7 +6,7 @@ import pytest
 from flask import g
 
 from app.extensions import db
-from app.models import Business, FeaturePayment, Notification, OfflineSession, PlatformNotification, Role
+from app.models import Business, FeaturePayment, Notification, OfflineSession, PlatformNotification
 from app.utils import features
 from tests.test_api import API, api_sign_in, get
 from tests.test_platform import platform_sign_in
@@ -119,7 +119,7 @@ def test_the_business_sees_its_features_in_settings(client, make_user, sign_in):
     db.session.commit()
     sign_in()
     page = client.get("/kigaliretail/settings/").get_data(as_text=True)
-    assert "CountWell One features" in page and "On until" in page and "Offline work" in page
+    assert "CountWellOne features" in page and "On until" in page and "Offline work" in page
 
 
 def test_the_desktop_app_needs_the_desktop_feature(client, make_user):
@@ -161,23 +161,6 @@ def test_the_database_brings_itself_up_to_date_once(app, client):
     client.get("/")
     assert db.session.get(SchemaMark, f"schema:{schema.SCHEMA_VERSION}") is not None
     assert schema._checked
-
-
-def test_adding_a_column_the_live_site_just_added_does_not_stop_init_db():
-    """`flask init-db` and the live site's first request can bring the same database up to date at once."""
-    from app.utils.schema import add_column_statement
-
-    assert add_column_statement("personal_users", "idle_out", "FLOAT", "postgresql") == \
-        'ALTER TABLE "personal_users" ADD COLUMN IF NOT EXISTS "idle_out" FLOAT'
-    assert add_column_statement("users", "idle_out", "FLOAT", "sqlite") == 'ALTER TABLE "users" ADD COLUMN "idle_out" FLOAT'
-
-
-def test_init_db_reads_every_table_at_once(app):
-    from app.utils.schema import add_missing_columns, add_missing_indexes, columns_of_every_table
-
-    columns = columns_of_every_table(db)
-    assert "personal_users" in columns and "idle_out" in columns["personal_users"]
-    assert add_missing_columns() == [] and add_missing_indexes() == []      # a database already up to date
 
 
 def test_init_db_tries_a_step_again_when_the_connection_drops(app, monkeypatch):

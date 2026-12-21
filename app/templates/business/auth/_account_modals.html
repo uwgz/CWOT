@@ -20,20 +20,10 @@
         <div class="{{ error_cls }}" data-photo-error hidden></div>
       </div>
     </div>
-    <div class="flex flex-col gap-[5px] border-t border-line pt-4">
-      <label for="accountTz" class="{{ label_cls }}">Your time zone</label>
-      {% set biz_zone = (current_user.business.timezone or 'Africa/Kigali') %}
-      <select id="accountTz" class="input" data-tz data-own="{{ current_user.timezone or '' }}">
-        <option value="">{{ _('Same as the business') }} ({{ biz_zone|replace('_', ' ') }})</option>
-        {% if current_user.timezone %}<option value="{{ current_user.timezone }}" selected>{{ current_user.timezone|replace('_', ' ') }}</option>{% endif %}
-      </select>
-      <div class="text-[11px] text-faint">{{ _('Your day, and the 10 PM work-report reminder, are counted in it.') }}</div>
-      <div class="{{ error_cls }}" data-tz-error hidden></div>
-    </div>
+    <div class="border-t border-line pt-4 text-xs text-muted">{{ _('Time zone') }}: <b class="text-ink">{{ zone_name(current_user)|replace('_', ' ') }}</b> · {{ _('the business’s, set by an administrator') }}</div>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>Close</button>
-    <button type="button" class="btn btn-pri" data-tz-save>{{ icon('check') }}Save time zone</button>
   </div>
 {% endcall %}
 
@@ -44,7 +34,7 @@
   <div class="m-body flex flex-col gap-3">
     <a class="btn btn-pri w-full justify-center" href="{{ url_for('downloads.file', kind='setup') }}">{{ icon('download') }}{{ _('Download the installer') }}</a>
     <p class="text-xs leading-normal text-muted">{{ _('Keep the internet on while it installs.') }}</p>
-    <p class="border-t border-line pt-3 text-xs leading-normal text-faint">{{ _('Windows 10 or 11. Windows may say "Windows protected your PC": choose More info, then Run anyway. Then sign in with your usual CountWell One username and password.') }}</p>
+    <p class="border-t border-line pt-3 text-xs leading-normal text-faint">{{ _('Windows 10 or 11. Windows may say "Windows protected your PC": choose More info, then Run anyway. Then sign in with your usual CountWellOne username and password.') }}</p>
   </div>
   <div class="m-foot">
     <button type="button" class="btn" data-close>{{ _('Close') }}</button>
@@ -89,41 +79,17 @@
   };
   const say = (el, text) => { if (!el) return; el.textContent = text || ''; el.hidden = !text; };
   const toast = (text, kind) => window.Countwell && window.Countwell.toast(text, kind);
-  const URLS = {{ {'photo': url_for('auth.photo'), 'remove': url_for('auth.delete_photo'), 'tz': url_for('auth.set_timezone')}|tojson }};
+  const URLS = {{ {'photo': url_for('auth.photo'), 'remove': url_for('auth.delete_photo')}|tojson }};
 
-  // ---- Profile: the picture saves as soon as it is chosen; the time zone list is fetched the first time
-  let zonesLoaded = false;
+  // ---- Profile: the picture saves as soon as it is chosen
   document.addEventListener('click', async e => {
     if (e.target.closest('[data-close-menu]')) { const pop = document.getElementById('menuPop'); if (pop) pop.hidden = true; }
-    if (e.target.closest('[data-open-modal="profileModal"]') && !zonesLoaded) {
-      zonesLoaded = true;
-      const box = document.querySelector('[data-tz]');
-      try {
-        const res = await fetch(URLS.photo, { headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' }, credentials: 'same-origin' });
-        const d = await res.json();
-        const own = box.dataset.own;
-        box.querySelectorAll('option:not([value=""])').forEach(o => o.remove());
-        d.zones.forEach(([value, label]) => {
-          const o = document.createElement('option'); o.value = value; o.textContent = label; o.selected = own === value;
-          box.appendChild(o);
-        });
-      } catch (err) { zonesLoaded = false; }
-    }
     const remove = e.target.closest('[data-photo-remove]');
     if (remove) {
       remove.disabled = true;
       const f = new FormData(); f.append('csrf_token', csrf());
       const out = await send(URLS.remove, f);
       if (out.ok) location.reload(); else { remove.disabled = false; say(document.querySelector('[data-photo-error]'), out.error); }
-    }
-    const save = e.target.closest('[data-tz-save]');
-    if (save) {
-      save.disabled = true;
-      const f = new FormData(); f.append('csrf_token', csrf()); f.append('timezone', document.querySelector('[data-tz]').value);
-      const out = await send(URLS.tz, f);
-      save.disabled = false;
-      if (out.ok) { document.getElementById('profileModal').hidden = true; toast(out.message); }
-      else say(document.querySelector('[data-tz-error]'), out.error);
     }
   });
   document.addEventListener('change', async e => {

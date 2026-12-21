@@ -309,11 +309,6 @@ def test_delete_read_keeps_unread(client, make_user, sign_in):
     assert [n.title for n in Notification.query.filter_by(deleted_at=None)] == ["B"]
 
 
-def test_schema_upgrade_is_a_no_op_on_a_fresh_database(app):
-    from app.utils.schema import add_missing_columns
-    assert add_missing_columns() == []
-
-
 def test_rename_an_item_from_its_purchase(client, make_user, sign_in):
     """Purchases › ⋮ › Rename item: the product's new name, the same SKU; a name another product has is refused."""
     from app.models import RecordEvent

@@ -16,7 +16,7 @@
     @media (min-width: 768px) { html.cw-side-off #sidebar { display: none !important; } }
   </style>
   <script>try { if (localStorage.getItem('countwell-sidebar-hidden') === '1') document.documentElement.classList.add('cw-side-off'); } catch (e) {}</script>
-  {# The business's own colours (Settings → Business colours), in place of CountWell One's; printing keeps the light ones #}
+  {# The business's own colours (Settings → Business colours), in place of CountWellOne's; printing keeps the light ones #}
   {% set own_colors = business_colors(current_business) if current_business else None %}
   {% if own_colors %}
   <style id="cwColors">
@@ -37,12 +37,12 @@
             class="grid size-10 flex-none place-items-center rounded-lg text-white hover:bg-white/20 md:hidden [&_svg]:size-[22px]">{{ icon('menu') }}</button>
     {% set own_logo = logo_url(current_business) %}
     <a class="flex items-center gap-2.5 text-[15px] font-bold text-inherit no-underline" href="{{ url_for('home') }}">
-      {% if own_logo %}{# the business's own logo replaces CountWell One's (Settings → Logo) #}
+      {% if own_logo %}{# the business's own logo replaces CountWellOne's (Settings → Logo) #}
         <img class="h-[34px] max-w-[120px] rounded-md bg-white object-contain p-0.5" src="{{ own_logo }}" alt="{{ current_business.name }}"
              height="34" decoding="sync" fetchpriority="high">
       {% else %}
         <img class="size-[30px] rounded-lg ring-1 ring-white/40" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
-        <span class="max-md:hidden">CountWell One</span>
+        <span class="max-md:hidden">CountWellOne</span>
       {% endif %}
     </a>
     <span class="h-[22px] w-px flex-none bg-white/30 max-md:hidden"></span>
@@ -270,6 +270,26 @@
                 {% else %}
                   <span class="min-w-0 flex-1"><b>The currency isn't confirmed yet.</b>
                     <span class="text-muted">The first order, purchase or money entry fixes it as {{ current_business.currency }} for good. If that's wrong, ask your administrator to change it in Settings first.</span></span>
+                {% endif %}
+              </div>
+            {% endif %}
+            {% if zone_pending and request.blueprint != 'settings' %}
+              <div data-noprint class="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-warn/40 bg-warn-soft/60 px-4 py-3 text-[13px] [&>svg]:size-[18px] [&>svg]:flex-none [&>svg]:text-warn" data-zone-reminder>
+                {{ icon('clock') }}
+                {% if current_user.has_role('admin') %}
+                  <span class="min-w-0 flex-1"><b>{{ _('Set your business’s time zone.') }}</b>
+                    <span class="text-muted">{{ _('Every sale, purchase and report is dated in it. This computer says') }} <b data-zone-guess>{{ zone_name(current_user)|replace('_', ' ') }}</b>.</span></span>
+                  <form method="post" action="{{ url_for('settings.timezone') }}" class="contents" data-zone-form>
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="timezone" value="{{ zone_name(current_user) }}" data-zone-input>
+                    <button type="submit" class="btn btn-sm btn-pri">{{ icon('check') }}{{ _('Use it') }}</button>
+                  </form>
+                  <a href="{{ url_for('settings.index') }}#timezone" class="btn btn-sm">{{ _('Choose another') }}</a>
+                  <script>try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone;   // (the browser's, even before its cookie)
+                    if (z) { document.querySelector('[data-zone-input]').value = z; document.querySelector('[data-zone-guess]').textContent = z.replace(/_/g, ' '); } } catch (e) {}</script>
+                {% else %}
+                  <span class="min-w-0 flex-1"><b>{{ _('The business’s time zone isn’t set yet.') }}</b>
+                    <span class="text-muted">{{ _('Until your administrator sets it in Settings, this computer’s is used.') }}</span></span>
                 {% endif %}
               </div>
             {% endif %}

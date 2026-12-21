@@ -16,7 +16,7 @@ def _database_url():
     url = os.environ.get("DATABASE_URL") or os.environ.get("POSTGRES_URL")
     if not url:
         return "sqlite:///" + os.path.join(BASE_DIR, "instance", "countwell.db")
-    # Hosts hand out "postgres://" or "postgresql://"; CountWell One talks to PostgreSQL with psycopg 3, so name that driver.
+    # Hosts hand out "postgres://" or "postgresql://"; CountWellOne talks to PostgreSQL with psycopg 3, so name that driver.
     for old in ("postgres://", "postgresql://"):
         if url.startswith(old):
             url = "postgresql+psycopg://" + url[len(old):]
@@ -50,14 +50,14 @@ BUSINESS_CURRENCIES = {
 }
 IDLE_TIMEOUT = 60 * 60                  # seconds without activity before anyone (business, personal, platform) is signed out
 PERSONAL_INVITE_DAYS = 30               # how long the "choose your password" link of a new account (or an heir) works
-# Where each part of CountWell One lives on the site. The landing page (/), /about and the sign-in chooser (/signin) are shared.
+# Where each part of CountWellOne lives on the site. The landing page (/), /about and the sign-in chooser (/signin) are shared.
 BUSINESS_PREFIX = "/firm"               # a business: only the first sign-in step, /firm/login (which business?)
 # then everything is under the business's username (/kigaliretail/dashboard/); /firm/… links redirect there
 WORKSPACE_PREFIX = "/<biz:biz>"
 PERSONAL_PREFIX = "/private"            # CountWell Personal: the first sign-in step, /private/login, /private/forgot-password …
 # Once signed in, a person works under their own username (always with a dot): /jean.habimana/dashboard …
 PERSONAL_WORKSPACE = "/<person:person>"
-PLATFORM_PREFIX = "/altar"              # the platform (the people who run CountWell One): /altar/login, /altar/subscriptions …
+PLATFORM_PREFIX = "/altar"              # the platform (the people who run CountWellOne): /altar/login, /altar/subscriptions …
 
 
 class Config:
@@ -114,7 +114,7 @@ class Config:
     MAIL_USERNAME = os.environ.get("MAIL_USERNAME", "")
     MAIL_PASSWORD = os.environ.get("MAIL_PASSWORD", "")
     MAIL_FROM = os.environ.get("MAIL_FROM", "") or os.environ.get("MAIL_USERNAME", "")
-    MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "CountWell One")
+    MAIL_FROM_NAME = os.environ.get("MAIL_FROM_NAME", "CountWellOne")
     # Send in the background so pages don't wait for Gmail. Not on Vercel: work after the answer may be stopped.
     MAIL_ASYNC = not ON_VERCEL
     # Address of the app, for links in emails sent outside a page request (e.g. from `flask` commands)
@@ -124,7 +124,7 @@ class Config:
     # contact details, prices and social pages: set only in Platform → Settings, no defaults (empty: not shown /
     # "ask us")
     CONTACT_EMAIL = CONTACT_PHONE = CONTACT_ADDRESS = CONTACT_HOURS = ""
-    ABOUT_COMPANY = ""         # what Flora says about who made CountWell One (Platform → Settings; never in a file)
+    ABOUT_COMPANY = ""         # what Flora says about who made CountWellOne (Platform → Settings; never in a file)
     SOCIAL_FACEBOOK = SOCIAL_INSTAGRAM = SOCIAL_X = SOCIAL_LINKEDIN = SOCIAL_YOUTUBE = SOCIAL_TIKTOK = ""
     SUBSCRIPTION_CURRENCY = SUBSCRIPTION_MONTHLY_FEE = PERSONAL_SUBSCRIPTION_MONTHLY_FEE = ""
     DESKTOP_MONTHLY_FEE = OFFLINE_MONTHLY_FEE = BRANCH_MONTHLY_FEE = ""
@@ -158,7 +158,11 @@ class DevelopmentConfig(Config):
 class TestingConfig(Config):
     TESTING = True
     SECRET_KEY = "test-secret"
-    SQLALCHEMY_DATABASE_URI = "sqlite://"
+    # TEST_DATABASE_URL runs the tests on PostgreSQL, like production ({worker}: one database per pytest-xdist
+    # worker, e.g. postgresql+psycopg://postgres@/t{worker}?host=/tmp/pg&port=5544). Without it: SQLite in memory.
+    SQLALCHEMY_DATABASE_URI = (os.environ.get("TEST_DATABASE_URL", "")
+                               .replace("{worker}", str(int(os.environ.get("PYTEST_XDIST_WORKER", "gw0")[2:] or 0) + 1))
+                               or "sqlite://")
     FILE_STORE = "memory"                               # files go through the Blob code, kept in memory
     WTF_CSRF_ENABLED = False
     MAIL_SERVER = ""           # never really send: emails are kept in app.extensions["mail_outbox"]

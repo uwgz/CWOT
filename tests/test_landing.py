@@ -39,7 +39,7 @@ def test_shared_links_show_the_icon_and_a_short_description(client):
     from urllib.parse import urlparse
     assert client.get(urlparse(image).path).status_code == 200
     description = re.search(r'<meta property="og:description" content="([^"]+)"', page).group(1)
-    assert len(description) <= 160 and 'og:site_name" content="CountWell One"' in page
+    assert len(description) <= 160 and 'og:site_name" content="CountWellOne"' in page
 
 
 def test_the_pictures_are_screenshots_of_the_app_and_all_exist(client):
@@ -154,13 +154,13 @@ def test_the_windows_app_is_shown_on_a_windows_desktop(client):
 
 
 def test_sign_up_says_how_to_get_an_account(client):
-    """"Sign up" on the sign-in pages and the site: CountWell One creates every account, so the page says how to ask
+    """"Sign up" on the sign-in pages and the site: CountWellOne creates every account, so the page says how to ask
     (Contact page, WhatsApp, Flora) and what happens next."""
     for path, kind in (("/private/login", "personal"), ("/firm/login", None)):
         page = client.get(path).get_data(as_text=True)
         assert "Sign up" in page and "/signup" in page, path
     page = client.get("/signup?for=personal").get_data(as_text=True)
-    assert "Sign up for CountWell One" in page and "within 24 hours" in page
+    assert "Sign up for CountWellOne" in page and "within 24 hours" in page
     assert "/contact?about=start" in page and "/contact?about=personal" in page and 'data-open-assistant="account"' in page
     assert 'su-card su-on" id="personal"' in page
     home = client.get("/").get_data(as_text=True)

@@ -30,7 +30,7 @@ def test_no_internet_keeps_the_rates(app):
 
 def test_people_see_the_rates_of_their_own_currencies_and_can_report_one(app, client, person, signed_in):  # noqa: F811
     """Settings, the Dashboard and Accounts show the rates the totals use — only for the person's own currencies —
-    with a link that tells the CountWell One team when one looks wrong."""
+    with a link that tells the CountWellOne team when one looks wrong."""
     from app.extensions import db
     from app.models import PersonalAccount
     from app.models.personal.finance import AccountType

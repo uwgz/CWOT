@@ -19,7 +19,7 @@ from app.models.mixins import as_utc, utcnow
 from app.utils.mail import send_email
 
 SESSION_KEY = "login_code"
-NAMES = {"business": "CountWell Business", "personal": "CountWell Personal", "platform": "the CountWell One platform"}
+NAMES = {"business": "CountWell Business", "personal": "CountWell Personal", "platform": "the CountWellOne platform"}
 
 
 class LoginCodeError(ValueError):
@@ -44,7 +44,7 @@ def masked(email):
 def _email(kind, account, code):
     minutes = _cfg("LOGIN_CODE_MINUTES", 10)
     business = getattr(account, "business", None) if kind == "business" else None     # sent as the business
-    sender = business.name if business is not None else "CountWell One"
+    sender = business.name if business is not None else "CountWellOne"
     return send_email(account.email, f"Your {sender} sign-in code: {code}", wait=True, tone="security", business=business,
                       title="Your sign-in code",
                       intro=f"Someone entered the right password for your {sender if business is not None else NAMES[kind]} account. "

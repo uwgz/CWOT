@@ -67,12 +67,12 @@ def create(company, *, name, slug=None, address=None, phone=None):
         raise BranchError("Branches are created from the main business.")
     if not can_add(company):
         raise BranchError(f"{company.name} already has {limit(company)} branches, all it may have now. "
-                          "To add more, contact CountWell One.")
+                          "To add more, contact CountWellOne.")
     name, slug = _clean(name, slug, company)
     branch = Business(
         name=company.name, username=f"~{company.id}~{slug}", parent_id=company.id, branch_name=name, branch_slug=slug,
         currency=company.currency, currency_confirmed_at=company.currency_confirmed_at, timezone=company.timezone,
-        country=company.country, vat_registered=company.vat_registered, receipt_footer=company.receipt_footer,
+        country=company.country, vat_registered=company.vat_registered, tax_added=company.tax_added, receipt_footer=company.receipt_footer,
         tax_id=company.tax_id, contact_email=company.contact_email,
         contact_address=(address or "").strip()[:255] or None, contact_phone=(phone or "").strip()[:40] or None,
         is_active=True,

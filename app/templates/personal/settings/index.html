@@ -1,5 +1,5 @@
 {% extends "personal/_base.html" %}
-{% block title %}Settings - CountWell One{% endblock %}
+{% block title %}Settings{% endblock %}
 {% block title_short %}Settings{% endblock %}
 {% block body %}
     {# Initials for the photo placeholder, same rule as the sidebar: "Jean Habimana" -> "JH" #}
@@ -28,265 +28,91 @@
 
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
 
-        <!-- ================= Row 1 left: Profile photo ================= -->
-        <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Profile photo</h2>
-            <p class="text-sm text-slate-500 mb-6">Cropped to a square.</p>
-
-            <form id="photo-form" method="post" action="{{ url_for('personal.settings.upload_photo') }}" enctype="multipart/form-data"
-                  class="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-
-                <!-- Big round preview: click it to pick a photo -->
-                <label for="photo-input" class="group relative shrink-0 cursor-pointer rounded-full" title="Choose a photo">
-                    <span id="photo-preview"
-                          class="block w-32 h-32 rounded-full overflow-hidden ring-4 ring-white shadow-lg bg-gradient-to-br from-teal-600 to-cyan-800 text-white text-4xl font-semibold tracking-wide flex items-center justify-center select-none">
-                        {% if _photo %}
-                            <img src="{{ url_for('personal.settings.photo', v=(_photo.updated_at.timestamp()|int)) }}" alt="Your profile photo"
-                                 class="keep-colors w-full h-full object-cover">
-                        {% else %}
-                            {{ _initials }}
-                        {% endif %}
-                    </span>
-                    <!-- Hover overlay -->
-                    <span class="absolute inset-0 rounded-full bg-slate-900/50 text-white text-xs font-medium flex flex-col items-center justify-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                        Change
-                    </span>
-                    <!-- Camera badge -->
-                    <span class="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-teal-700 group-hover:bg-teal-800 text-white ring-4 ring-white shadow flex items-center justify-center transition-colors">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                    </span>
-                </label>
-
-                <div class="min-w-0 w-full text-center sm:text-left">
-                    <p class="text-sm font-semibold text-slate-900 truncate">{{ current_user.name }}</p>
-                    <p class="text-xs text-slate-400 mt-0.5">JPG, PNG or WebP. A square photo of your face works best.</p>
-                    <p id="photo-error" class="text-xs text-red-600 mt-2 empty:hidden" role="alert"></p>
-
-                    <div class="mt-4 flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                        <label for="photo-input"
-                               class="cursor-pointer inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg>
-                            Choose photo
-                        </label>
-                        {% if _photo %}
-                            <button type="submit" form="photo-remove-form"
-                                    class="inline-flex items-center gap-2 text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors">
-                                <i class="fa-regular fa-trash-can"></i> Remove
-                            </button>
-                        {% endif %}
-                    </div>
-
-                    <!-- Appears once a photo is picked -->
-                    <div id="photo-actions" hidden>
-                        <div class="mt-4 pt-4 border-t border-slate-100 flex items-center justify-center sm:justify-start gap-3">
-                            <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">Save photo</button>
-                            <button type="button" id="photo-cancel" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-3 py-2 transition-colors">Cancel</button>
-                        </div>
-                    </div>
+        {# Each part shows what is saved; Change opens a pop-up to edit it (as in a business's Settings) #}
+        {% macro head(title, sub, modal) %}
+            <div class="flex items-start justify-between gap-3 mb-5">
+                <div class="min-w-0">
+                    <h2 class="text-lg font-semibold text-slate-900 mb-1">{{ title }}</h2>
+                    <p class="text-sm text-slate-500">{{ sub }}</p>
                 </div>
+                <button type="button" data-open="{{ modal }}"
+                        class="shrink-0 inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-3.5 py-1.5 rounded-lg text-sm font-medium transition-colors">
+                    <i class="fa-solid fa-pen text-xs"></i> {{ _('Change') }}
+                </button>
+            </div>
+        {% endmacro %}
+        {% macro field(label, value, empty='—') %}
+            <div class="min-w-0"><dt class="text-xs font-semibold text-slate-500 mb-1">{{ label }}</dt>
+                <dd class="text-sm text-slate-900 truncate">{{ value if value else empty }}</dd></div>
+        {% endmacro %}
 
-                <input id="photo-input" type="file" name="photo" accept="image/png,image/jpeg,image/webp" class="sr-only">
-            </form>
-
-            <!-- The Remove button above submits this one -->
-            <form id="photo-remove-form" method="post" action="{{ url_for('personal.settings.remove_photo') }}"></form>
+        <!-- ================= Profile photo ================= -->
+        <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
+            {{ head(_('Profile photo'), _('Cropped to a square.'), 'photo-modal') }}
+            <div class="flex items-center gap-5">
+                <span class="block w-20 h-20 shrink-0 rounded-full overflow-hidden ring-4 ring-white shadow bg-gradient-to-br from-teal-600 to-cyan-800 text-white text-2xl font-semibold flex items-center justify-center select-none">
+                    {% if _photo %}<img src="{{ url_for('personal.settings.photo', v=(_photo.updated_at.timestamp()|int)) }}" alt="Your profile photo" class="keep-colors w-full h-full object-cover">
+                    {% else %}{{ _initials }}{% endif %}
+                </span>
+                <div class="min-w-0"><p class="text-sm font-semibold text-slate-900 truncate">{{ current_user.name }}</p>
+                    <p class="text-xs text-slate-400 mt-0.5">{{ _('A photo is set.') if _photo else _('No photo: your initials show.') }}</p></div>
+            </div>
         </section>
 
-        <!-- ================= Row 1 right: Your name ================= -->
+        <!-- ================= Your name ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Your name</h2>
-            <p class="text-sm text-slate-500 mb-5">Shown in the sidebar and the top bar.</p>
-
-            <form method="post" action="{{ url_for('personal.settings.name') }}" class="space-y-4 max-w-md">
-                <div>
-                    <label for="name" class="block text-xs font-semibold text-slate-700 mb-1.5">Full name</label>
-                    <input id="name" name="name" type="text" required maxlength="120" value="{{ current_user.name }}" autocomplete="name"
-                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                </div>
-
-                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Save name
-                    </button>
-                </div>
-            </form>
+            {{ head(_('Your name'), _('Shown in the sidebar and the top bar.'), 'name-modal') }}
+            <dl>{{ field(_('Full name'), current_user.name) }}</dl>
         </section>
 
-        <!-- ================= Row 2 left: Base currency ================= -->
+        <!-- ================= Base currency ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Base currency</h2>
-            <p class="text-sm text-slate-500 mb-5">Every amount is shown in it.</p>
-
-            <form method="post" action="{{ url_for('personal.settings.currency') }}" class="space-y-4 max-w-md">
-                <div>
-                    <label for="base" class="block text-xs font-semibold text-slate-700 mb-1.5">Currency</label>
-                    <select id="base" name="base" required
-                            class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                        {% for code in currencies %}
-                            <option value="{{ code }}" {{ 'selected' if code == base else '' }}>{{ code }}</option>
-                        {% endfor %}
-                    </select>
-                    <p class="text-xs text-slate-400 mt-1.5">Accounts, loans and properties stay in their own currencies and are shown converted. Your goals are converted to the new currency when you change it.</p>
-                </div>
-                {% include "personal/_rates.html" %}
-
-                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
-                    <button type="reset" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors">
-                        Reset
-                    </button>
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Save changes
-                    </button>
-                </div>
-            </form>
+            {{ head(_('Base currency'), _('Every amount is shown in it.'), 'currency-modal') }}
+            <dl class="mb-4">{{ field(_('Currency'), base) }}</dl>
+            {% include "personal/_rates.html" %}
         </section>
 
+        <!-- ================= Time zone ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Heir contact</h2>
-            <p class="text-sm text-slate-500 mb-5">Who we reach if your account stays unopened for 2 years.</p>
-
-            <form method="post" action="{{ url_for('personal.settings.heir') }}" class="space-y-4 max-w-md">
-                <div>
-                    <label for="heir-email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
-                    <input id="heir-email" name="heir_email" type="email" required maxlength="255"
-                        value="{{ heir.email }}" placeholder="enter an email" autocomplete="off"
-                        class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                </div>
-
-                <div>
-                    <label for="heir-phone" class="block text-xs font-semibold text-slate-700 mb-1.5">Phone</label>
-                    <div class="flex gap-2">
-                        <select id="heir-dial" name="heir_dial" required aria-label="Country code"
-                                class="w-40 shrink-0 px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                            {% for iso, name, dial in countries %}
-                                <option value="{{ dial }}" {{ 'selected' if dial == heir.dial else '' }}>{{ iso }} {{ dial }}</option>
-                            {% endfor %}
-                        </select>
-                        <input id="heir-phone" name="heir_phone" type="tel" inputmode="numeric" required
-                            minlength="6" maxlength="15" pattern="[0-9 ]{6,15}" value="{{ heir.phone }}"
-                            placeholder="788 123 456" autocomplete="off"
-                            class="min-w-0 flex-1 px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                    </div>
-                    <p class="text-xs text-slate-400 mt-1.5">Choose the country code, then enter the number without it.</p>
-                </div>
-
-                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Save heir contact
-                    </button>
-                </div>
-            </form>
+            {{ head(_('Time zone'), _('Your day is counted in it: what is due, upcoming or late.'), 'timezone-modal') }}
+            <dl>{{ field(_('Time zone'), (current_user.zone or 'UTC')|replace('_', ' ') ~ ('' if current_user.timezone_chosen else ' · ' ~ _('this browser’s'))) }}</dl>
         </section>
 
-        <!-- ================= Row 3 left: Password ================= -->
+        <!-- ================= Heir contact ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Password</h2>
-            <p class="text-sm text-slate-500 mb-5">Your current password first.</p>
-
-            <form method="post" action="{{ url_for('personal.settings.password') }}" class="space-y-4 max-w-md">
-                <div>
-                    <label for="pw-current" class="block text-xs font-semibold text-slate-700 mb-1.5">Current password</label>
-                    <input id="pw-current" placeholder="Current password" name="current" type="password" required maxlength="128" autocomplete="current-password"
-                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label for="pw-new" class="block text-xs font-semibold text-slate-700 mb-1.5">New password</label>
-                        <input id="pw-new" placeholder="New password" name="new" type="password" required minlength="8" maxlength="128" autocomplete="new-password"
-                               class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                    </div>
-                    <div>
-                        <label for="pw-confirm" class="block text-xs font-semibold text-slate-700 mb-1.5">Confirm new password</label>
-                        <input id="pw-confirm" placeholder="Confirm new password" name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password"
-                               class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                    </div>
-                </div>
-                <p class="text-xs text-slate-400">8 to 128 characters.</p>
-
-                <div class="flex items-center justify-end gap-3 pt-4 mt-2">
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Change password
-                    </button>
-                </div>
-            </form>
+            {{ head(_('Heir contact'), _('Who we reach if your account stays unopened for 2 years.'), 'heir-modal') }}
+            <dl class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {{ field(_('Email'), heir.email, _('Not set')) }}
+                {{ field(_('Phone'), (heir.dial ~ ' ' ~ heir.phone) if heir.phone else '', _('Not set')) }}
+            </dl>
         </section>
 
-        <!-- ================= Row 3 right: Your email ================= -->
+        <!-- ================= Password ================= -->
         <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
-            <h2 class="text-lg font-semibold text-slate-900 mb-1">Your email</h2>
-            <p class="text-sm text-slate-500 mb-5">The address you sign in with.</p>
+            {{ head(_('Password'), _('Your current password first.'), 'password-modal') }}
+            <dl>{{ field(_('Password'), '••••••••••') }}</dl>
+        </section>
 
-            <form method="post" action="{{ url_for('personal.settings.email') }}" class="space-y-4 max-w-md">
-                <div>
-                    <label for="email" class="block text-xs font-semibold text-slate-700 mb-1.5">Email</label>
-                    <input id="email" name="email" type="email" required maxlength="255" value="{{ current_user.email }}" autocomplete="email"
-                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                </div>
-                <div>
-                    <label for="email-password" class="block text-xs font-semibold text-slate-700 mb-1.5">Current password</label>
-                    <input id="email-password" placeholder="Current password" name="password" type="password" required maxlength="128" autocomplete="current-password"
-                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
-                    <p class="text-xs text-slate-400 mt-1.5">Needed to confirm it's you.</p>
-                </div>
-
-                <div class="flex items-center justify-end gap-3 pt-4 mt-6">
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Save email
-                    </button>
-                </div>
-            </form>
+        <!-- ================= Your email ================= -->
+        <section class="min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
+            {{ head(_('Your email'), _('The address you sign in with.'), 'email-modal') }}
+            <dl>{{ field(_('Email'), current_user.email) }}</dl>
         </section>
 
         <!-- ================= Transaction flags (full width) ================= -->
-        <section class="lg:col-span-2 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-            <div class="p-6 sm:p-8 pb-0 sm:pb-0">
-                <h2 class="text-lg font-semibold text-slate-900 mb-1">Transaction flags</h2>
-                <p class="text-sm text-slate-500 max-w-2xl">
-                    Choose how easily a transaction gets flagged on the Transactions page. Lower numbers flag more transactions.
-                </p>
-                <div class="flex flex-wrap items-center gap-2 mt-4">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 text-red-700">
-                        <i class="fa-solid fa-flag"></i> Red: unusually large expense, or sets your goal back
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-teal-50 text-teal-800">
-                        <i class="fa-solid fa-flag"></i> Blue: unusually large income, or moves you toward your goal
-                    </span>
-                </div>
+        <section class="lg:col-span-2 min-w-0 bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm">
+            {{ head(_('Transaction flags'), _('How easily a transaction gets flagged on Transactions. Lower numbers flag more.'), 'flags-modal') }}
+            <div class="flex flex-wrap items-center gap-2 mb-5">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 text-red-700">
+                    <i class="fa-solid fa-flag"></i> Red: unusually large expense, or sets your goal back
+                </span>
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-teal-50 text-teal-800">
+                    <i class="fa-solid fa-flag"></i> Blue: unusually large income, or moves you toward your goal
+                </span>
             </div>
-
-            <form method="post" action="{{ url_for('personal.settings.flags') }}">
-                <div class="p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-                    <!-- Group 1: size -->
-                    <div class="rounded-xl border border-slate-200 bg-white p-5">
-                        <h3 class="text-sm font-semibold text-slate-900">Unusual size</h3>
-                        <p class="text-xs text-slate-500 mt-0.5 mb-4">Flags that compare a transaction with your own habits.</p>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                            {% for f in flag_fields[:2] %}{{ flag_input(f) }}{% endfor %}
-                        </div>
-                    </div>
-
-                    <!-- Group 2: goal -->
-                    <div class="rounded-xl border border-slate-200 bg-white p-5">
-                        <h3 class="text-sm font-semibold text-slate-900">Goal impact</h3>
-                        <p class="text-xs text-slate-500 mt-0.5 mb-4">Only used while you have an active goal.</p>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-8">
-                            {% for f in flag_fields[2:] %}{{ flag_input(f) }}{% endfor %}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="flex items-center justify-end gap-3 px-6 sm:px-8 py-4 bg-white border-t border-slate-200">
-                    <button type="submit" name="reset" value="1" formnovalidate
-                            class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors">
-                        Reset to defaults
-                    </button>
-                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">
-                        Save changes
-                    </button>
-                </div>
-            </form>
+            <dl class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {% for f in flag_fields %}{{ field(f.label, f.value ~ f.unit) }}{% endfor %}
+            </dl>
         </section>
 
         <!-- ================= Billing: the CountWell Personal subscription ================= -->
@@ -319,7 +145,7 @@
 
                     <div class="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-600">
                         <b class="block text-slate-900 mb-1">How to pay</b>
-                        Pay the CountWell One team by mobile money, bank transfer or cash. You get a receipt by email.
+                        Pay the CountWellOne team by mobile money, bank transfer or cash. You get a receipt by email.
                         <span class="mt-2 flex flex-wrap gap-x-4 gap-y-1">
                             {% if billing.contact_phone %}<a class="font-medium text-teal-700 hover:underline" href="tel:{{ billing.contact_phone|replace(' ', '') }}">{{ billing.contact_phone }}</a>{% endif %}
                             <a class="font-medium text-teal-700 hover:underline" href="{{ url_for('site.contact', about='personal') }}">{{ _('Write to us') }}</a>
@@ -405,6 +231,184 @@
                             class="bg-red-600 hover:bg-red-700 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         Delete everything
                     </button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+    {# ===== The Change pop-ups ===== #}
+    <dialog id="photo-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Profile photo') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form id="photo-form" method="post" action="{{ url_for('personal.settings.upload_photo') }}" enctype="multipart/form-data"
+                  class="flex flex-col items-center gap-4 text-center">
+                <label for="photo-input" class="group relative shrink-0 cursor-pointer rounded-full" title="Choose a photo">
+                    <span id="photo-preview"
+                          class="block w-32 h-32 rounded-full overflow-hidden ring-4 ring-white shadow-lg bg-gradient-to-br from-teal-600 to-cyan-800 text-white text-4xl font-semibold tracking-wide flex items-center justify-center select-none">
+                        {% if _photo %}<img src="{{ url_for('personal.settings.photo', v=(_photo.updated_at.timestamp()|int)) }}" alt="Your profile photo" class="keep-colors w-full h-full object-cover">
+                        {% else %}{{ _initials }}{% endif %}
+                    </span>
+                    <span class="absolute bottom-0 right-0 w-9 h-9 rounded-full bg-teal-700 group-hover:bg-teal-800 text-white ring-4 ring-white shadow flex items-center justify-center transition-colors">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                    </span>
+                </label>
+                <p class="text-xs text-slate-400">JPG, PNG or WebP. A square photo of your face works best.</p>
+                <p id="photo-error" class="text-xs text-red-600 empty:hidden" role="alert"></p>
+                <input id="photo-input" type="file" name="photo" accept="image/png,image/jpeg,image/webp" class="sr-only">
+                <div class="flex w-full flex-wrap items-center justify-end gap-2 pt-2">
+                    {% if _photo %}<button type="submit" form="photo-remove-form" class="mr-auto inline-flex items-center gap-2 text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 px-3 py-2 rounded-lg transition-colors"><i class="fa-regular fa-trash-can"></i> {{ _('Remove') }}</button>{% endif %}
+                    <label for="photo-input" class="cursor-pointer inline-flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors">{{ _('Choose photo') }}</label>
+                    <span id="photo-actions" hidden><button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save photo') }}</button>
+                        <button type="button" id="photo-cancel" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-3 py-2 transition-colors">{{ _('Cancel') }}</button></span>
+                </div>
+            </form>
+            <form id="photo-remove-form" method="post" action="{{ url_for('personal.settings.remove_photo') }}"></form>
+        </div>
+    </dialog>
+    <dialog id="name-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Your name') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.name') }}" class="space-y-4">
+                <div><label for="name" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Full name') }}</label>
+                    <input id="name" name="name" type="text" required maxlength="120" value="{{ current_user.name }}" autocomplete="name" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save name') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="currency-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Base currency') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.currency') }}" class="space-y-4">
+                <div><label for="base" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Currency') }}</label>
+                    <select id="base" name="base" required class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all bg-white">
+                        {% for code in currencies %}<option value="{{ code }}" {{ 'selected' if code == base else '' }}>{{ code }}</option>{% endfor %}
+                    </select>
+                    <p class="text-xs text-slate-400 mt-1.5">Accounts, loans and properties stay in their own currencies and are shown converted. Your goals are converted to the new currency when you change it.</p></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save currency') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="timezone-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Time zone') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.timezone') }}" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div><label for="tz" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Time zone') }}</label>
+                    <select id="tz" name="timezone" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all bg-white">
+                        <option value="" {{ 'selected' if not current_user.timezone_chosen }}>{{ _('Automatic: this browser’s') }}{% if current_user.timezone %} ({{ current_user.timezone|replace('_', ' ') }}){% endif %}</option>
+                        {% for value, label in zones %}<option value="{{ value }}" {{ 'selected' if value == current_user.timezone_chosen }}>{{ label }}</option>{% endfor %}
+                    </select>
+                    <p class="text-xs text-slate-400 mt-1.5">{{ _('Automatic follows the computer or phone you use, also when you travel.') }}</p></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save time zone') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="heir-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Heir contact') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.heir') }}" class="space-y-4">
+                <div><label for="heir-email" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Email') }}</label>
+                    <input id="heir-email" name="heir_email" type="email" required maxlength="255" value="{{ heir.email }}" placeholder="enter an email" autocomplete="off" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></div>
+                <div><label for="heir-phone" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Phone') }}</label>
+                    <div class="flex gap-2">
+                        <select id="heir-dial" name="heir_dial" required aria-label="Country code" class="w-40 shrink-0 px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                            {% for iso, name, dial in countries %}<option value="{{ dial }}" {{ 'selected' if dial == heir.dial else '' }}>{{ iso }} {{ dial }}</option>{% endfor %}
+                        </select>
+                        <input id="heir-phone" name="heir_phone" type="tel" inputmode="numeric" required minlength="6" maxlength="15" pattern="[0-9 ]{6,15}" value="{{ heir.phone }}" placeholder="788 123 456" autocomplete="off" class="min-w-0 flex-1 px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    </div>
+                    <p class="text-xs text-slate-400 mt-1.5">Choose the country code, then enter the number without it.</p></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save heir contact') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="password-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Password') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.password') }}" class="space-y-4">
+                <div><label for="pw-current" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Current password') }}</label>
+                    <input id="pw-current" name="current" type="password" required maxlength="128" autocomplete="current-password" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></div>
+                <div><label for="pw-new" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('New password') }}</label>
+                    <input id="pw-new" name="new" type="password" required minlength="8" maxlength="128" autocomplete="new-password" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></div>
+                <div><label for="pw-confirm" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Confirm new password') }}</label>
+                    <input id="pw-confirm" name="confirm" type="password" required minlength="8" maxlength="128" autocomplete="new-password" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    <p class="text-xs text-slate-400 mt-1.5">8 to 128 characters.</p></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Change password') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="email-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Your email') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.email') }}" class="space-y-4">
+                <div><label for="email" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Email') }}</label>
+                    <input id="email" name="email" type="email" required maxlength="255" value="{{ current_user.email }}" autocomplete="email" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all"></div>
+                <div><label for="email-password" class="block text-xs font-semibold text-slate-700 mb-1.5">{{ _('Current password') }}</label>
+                    <input id="email-password" name="password" type="password" required maxlength="128" autocomplete="current-password" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent transition-all">
+                    <p class="text-xs text-slate-400 mt-1.5">Needed to confirm it's you.</p></div>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save email') }}</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+    <dialog id="flags-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl p-6 sm:p-7 relative border border-slate-100 max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <h2 class="text-lg font-bold text-slate-900">{{ _('Transaction flags') }}</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.settings.flags') }}" class="space-y-5">
+                <div class="rounded-xl border border-slate-200 bg-white p-5">
+                    <h3 class="text-sm font-semibold text-slate-900">Unusual size</h3>
+                    <p class="text-xs text-slate-500 mt-0.5 mb-4">Flags that compare a transaction with your own habits.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">{% for f in flag_fields[:2] %}{{ flag_input(f) }}{% endfor %}</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 bg-white p-5">
+                    <h3 class="text-sm font-semibold text-slate-900">Goal impact</h3>
+                    <p class="text-xs text-slate-500 mt-0.5 mb-4">Only used while you have an active goal.</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">{% for f in flag_fields[2:] %}{{ flag_input(f) }}{% endfor %}</div>
+                </div>
+                <div class="flex items-center justify-end gap-3 pt-1">
+                    <button type="submit" name="reset" value="1" formnovalidate class="mr-auto text-sm font-medium text-slate-600 hover:text-slate-900 px-2 py-2 transition-colors">{{ _('Reset to defaults') }}</button>
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>{{ _('Cancel') }}</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">{{ _('Save flags') }}</button>
                 </div>
             </form>
         </div>

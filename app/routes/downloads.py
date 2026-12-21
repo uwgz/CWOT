@@ -57,7 +57,7 @@ def _github(path, raw=False):
     req = urllib.request.Request(f"https://api.github.com/repos/{repo}{path}", headers={
         "Authorization": f"Bearer {token}", "X-GitHub-Api-Version": "2022-11-28",
         "Accept": "application/octet-stream" if raw else "application/vnd.github+json",
-        "User-Agent": "CountWell-One"})
+        "User-Agent": "CountWellOne"})
 
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):  # noqa: D401 - keep GitHub's redirect for the caller
@@ -152,7 +152,7 @@ def _page(problem=None):
             rel = releases()[0] if releases() else None
             latest = {"version": (rel.get("tag_name") or "").lstrip("v"), "date": (rel.get("published_at") or "")[:10]} if rel else None
             if rel is None:
-                problem = "No version is published yet. Try again later, or ask CountWell One."
+                problem = "No version is published yet. Try again later, or ask CountWellOne."
         except HTTPException as e:
             problem = e.description
         except Exception:  # noqa: BLE001
@@ -176,7 +176,7 @@ def file(kind):
     except HTTPException as e:                             # GitHub not set up or not answering: say so on the page
         return _page(problem=e.description), 503
     if asset is None:
-        return _page(problem="That installer isn't published yet. Try again later, or ask CountWell One."), 404
+        return _page(problem="That installer isn't published yet. Try again later, or ask CountWellOne."), 404
     seat = desktop_seats.seat_of(user)
     seat.uses, seat.last_used_at = (seat.uses or 0) + 1, utcnow()     # how often it was downloaded
     db.session.commit()
@@ -200,7 +200,7 @@ def updates(name):
     if name.endswith(".json") or name == "RELEASES":
         # the list of versions: small, given here (fetched from GitHub's address when it sent one)
         if location:
-            with urllib.request.urlopen(urllib.request.Request(location, headers={"User-Agent": "CountWell-One"}),
+            with urllib.request.urlopen(urllib.request.Request(location, headers={"User-Agent": "CountWellOne"}),
                                         timeout=20) as res:
                 body = res.read()
         return Response(body, mimetype="application/json" if name.endswith(".json") else "text/plain",

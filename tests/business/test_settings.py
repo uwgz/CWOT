@@ -91,7 +91,7 @@ def test_only_administrators_choose_the_business_colours(client, make_user, sign
     client.post("/kigaliretail/settings/colors", data=colors)
     business = db.session.get(Business, admin.business_id)
     assert (business.bar_color, business.color_primary, business.color_second, business.color_third) == \
-        ("#1f5135", "#14213d", "#f26b1d", None)                                            # empty = CountWell One's
+        ("#1f5135", "#14213d", "#f26b1d", None)                                            # empty = CountWellOne's
     page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
     assert 'id="cwColors"' in page and "--c-bar: #1f5135;" in page and "--c-brand: #14213d;" in page
     assert "--c-brand2: #f26b1d;" in page and "--c-brand3: #0d9488;" in page
@@ -147,7 +147,7 @@ def test_a_shared_business_address_shows_the_business(client, make_user, sign_in
     assert db.session.get(Business, admin.business_id).share_text == "Building materials in Kigali."
     client.post("/firm/logout")
     assert "Building materials in Kigali." in client.get("/kigaliretail/login/").get_data(as_text=True)
-    assert "og:site_name\" content=\"CountWell One\"" in client.get("/").get_data(as_text=True)      # the platform's own
+    assert "og:site_name\" content=\"CountWellOne\"" in client.get("/").get_data(as_text=True)      # the platform's own
 
 
 def test_switched_off_businesses_have_no_preview_picture(client, make_user):

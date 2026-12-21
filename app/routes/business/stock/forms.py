@@ -1,10 +1,10 @@
-from datetime import date
 
 from flask_wtf import FlaskForm
 from wtforms import DateField, DecimalField, HiddenField, IntegerField, StringField
 from wtforms.validators import DataRequired, InputRequired, Length, NumberRange, Optional, ValidationError
 
 from app.utils.forms import MoneyField
+from app.utils.timezones import business_today
 
 
 def _strip(value):
@@ -12,7 +12,7 @@ def _strip(value):
 
 
 def _not_future(form, field):
-    if field.data and field.data > date.today():
+    if field.data and field.data > business_today():
         raise ValidationError("The date can't be in the future")
 
 
@@ -24,7 +24,7 @@ class BuyStockForm(FlaskForm):
     name = StringField("Product name", filters=[_strip], validators=[Optional(), Length(max=120)])
     quantity = IntegerField("Quantity", default=1, validators=[InputRequired("Enter a quantity"), NumberRange(min=1, message="Enter a quantity")])
     unit_cost = MoneyField("Cost per item", validators=[InputRequired("Enter the cost"), NumberRange(min=1, message="Enter the cost")])
-    purchased_on = DateField("Date", default=date.today, validators=[DataRequired("Pick a date"), _not_future])
+    purchased_on = DateField("Date", default=lambda: business_today(), validators=[DataRequired("Pick a date"), _not_future])
     notes = StringField("Notes", filters=[_strip], validators=[DataRequired("Add a note, e.g. supplier or how it was paid"), Length(max=200)])
 
     def validate(self, extra_validators=None):

@@ -1,6 +1,14 @@
 {% extends "business/base.html" %}
 {% from "_form.html" import one_field_modal %}
 {% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation, period_menu, unseen_button %}
+{% macro type_filter(attrs='', chosen='') -%}
+{# a product type list for filtering (Settings → Receipts and tax: the types) #}
+<select class="input h-[34px] w-auto max-w-[200px] py-0 text-[13px]" aria-label="{{ _('Product type') }}" {{ attrs|safe }}>
+  <option value="">{{ _('All types') }}</option>
+  {% for t in product_types %}<option value="{{ t.id }}" {{ 'selected' if chosen == t.id|string }}>{{ t.name }}</option>{% endfor %}
+  <option value="none" {{ 'selected' if chosen == 'none' }}>{{ _('No type') }}</option>
+</select>
+{%- endmacro %}
 {# ⋮ › Description: anyone writes the first one, only administrators change it (one per product: every line of the SKU) #}
 {% macro description_button(p, purchase=none) -%}
 <button type="button" class="icon-btn" data-open-modal="descriptionModal" data-menu-label="{{ _('Description') }}"
@@ -65,12 +73,17 @@
   </div>
   {% endif %}
   <div class="card {{ span.s8 }}">
-    {% call card_head('Your current stock') %}{{ filterbox('stockItems', 'Search item, SKU, place…', 'Search your current stock') }}{% endcall %}
+    {% call card_head('Your current stock') %}
+      <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
+        {{ filterbox('stockItems', 'Search item, SKU, place…', 'Search your current stock') }}
+        {% if product_types %}{{ type_filter(attrs='data-filter-type="stockItems"') }}{% endif %}
+      </div>
+    {% endcall %}
     <div class="tbl"><table>
       <thead><tr><th>Item</th><th class="num" data-tip="{{ _('Quantity of preference') }}">In stock (QoP)</th><th>Where</th><th class="num" data-tip="{{ _('What one item cost, on average: the cost used for profit and the stock value') }}">{{ _('Avg. cost') }}</th><th class="num">Sells at</th><th></th></tr></thead>
       <tbody data-more="stock" id="stockItems" data-filter-none="{{ _('No item matches.') }}">
       {% for p in products %}
-        <tr data-more-item data-tip="{{ p.name }} · {{ p.sku }} · stock value {{ p.stock_value|amount }} {{ cur }}">
+        <tr data-more-item data-type="{{ p.type_id or 'none' }}" data-tip="{{ p.name }} · {{ p.sku }}{% if p.type %} · {{ p.type.name }}{% endif %} · stock value {{ p.stock_value|amount }} {{ cur }}">
           <td><b>{{ p.base_name }}</b>{% if p.variant %} <b class="text-brand">{{ p.variant }}</b>{% endif %}{% if p.made %} <span class="rounded-full bg-brand-soft px-1.5 py-px align-middle text-[10px] font-semibold text-brand" data-tip="{{ _('Made here (Manufacture), not bought') }}">{{ _('Made') }}</span>{% endif %}{% if p.description %} <span class="inline-block align-middle text-faint [&_svg]:size-3.5" data-tip="{{ p.description|truncate(200) }}">{{ icon('note') }}</span>{% endif %}<br><span class="{{ sku }}">{{ p.sku }}</span></td>
           <td class="num">{{ p.quantity|money }}{% if p.is_low %} <span class="ml-1">{{ badge('Low', 'low') }}</span>{% endif %}</td>
           <td>{% set where = p.where %}
@@ -86,6 +99,8 @@
             {# what the line is, at the top of ⋮: its status and (for those who can't change it) its minimum #}
             <button type="button" disabled data-menu-state data-menu-label="{{ _('Status') }}: {{ _('Low') if p.is_low else _('OK') }}">{{ icon('warn' if p.is_low else 'check') }}</button>
             {% if not is_admin %}<button type="button" disabled data-menu-state data-menu-label="{{ _('Minimum') }}: {{ p.min_level|money }}">{{ icon('low') }}</button>{% endif %}
+            {# ⋮ › Product: what the product is (description, history, code, photos, name), in one submenu #}
+            <div data-submenu="{{ _('Product') }}" class="contents"><span class="menu-icon hidden">{{ icon('box') }}</span>
             {{ description_button(p) }}
             <button type="button" class="icon-btn" data-open-modal="historyModal" data-menu-label="{{ _('History') }}"
                     data-history="{{ url_for('stock.product_history', ref=p.ref) }}" data-history-title="{{ _('History') }} · {{ p.name }} ({{ p.sku }})">{{ icon('history') }}</button>
@@ -106,14 +121,18 @@
             {% if is_admin %}<button type="button" class="icon-btn" data-open-modal="renameModal" data-menu-label="{{ _('Rename item') }}"
                     data-edit-url="{{ url_for('stock.rename_product', ref=p.ref) }}" data-edit-value="{{ p.base_name }}" data-rename-variant="{{ p.variant or '' }}"
                     data-edit-label="SKU {{ p.sku }}">{{ icon('rename') }}</button>{% endif %}
+            </div>
             {% if can_move and p.quantity %}<button type="button" class="btn btn-sm" data-open-modal="moveModal" data-move-product="{{ p.id }}" data-menu-label="{{ _('Move') }}">{{ icon('arrow') }}Move</button>{% endif %}
             {% if can_manage and not p.made %}<button type="button" class="btn btn-sm" data-open-modal="buyModal" data-buy-product="{{ p.id }}" data-menu-label="{{ _('Buy') }}">{{ icon('cart') }}Buy</button>{% endif %}
+            {# ⋮ › Sell: a new order with this item on its first line (Orders); how many is typed there #}
+            {% if p.quantity > 0 %}<a href="{{ url_for('sales.index', sell=p.id) }}" class="btn btn-sm" data-menu-label="{{ _('Sell') }}">{{ icon('receipt') }}{{ _('Sell') }}</a>
+            {% else %}<button type="button" disabled data-menu-label="{{ _('Sell') }} · {{ _('none in stock') }}">{{ icon('receipt') }}</button>{% endif %}
             {% if is_admin %}
             {# a made product's price was chosen when it was made (Make, step 4): fixed, another price is a twin #}
             {% if p.made %}<button type="button" disabled data-menu-label="{{ _('Price') }}: {{ p.selling_price|amount }} · {{ _('set in Make') }}">{{ icon('lock') }}</button>
             {% else %}<button type="button" class="btn btn-sm" data-open-modal="priceModal" data-menu-label="{{ _('Price') }}"
                     data-price='{{ {"action": url_for("stock.set_price", ref=p.ref), "name": p.name, "sku": p.sku,
-                                    "cost": p.unit_cost|major, "price": p.selling_price|major, "tax": p.tax_rate_id or ""}|tojson }}'>{{ icon('cash') }}Price</button>{% endif %}
+                                    "cost": p.unit_cost|major, "price": p.selling_price|major, "tax": p.tax_rate_id or "", "type": p.type_id or ""}|tojson }}'>{{ icon('cash') }}Price</button>{% endif %}
             <button type="button" class="btn btn-sm" data-open-modal="minModal" data-edit-url="{{ url_for('stock.set_minimum', ref=p.ref) }}"
                     data-edit-value="{{ p.min_level }}" data-edit-label="{{ p.name }} · {{ p.sku }} · {{ p.quantity|money }} in stock" data-menu-label="{{ _('Minimum') }}: {{ p.min_level|money }}">{{ icon('warn') }}Min</button>
             {% if p.id in deletable %}
@@ -151,7 +170,6 @@
   <div class="card scroll-mt-24 {{ span.s8 }}" id="locations">
     {% call card_head('Locations') %}
       <div class="flex flex-wrap items-center justify-end gap-2">
-      <button type="button" class="btn btn-sm" data-open-modal="labelsModal" data-tip="{{ _('Stickers with every location’s name, to print') }}">{{ icon('print') }}Print labels</button>
       {% if places_total > 10 %}
       <form method="get" action="{{ url_for('stock.index') }}#locations" role="search"
             class="flex h-[34px] w-[200px] items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand max-sm:w-full [&_svg]:size-4">
@@ -160,7 +178,15 @@
         <input name="where" value="{{ where }}" placeholder="{{ _('Search locations…') }}" aria-label="{{ _('Search locations') }}" class="min-w-0 flex-1 bg-transparent text-ink outline-none">
       </form>
       {% endif %}
-      {% if can_place %}<button type="button" class="btn btn-sm" data-open-modal="locationModal" data-location='{"id": "", "name": ""}'>{{ icon('plus') }}Add location</button>{% endif %}
+      {# ≡ More: 3D view only on large screens (the view needs the room) #}
+      <details class="relative" data-more-menu>
+        <summary class="btn btn-sm cursor-pointer list-none [&::-webkit-details-marker]:hidden" aria-label="{{ _('More') }}" data-tip="{{ _('More') }}">{{ icon('menu') }}</summary>
+        <div class="absolute right-0 z-80 mt-2 w-52 rounded-xl border border-line bg-surface p-1 shadow-pop">
+          <button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted" data-open-modal="labelsModal">{{ icon('print') }}{{ _('Print labels') }}</button>
+          {% if can_place %}<button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted" data-open-modal="locationModal" data-location='{"id": "", "name": ""}'>{{ icon('plus') }}{{ _('Add location') }}</button>{% endif %}
+          <button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted max-lg:hidden" data-open-modal="shelvesModal" data-shelves="{{ url_for('stock.shelves') }}">{{ icon('box') }}{{ _('3D view') }}</button>
+        </div>
+      </details>
       </div>
     {% endcall %}
     <p class="{{ hint }} mb-3">Name them the way your shop is laid out. Bought stock arrives in {{ hallway.name }}; an order takes from
@@ -192,8 +218,14 @@
   <div class="card scroll-mt-24 {{ span.s12 }}" id="purchases">
     {% call card_head('Purchases') %}
       <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period, 'seen': 'no' if unseen else none}) }}
-        {% if is_admin %}{{ unseen_button(url_for('stock.index', seen=none if unseen else 'no', period=period, q=query_text or none) ~ '#purchases', unseen, unseen_count) }}{% endif %}
+        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period, 'seen': 'no' if unseen else none, 'type': type_chosen}) }}
+        {% if product_types %}
+        <form method="get" action="{{ url_for('stock.index') }}#purchases">
+          {% for k, v in {'q': query_text, 'period': period, 'seen': 'no' if unseen else none}.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+          {{ type_filter(attrs='name="type" onchange="this.form.submit()"', chosen=type_chosen) }}
+        </form>
+        {% endif %}
+        {% if is_admin %}{{ unseen_button(url_for('stock.index', seen=none if unseen else 'no', period=period, q=query_text or none, type=type_chosen or none) ~ '#purchases', unseen, unseen_count) }}{% endif %}
       </div>
     {% endcall %}
     {% if purchases %}
@@ -261,6 +293,7 @@
 {% if can_move %}{% include "business/stock/_move_modal.html" %}{% endif %}
 {% if can_place %}{% include "business/stock/_location_modal.html" %}{% endif %}
 {% include "business/stock/_labels_modal.html" %}
+{% include "business/stock/_shelves_modal.html" %}
 {% include "business/stock/_photos_modal.html" %}
 {% include "business/stock/_purchase_return_modal.html" %}
 {% include "business/_history_modal.html" %}

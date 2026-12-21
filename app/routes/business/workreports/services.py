@@ -43,12 +43,14 @@ def ensure_defaults(business):
     mark = f"workreports:{business.id}"
     if db.session.get(SchemaMark, mark) is not None:
         return False
-    for f in DEFAULT_FORMS:
-        db.session.add(WorkReportForm(business_id=business.id, code=_code(WorkReportForm), title=f["title"],
-                                      frequency=f["frequency"], days=list(f["days"]),
-                                      questions=[dict(q) for q in f["questions"]], everyone=True))
-    db.session.add(SchemaMark(name=mark))
-    db.session.flush()
+    from app.utils import live
+
+    with live.quietly():                     # (set up by the app, not a change anyone made)
+        for f in DEFAULT_FORMS:
+            db.session.add(WorkReportForm(business_id=business.id, code=_code(WorkReportForm), title=f["title"],
+                                          frequency=f["frequency"], days=list(f["days"]),
+                                          questions=[dict(q) for q in f["questions"]], everyone=True))
+        db.session.add(SchemaMark(name=mark))
     return True
 
 
@@ -74,8 +76,23 @@ def forms_for(user):
     return [f for f in forms if f.everyone or any(p.id == user.id for p in f.people)]
 
 
-def clean_form(business_id, *, title, frequency, days, everyone, people_ids, questions):
-    """Checked values for a form (raises ReportError with what to fix)."""
+# A report is made in steps (pop-ups on the Work reports page): 1 the name and the days it is due (it is then a
+# draft: nobody fills it), 2 who fills it, 3 the questions; saving the last one turns it on.
+STEPS = (("details", "Name and days"), ("who", "Who fills it"), ("questions", "Questions"))
+
+
+def steps(form):
+    """[{key, n, label, done}] (all done once the report is made)."""
+    keys = [k for k, _ in STEPS]
+    upto = keys.index(form.draft) if form.draft in keys else len(keys)
+    return [{"key": k, "n": n, "label": label, "done": n - 1 < upto} for n, (k, label) in enumerate(STEPS, 1)]
+
+
+def next_step(form):
+    return next((s for s in steps(form) if not s["done"]), None)
+
+
+def clean_details(title, frequency, days):
     title = " ".join((title or "").split())[:120]
     if not title:
         raise ReportError("Give the report a name, e.g. Daily report.")
@@ -84,33 +101,69 @@ def clean_form(business_id, *, title, frequency, days, everyone, people_ids, que
     days = sorted({int(d) for d in days if str(d).isdigit() and 0 <= int(d) <= 6})
     if not days:
         raise ReportError("Choose the day it is due." if frequency == "weekly" else "Choose at least one day.")
-    if frequency == "weekly":
-        days = days[:1]
+    return title, frequency, days[:1] if frequency == "weekly" else days
+
+
+def clean_people(business_id, everyone, people_ids):
+    """[] for everyone, or the people chosen (who can fill reports)."""
+    if everyone:
+        return []
+    wanted = {int(i) for i in people_ids if str(i).isdigit()}
+    people = [u for u in for_business(User, business_id).filter(User.id.in_(wanted)) if fills_reports(u)]
+    if not people:
+        raise ReportError("Choose who fills this report.")
+    return people
+
+
+def clean_report_questions(questions):
     try:
         questions = clean_questions(questions)
     except SurveyError as e:
         raise ReportError(str(e)) from e
     if any(q["kind"] not in KINDS for q in questions):
         raise ReportError("Reports take short or long answers, numbers and choices.")
-    people = []
-    if not everyone:
-        wanted = {int(i) for i in people_ids if str(i).isdigit()}
-        people = [u for u in for_business(User, business_id).filter(User.id.in_(wanted)) if fills_reports(u)]
-        if not people:
-            raise ReportError("Choose who fills this report.")
-    return {"title": title, "frequency": frequency, "days": days, "questions": questions, "everyone": bool(everyone),
-            "people": people}
+    return questions
 
 
-def save_form(user, form, values):
-    """Create (form None) or change a form. Returns it."""
-    if form is None:
-        form = WorkReportForm(business_id=user.business_id, code=_code(WorkReportForm), created_by_name=user.full_name)
-        db.session.add(form)
-    form.title, form.frequency, form.days = values["title"], values["frequency"], values["days"]
-    form.questions, form.everyone = values["questions"], values["everyone"]
-    form.people = values["people"]
+def start(user, title, frequency, days):
+    """Step 1: a draft (off: nobody fills it or gets reminders), for everyone except administrators."""
+    title, frequency, days = clean_details(title, frequency, days)
+    form = WorkReportForm(business_id=user.business_id, code=_code(WorkReportForm), created_by_name=user.full_name,
+                          title=title, frequency=frequency, days=days, questions=[], everyone=True,
+                          is_active=False, draft="who")
+    db.session.add(form)
     return form
+
+
+def save_step(form, step, posted):
+    """One step (posted: the pop-up's fields). True when it made the report (the last step of a draft)."""
+    if step == "details":
+        form.title, form.frequency, form.days = clean_details(posted.get("title"), posted.get("frequency"),
+                                                              posted.getlist("days"))
+    elif step == "who":
+        everyone = posted.get("who") != "chosen"
+        form.people, form.everyone = clean_people(form.business_id, everyone, posted.getlist("people")), everyone
+    elif step == "questions":
+        form.questions = clean_report_questions(json_list(posted.get("questions")))
+    else:
+        raise ReportError("There is no such step.")
+    if form.draft != step:
+        return False
+    keys = [k for k, _ in STEPS]
+    form.draft = keys[keys.index(step) + 1] if step != keys[-1] else None
+    if form.draft is None:
+        form.is_active = True
+        return True
+    return False
+
+
+def json_list(text):
+    import json
+    try:
+        value = json.loads(text or "[]")
+    except ValueError:
+        return None
+    return value
 
 
 # ------------------------------------------------------------------ one person's report
@@ -275,8 +328,7 @@ def maybe_send_reminders(app, now=None):
     from app.utils.timezones import DEFAULT, zone
 
     try:
-        names = {n for (n,) in db.session.query(User.timezone).distinct() if n}
-        names |= {n for (n,) in db.session.query(Business.timezone).distinct() if n} | {DEFAULT}
+        names = {n for (n,) in db.session.query(Business.timezone).distinct() if n} | {DEFAULT}
         if not any(now.astimezone(zone(n)).hour >= REMIND_HOUR for n in names):
             return 0
         return send_reminders(now)

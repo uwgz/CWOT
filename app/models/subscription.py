@@ -85,10 +85,6 @@ class SubscriptionPayment(PaymentPeriod, TimestampMixin, db.Model):
     def payer_name(self):
         return self.business.name
 
-    @property
-    def payer_ref(self):
-        return self.business.username
-
 
 class PersonalSubscriptionPayment(PaymentPeriod, TimestampMixin, db.Model):
     """A CountWell Personal account holder paid for one or more months (same rules as a business)."""
@@ -122,10 +118,6 @@ class PersonalSubscriptionPayment(PaymentPeriod, TimestampMixin, db.Model):
     @property
     def payer_name(self):
         return self.person.name if self.person is not None else (self.person_name or "Deleted account")
-
-    @property
-    def payer_ref(self):
-        return f"p{self.personal_user_id}" if self.personal_user_id else None
 
 
 class PlatformNotification(TimestampMixin, db.Model):

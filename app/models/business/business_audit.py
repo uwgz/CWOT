@@ -63,7 +63,7 @@ class BusinessAudit(TenantMixin, TimestampMixin, db.Model):
     title = db.Column(db.String(120), nullable=False)
     note = db.Column(db.String(600))                              # instructions for the auditor
     token = db.Column(db.String(16), nullable=False, unique=True, index=True)
-    status = db.Column(db.String(10), nullable=False, default="open", index=True)   # open | submitted | closed
+    status = db.Column(db.String(10), nullable=False, default="open", index=True)   # draft | open | submitted | closed
     blind = db.Column(db.Boolean, nullable=False, default=True)  # the auditor does not see the expected quantities
     sections = db.Column(db.JSON, nullable=False, default=list)
     expected = db.Column(db.JSON, nullable=False, default=dict)
@@ -81,6 +81,8 @@ class BusinessAudit(TenantMixin, TimestampMixin, db.Model):
     signature = db.deferred(db.Column(StoredFile("audits/signatures", "image/png")))   # PNG, drawn on the screen (Blob)
     applied_at = db.Column(db.DateTime(timezone=True))            # stock was set to the counted quantities
     applied_by_name = db.Column(db.String(160))
+    reviewed_at = db.Column(db.DateTime(timezone=True))           # an administrator read the sent audit (Mark as reviewed)
+    reviewed_by_name = db.Column(db.String(160))
 
     business = db.relationship("Business")
     photos = db.relationship("BusinessAuditPhoto", back_populates="audit", cascade="all, delete-orphan",

@@ -30,7 +30,7 @@ def test_a_manager_uploads_the_logo_and_everyone_sees_it(client, make_user, sign
     stored = Image.open(BytesIO(business.logo))
     assert stored.format == "PNG" and max(stored.size) <= 600           # made small
     page = client.get("/kigaliretail/stock/").get_data(as_text=True)
-    assert "/media/logo/kigaliretail.png?v=1" in page                     # in the title bar, instead of CountWell One's
+    assert "/media/logo/kigaliretail.png?v=1" in page                     # in the title bar, instead of CountWellOne's
     client.post("/firm/logout")
     res = client.get("/media/logo/kigaliretail.png?v=1")                  # public: the sign-in page shows it
     assert res.status_code == 200 and res.mimetype == "image/png" and "immutable" in res.headers["Cache-Control"]

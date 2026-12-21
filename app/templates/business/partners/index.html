@@ -1,56 +1,52 @@
 {% extends "business/base.html" %}
 {% from "_ui.html" import page_head, empty_state, searchbox, hint, delete_with_confirmation %}
 {% block content %}
-{% call page_head('Partners', _('Customers, suppliers and everyone the business works with')) %}
-  {% if can_edit_partners %}<button type="button" class="btn btn-pri" data-open-modal="partnerModal" data-partner-new>{{ icon('plus') }}{{ _('New partner') }}</button>{% endif %}
+{% call page_head('Customers', _('The customers you know by name: they may pay part of an order later')) %}
+    {% if can_edit_partners %}<button type="button" class="btn btn-pri" data-open-modal="partnerModal" data-partner-new>{{ icon('plus') }}{{ _('New customer') }}</button>{% endif %}
 {% endcall %}
 
 <div class="card">
-  <div class="mb-3 flex flex-wrap items-center gap-2">
-    {% set chip = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-semibold no-underline' %}
-    <a href="{{ url_for('partners.index', q=q or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if not kind else 'border-line text-muted hover:text-ink' }}">{{ _('All') }} · {{ total }}</a>
-    {% for k, (ic, colour) in partner_types.items() %}
-      <a href="{{ url_for('partners.index', kind=k, q=q or none) }}" class="{{ chip }} {{ 'border-ink bg-ink text-surface' if kind == k else 'border-line text-muted hover:text-ink' }}">
-        <span class="size-2 rounded-full" style="background:{{ colour }}"></span>{{ _(k) }}</a>
-    {% endfor %}
-    <div class="ml-auto">{{ searchbox(q, 'Search name, phone, email, address…', 'Search partners', hidden={'kind': kind}) }}</div>
-  </div>
+    <div class="mb-3 flex flex-wrap items-center gap-2">
+        <span class="text-[13px] text-muted">{{ _m('{n} customers', n=total) }}{% if owed %} · {{ _('they owe') }} <b class="text-bad">{{ owed|amount }} {{ current_business.currency }}</b>{% endif %}</span>
+        <div class="ml-auto">{{ searchbox(q, 'Search name, phone, email, address…', 'Search customers') }}</div>
+    </div>
 
-  {% if partners %}
-  <div class="tbl"><table>
-    <thead><tr><th>{{ _('Name') }}</th><th>{{ _('Type') }}</th><th>{{ _('Phone') }}</th><th>{{ _('Email') }}</th><th>{{ _('Address') }}</th>
-               <th class="num">{{ _('Orders') }}</th><th>{{ _('Last order') }}</th><th></th></tr></thead>
-    <tbody>
-    {% for pt in partners %}
-      {% set n, last = orders.get(pt.id, (0, none)) %}
-      <tr {% if pt.note %}data-tip="{{ pt.note }}"{% endif %}>
-        <td><span class="flex items-center gap-2.5">
-          <span class="grid size-8 shrink-0 place-items-center rounded-[9px] [&_svg]:size-4" style="background:{{ pt.color }}1f;color:{{ pt.color }}">{{ icon(pt.icon) }}</span>
-          <b>{{ pt.name }}</b></span></td>
-        <td class="text-muted">{{ _(pt.kind) }}</td>
-        <td>{% if pt.phone %}<a href="tel:{{ pt.phone|replace(' ', '') }}" class="no-underline hover:underline">{{ pt.phone }}</a>{% else %}<span class="text-faint">—</span>{% endif %}</td>
-        <td>{% if pt.email %}<a href="mailto:{{ pt.email }}" class="no-underline hover:underline">{{ pt.email }}</a>{% else %}<span class="text-faint">—</span>{% endif %}</td>
-        <td><span class="inline-block max-w-[220px] truncate align-middle">{{ pt.address or '—' }}</span></td>
-        <td class="num">{% if n %}<a class="no-underline hover:underline" href="{{ url_for('sales.index', q=pt.name) }}">{{ n }}</a>{% else %}<span class="text-faint">0</span>{% endif %}</td>
-        <td class="text-muted">{{ last|short_date if last else '—' }}</td>
-        <td class="row-actions"><div class="flex items-center justify-end gap-1">
-          {% if can_edit_partners %}<button type="button" class="icon-btn" data-open-modal="partnerModal" data-partner='{{ partner_json(pt)|tojson }}'
-                  aria-label="{{ _('Edit') }}" data-menu-main>{{ icon('edit') }}</button>
-          {{ delete_with_confirmation(url_for('partners.delete', partner_id=pt.id), _m('Remove {name}?', name=pt.name),
-                                      explain=_('Their past orders keep their name.'), ok='Remove', name='Remove', form_class=none,
-                                      button_class='icon-btn', hidden={'back': 'partners'}) }}{% endif %}
-        </div></td>
-      </tr>
-    {% endfor %}
-    </tbody>
-  </table></div>
-  <p class="{{ hint }} mt-2.5">{{ _('The same partners are drawn on the Org chart, and you can pick them as the customer of an order.') }}</p>
-  {% else %}
-    {{ empty_state('handshake', 'No matches' if q or kind else 'No partners yet',
-                   'Try another name.' if q or kind else 'Add the businesses and people you work with. Pick them in an order, and they get an email as it moves on.',
-                   card=false, compact=true) }}
-  {% endif %}
+    {% if partners %}
+    <div class="tbl"><table>
+        <thead><tr><th>{{ _('Name') }}</th><th>{{ _('Phone') }}</th><th>{{ _('Email') }}</th><th>{{ _('Address') }}</th>
+                   <th class="num">{{ _('Orders') }}</th><th>{{ _('Last order') }}</th><th class="num">{{ _('Owes') }}</th><th></th></tr></thead>
+        <tbody>
+        {% for pt in partners %}
+            {% set n, last = orders.get(pt.id, (0, none)) %}
+            {% set debt = owes.get(pt.id, 0) %}
+            <tr {% if pt.note %}data-tip="{{ pt.note }}"{% endif %}>
+                <td><span class="flex items-center gap-2.5">
+                    <span class="grid size-8 shrink-0 place-items-center rounded-[9px] bg-brand-soft text-brand [&_svg]:size-4">{{ icon('user') }}</span>
+                    <b>{{ pt.name }}</b></span></td>
+                <td>{% if pt.phone %}<a href="tel:{{ pt.phone|replace(' ', '') }}" class="no-underline hover:underline">{{ pt.phone }}</a>{% else %}<span class="text-faint">—</span>{% endif %}</td>
+                <td>{% if pt.email %}<a href="mailto:{{ pt.email }}" class="no-underline hover:underline">{{ pt.email }}</a>{% else %}<span class="text-faint">—</span>{% endif %}</td>
+                <td><span class="inline-block max-w-[220px] truncate align-middle">{{ pt.address or '—' }}</span></td>
+                <td class="num">{% if n %}<a class="no-underline hover:underline" href="{{ url_for('sales.index', q=pt.name) }}">{{ n }}</a>{% else %}<span class="text-faint">0</span>{% endif %}</td>
+                <td class="text-muted">{{ last|short_date if last else '—' }}</td>
+                <td class="num">{% if debt %}<b class="text-bad">{{ debt|amount }}</b>{% else %}<span class="text-faint">0</span>{% endif %}</td>
+                <td class="row-actions"><div class="flex items-center justify-end gap-1">
+                    {% if can_edit_partners %}<button type="button" class="icon-btn" data-open-modal="partnerModal" data-partner='{{ partner_json(pt)|tojson }}'
+                            aria-label="{{ _('Edit') }}" data-menu-main>{{ icon('edit') }}</button>{% endif %}
+                    {% if can_remove %}{{ delete_with_confirmation(url_for('partners.delete', partner_id=pt.id), _m('Remove {name}?', name=pt.name),
+                                                explain=_('Their past orders keep their name.'), ok='Remove', name='Remove', form_class=none,
+                                                button_class='icon-btn') }}{% endif %}
+                </div></td>
+            </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    <p class="{{ hint }} mt-2.5">{{ _('Pick them as the customer of an order. A walk-in customer pays in full; a known customer may pay part later, within Settings → Known customers.') }}</p>
+    {% else %}
+        {{ empty_state('user', 'No matches' if q else 'No customers yet',
+                       'Try another name.' if q else 'Add the customers you know by name. Pick them in an order: they may pay part later, and they get an email as it moves on.',
+                       card=false, compact=true) }}
+    {% endif %}
 </div>
 
-{% if can_edit_partners %}{% set back = "partners" %}{% include "business/partners/_modal.html" %}{% endif %}
+{% if can_edit_partners %}{% include "business/partners/_modal.html" %}{% endif %}
 {% endblock %}

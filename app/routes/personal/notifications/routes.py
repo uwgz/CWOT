@@ -8,7 +8,7 @@ from werkzeug.routing import BuildError
 
 from app.routes.personal.notifications import bp
 from app.routes.personal.notifications import services as notify
-from app.utils.permissions import is_personal_user, personal_login_required as login_required
+from app.utils.permissions import is_personal_user, personal_login_required
 from app.utils.ui import time_ago
 
 SYNC_SECONDS = 120  # how often the checks run while the user clicks around (the Notifications page always runs them)
@@ -52,7 +52,7 @@ def _back():
 
 
 @bp.route("")
-@login_required
+@personal_login_required
 def index():
     notify.refresh(current_user)
     session["notif_sync"] = time.time()
@@ -62,7 +62,7 @@ def index():
                            unread=notify.unread_count(current_user))
 
 @bp.route("/poll")
-@login_required
+@personal_login_required
 def poll():
     now = time.time()
     if now - session.get("notif_sync", 0) >= SYNC_SECONDS:  # time-based events (loan due...) still get picked up
@@ -76,7 +76,7 @@ def poll():
 
 
 @bp.route("/<int:nid>/open")
-@login_required
+@personal_login_required
 def open_notification(nid):
     """Mark it read and continue to the page it is about."""
     n = notify.get(current_user, nid)
@@ -91,7 +91,7 @@ def open_notification(nid):
 
 
 @bp.route("/<int:nid>/<action>", methods=["POST"])
-@login_required
+@personal_login_required
 def act(nid, action):
     """Mark read, mark unread or delete one notification."""
     if action == "read":
@@ -106,14 +106,14 @@ def act(nid, action):
 
 
 @bp.route("/read-all", methods=["POST"])
-@login_required
+@personal_login_required
 def read_all():
     notify.mark_all_read(current_user)
     return _back()
 
 
 @bp.route("/clear", methods=["POST"])
-@login_required
+@personal_login_required
 def clear():
     notify.dismiss_all(current_user)
     return _back()

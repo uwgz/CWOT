@@ -18,6 +18,7 @@ from sqlalchemy import and_, case, func
 from app.extensions import db
 from app.models import Transaction
 from app.utils.tenant import for_business
+from app.utils.timezones import business_today
 
 DEFAULT_MONTHS = 36
 SOURCE = "depreciation"                 # source_id: the property's own Finance entry
@@ -42,7 +43,7 @@ def in_period(cost, months, bought_on, start, end):
     """The depreciation of one item in [start, end). start/end None = no limit (end: up to this month)."""
     months = months or DEFAULT_MONTHS
     first = _month_start(bought_on)
-    end = end or _add_months(date.today(), 1)
+    end = end or _add_months(business_today(), 1)
     total = 0
     for k, share in enumerate(monthly_shares(cost, months)):
         m_start = _add_months(first, k)
@@ -61,7 +62,7 @@ def in_period(cost, months, bought_on, start, end):
 
 def post(tx, today=None):
     """Write the missing depreciation entries of one property for its months that are over. Returns how many."""
-    today = today or date.today()
+    today = today or business_today()
     months = tx.useful_months or DEFAULT_MONTHS
     first = _month_start(tx.occurred_on)
     have = {d for (d,) in for_business(Transaction, tx.business_id).filter_by(source=SOURCE, source_id=tx.id)

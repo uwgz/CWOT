@@ -106,7 +106,7 @@
 <div class="card mt-3">
   {{ card_head('What is on every report') }}
   <ul class="grid gap-1.5 text-[13px] text-muted sm:grid-cols-2">
-    <li>{% if logo_url(current_business) %}Your logo{% else %}CountWell One's logo — <a href="{{ url_for('settings.index') }}#logo">add yours in Settings</a>{% endif %}</li>
+    <li>{% if logo_url(current_business) %}Your logo{% else %}CountWellOne's logo — <a href="{{ url_for('settings.index') }}#logo">add yours in Settings</a>{% endif %}</li>
     <li>{{ current_business.name }} (@{{ current_business.username }})</li>
     <li>{% if current_business.contact_phone or current_business.contact_email or current_business.contact_address %}Your contact details{% else %}Contact details — <a href="{{ url_for('settings.index') }}#details">add them in Settings</a>{% endif %}</li>
     <li>The period, when it was made and by whom ({{ current_user.full_name }})</li>

@@ -1,7 +1,7 @@
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin
+from app.utils.timezones import business_today
 
 MONTHS = ["January", "February", "March", "April", "May", "June", "July",
           "August", "September", "October", "November", "December"]
@@ -39,7 +39,7 @@ class SalaryPayment(TenantMixin, TimestampMixin, db.Model):
     basic = db.Column(db.BigInteger, nullable=False, default=0)
     bonus = db.Column(db.BigInteger, nullable=False, default=0)
     net = db.Column(db.BigInteger, nullable=False)  # basic + bonus
-    paid_on = db.Column(db.Date, nullable=False, default=date.today)
+    paid_on = db.Column(db.Date, nullable=False, default=lambda: business_today())
     txn_no = db.Column(db.String(12), index=True)   # transaction number, e.g. SRL-04, same as its Finance entry (app/utils/txno.py)
     transaction_id = db.Column(db.Integer, db.ForeignKey("transactions.id", ondelete="SET NULL"))
     created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))

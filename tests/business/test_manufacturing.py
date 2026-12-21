@@ -4,6 +4,7 @@ The example all the way through: a bakery. Recipe: 1 batch makes 200 Bread — 2
 One run, really used 26 Flour, 200 made, 8 spoiled, 2,000 of firewood:
 inputs 20,800 + 3,000 + 6,000 + 4,000 = 33,800, + 2,000 = 35,800 for 192 good loaves → 186 a loaf.
 """
+from tests.conftest import general
 import json
 import re
 from datetime import date
@@ -43,7 +44,7 @@ def bakery(client):
 
 def recipe_data(lines, **fields):
     """What a recipe makes is made here: a new product typed in (mode new), never a bought one."""
-    data = MultiDict({"mode": "new", "name": "Bread", "makes": "200", "note": "Bake 35 minutes at 200°"})
+    data = MultiDict({"mode": "new", "product_type": general(), "name": "Bread", "makes": "200", "note": "Bake 35 minutes at 200°"})
     for key, value in fields.items():
         data[key] = value
     for name, qty in lines:
@@ -387,11 +388,11 @@ def test_the_windows_app_makes_with_the_websites_forms(client, make_user):
     assert get(client, "/manufacture", token).status_code == 404                  # off: no page
     assert not any(p["key"] == "manufacture" for p in get(client, "/me", token).get_json()["pages"])
     for name, qty, cost in (("Flour", 100, 800), ("Sugar", 10, 1500), ("Yeast", 5, 6000), ("Bread bags", 1000, 20)):
-        post(client, "/stock/buy", token, {"mode": "new", "name": name, "quantity": qty, "unit_cost": cost,
+        post(client, "/stock/buy", token, {"mode": "new", "product_type": general(), "name": name, "quantity": qty, "unit_cost": cost,
                                            "date": date.today().isoformat(), "notes": "Cash"})
     assert post(client, "/web/settings/manufacturing", token, {"on": "1"}).get_json()["ok"]
     ids = {p.name: p.id for p in Product.query}
-    res = post(client, "/web/manufacture/recipe", token, {"mode": "new", "name": "Bread", "makes": 200,
+    res = post(client, "/web/manufacture/recipe", token, {"mode": "new", "product_type": general(), "name": "Bread", "makes": 200,
                                                      "input_product": [ids[n] for n, _ in BREAD], "input_qty": [q for _, q in BREAD]})
     assert res.get_json()["ok"], res.get_json()
     page = get(client, "/manufacture", token).get_json()

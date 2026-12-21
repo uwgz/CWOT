@@ -1,12 +1,13 @@
 """AI suggests: one person's numbers, read for app/insights/personal.py. Only their rows, in their base currency;
 transfers between their own accounts and loan cash are left out."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app.extensions import db
 from app.insights.personal import Goal, Loan, PersonalData, Txn
 from app.models import PersonalAccount as Account, PersonalLoan as LoanRow, PersonalTransaction as Transaction
 from app.models.personal.finance import LoanDirection, LoanStatus, TransactionType
 from app.utils.currency import base_of, to_base
+from app.utils.timezones import local_today
 
 HISTORY_DAYS = 365
 
@@ -15,7 +16,7 @@ def personal_data(user, today=None):
     from app.routes.personal.dashboard.services import summary
     from app.routes.personal.goals.services import active_goal
 
-    today = today or date.today()
+    today = today or local_today()
     rows = (db.session.query(Transaction.date, Transaction.amount, Transaction.category, Transaction.is_recurring,
                              Transaction.recur_freq, Account.currency)
             .join(Account, Account.id == Transaction.account_id)

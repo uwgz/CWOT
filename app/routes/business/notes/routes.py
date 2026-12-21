@@ -18,7 +18,7 @@ def index():
     if current_user.has_role(Role.ADMIN):
         from app.routes.business.finance.capacity import loss_capacity
         cap = loss_capacity(current_user.business_id)
-    return render_template("business/notes/index.html", page_title="Notes", page_detail="How CountWell One works", guide=GUIDE, cap=cap,
+    return render_template("business/notes/index.html", page_title="Notes", page_detail="How CountWellOne works", guide=GUIDE, cap=cap,
                            marks=MARKS, tree_titles=TREE_TITLES, tree_words=flatten, quote=quotes.for_business(current_user.business_id),
                            my_quotes=quotes.own_list(_owner()), max_own=quotes.MAX_OWN,
                            can_edit_quotes=current_user.has_role(Role.MANAGER))

@@ -11,6 +11,7 @@ from flask_login import current_user
 from app.extensions import db
 from app.models import Role
 from app.routes.api import bp, error
+from app.utils.timezones import business_today
 
 # The website's pages as the desktop app knows them ("ready": built in the app).
 READY = {"dashboard", "sales", "partners", "stock", "manufacture", "finance", "insights", "reports", "employees", "org", "documents",
@@ -41,6 +42,7 @@ def me_payload(user):
         "web": request.url_root.rstrip("/") + f"/{user.business.company.username}",
         "clock": _clock(user),
         "offline": _offline(user),
+        "zone_pending": not user.business.timezone,
     }
 
 
@@ -54,7 +56,6 @@ def _places(user):
 def branches_summary():
     """All branches, totals only (company administrators), as the website's All branches: this month's sales and
     money, what customers still owe, stock (app/routes/business/branches/routes.py summary_rows)."""
-    from datetime import date
 
     from app.routes.api import error
     from app.routes.business.branches.routes import summary_rows
@@ -63,7 +64,7 @@ def branches_summary():
 
     if not branch_access.is_company_admin(current_user.account):
         return error(403, "forbidden", "All branches is for the company's administrators.")
-    company, today = current_user.business.company, date.today()
+    company, today = current_user.business.company, business_today()
     rows, total = summary_rows(company, today)
     cur = company.currency
     money = ("sales", "money_in", "money_out", "owed", "stock")

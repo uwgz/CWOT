@@ -17,9 +17,9 @@
     <div class="lp-head-in">
       <a href="{{ url_for('home') }}" class="lp-logo">
         <img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
-        <span><b>CountWell One</b><span>Built around your success</span></span>
+        <span><b>CountWellOne</b><span>Built around your success</span></span>
       </a>
-      <nav class="site-nav" aria-label="CountWell One">
+      <nav class="site-nav" aria-label="CountWellOne">
         <div class="site-drop" data-drop>
           <button type="button" class="site-nav-a" aria-expanded="false" data-drop-btn>{{ _('Products') }}
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -76,7 +76,7 @@
   <footer class="lp-foot">
     <div class="lp-wrap site-foot">
       <div class="site-foot-brand">
-        <span style="display:flex;align-items:center;gap:10px;font-weight:700;color:var(--lp-ink)"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">CountWell One</span>
+        <span style="display:flex;align-items:center;gap:10px;font-weight:700;color:var(--lp-ink)"><img src="{{ url_for('static', filename='img/logo.svg') }}" alt="">CountWellOne</span>
         <p>{{ _('Your business and personal accountant. For you, with you, for your success.') }}</p>
         {# social media (config: SOCIAL_FACEBOOK …, and WhatsApp from CONTACT_PHONE) — only the pages that exist #}
         {% if socials %}
@@ -94,12 +94,12 @@
           {% endfor %}
         </div>
         {% endif %}
-        <small>© {{ now_year }} CountWell One · Built around your success</small>
+        <small>© {{ now_year }} CountWellOne · Built around your success</small>
       </div>
       {% for gkey, glabel in product_groups %}
       <nav><b>{{ _(glabel) }}</b>{% for p in products if p.group == gkey %}<a href="{{ url_for('site.product', key=p.key) }}">{{ _(p.label) }}</a>{% endfor %}</nav>
       {% endfor %}
-      <nav><b>CountWell One</b>
+      <nav><b>CountWellOne</b>
         <a href="{{ url_for('site.blog') }}">{{ _('Stories') }}</a>
         <a href="{{ url_for('site.pricing') }}">{{ _('Pricing') }}</a>
         <a href="{{ url_for('site.contact') }}">{{ _('Contact') }}</a>
@@ -116,7 +116,7 @@
    (js/site-chat.js). #}
 <div class="cw-chat" data-chat>
   <script type="application/json" data-flora>{{ flora|tojson }}</script>
-  <section class="cw-chat-panel" data-chat-panel data-view="home" hidden role="dialog" aria-label="{{ _('Flora, the CountWell One assistant') }}">
+  <section class="cw-chat-panel" data-chat-panel data-view="home" hidden role="dialog" aria-label="{{ _('Flora, the CountWellOne assistant') }}">
     {# Home #}
     <div class="cw-pane cw-home" data-pane="home">
       <header class="cw-home-head">

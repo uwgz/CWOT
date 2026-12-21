@@ -1,40 +1,267 @@
 {% extends "business/base.html" %}
-{% from "_ui.html" import page_head, empty_state, hint %}
-{# Surveys → Audits: every audit job, picked or not, its progress, and what is waiting for the owner. #}
+{% from "_ui.html" import page_head, empty_state, hint, delete_with_confirmation %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{# Surveys → Audits: every audit job. A job is made in steps, each in its own pop-up (audits/services.py STEPS): step 1
+   makes a draft card; its ⋮ menu (or Continue) opens the other steps; the last one needed makes the job. #}
+{% set STEP_ICON = {'details': 'audit', 'check': 'check', 'stock': 'box', 'questions': 'note'} %}
+{% set SECTION_ICON = {'stock': 'box', 'cash': 'wallet', 'documents': 'file', 'assets': 'key', 'checklist': 'check'} %}
+{% set ABOUT = {'stock': 'Count every product in the locations you choose. Compared with what Stock says, each difference valued at cost.',
+                'cash': 'Count the cash in the till and safe, mobile money and bank balances. Compared with the cash Finance expects.',
+                'documents': 'The latest orders and purchases (30 days): is the receipt or invoice there?',
+                'assets': 'The items you rent out: are they all there, and in what state?',
+                'checklist': 'Yes / no questions on how the business is run, with notes.'} %}
+{% set new_job = {"title": "", "note": "", "assigned": "later", "actions": {"details": url_for('audits.new')}} %}
+
+{% macro audit_card(a) %}
+    {% if a.status == 'draft' %}
+      {# ---- a draft: its steps, Continue, and every step in ⋮ ---- #}
+      {% set j = draft_json(a) %}
+      {% set nxt = next_step(a) %}
+      {% set needed = j.steps|selectattr('needed')|list %}
+      <div class="card relative flex min-w-0 flex-col gap-3 border-dashed" data-audit='{{ j|tojson }}'>
+        <div class="flex items-start gap-3 pr-8">
+          <span class="grid size-10 flex-none place-items-center rounded-xl bg-hover text-muted [&_svg]:size-[19px]">{{ icon('audit') }}</span>
+          <span class="min-w-0 flex-1">
+            <b class="block truncate">{{ a.title }}</b>
+            <span class="block truncate text-xs text-muted">{{ a.created_at|short_date }} · {{ _m('for {name}', name=a.assigned_name) if a.assigned_name else _('not given to anyone yet') }}</span>
+          </span>
+          <span class="badge badge-warn">{{ _('Draft') }}</span>
+        </div>
+        <ol class="flex items-center gap-1.5" aria-label="{{ _('Steps') }}">
+          {% for s in j.steps %}
+            <li class="flex min-w-0 flex-1 items-center gap-1.5" data-tip="{{ _m('Step {n}: {label}', n=s.n, label=_(s.label)) }}{{ ' · ' ~ _('not needed') if not s.needed }}">
+              <span class="grid size-6 flex-none place-items-center rounded-full text-[11px] font-bold [&_svg]:size-3.5
+                           {{ 'bg-brand text-white' if s.done and s.needed else 'bg-[#2563eb] text-white' if nxt and s.key == nxt.key else 'bg-hover text-faint line-through' if not s.needed else 'bg-hover text-muted' }}">
+                {{ icon('check') if s.done and s.needed else s.n }}</span>
+              {% if not loop.last %}<span class="h-0.5 min-w-2 flex-1 rounded-full {{ 'bg-brand' if s.done else 'bg-line' }}"></span>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+        <div class="flex items-center justify-between gap-2">
+          <span class="min-w-0 text-xs text-muted">{{ _m('Step {n} of {total}', n=(needed|selectattr('done')|list|length) + 1, total=needed|length) }} · <b class="text-ink">{{ _(nxt.label) }}</b></span>
+          <button type="button" class="btn btn-sm btn-pri flex-none" data-audit-step="{{ nxt.key }}">{{ _('Continue') }}{{ icon('arrow') }}</button>
+        </div>
+        <div class="row-actions !absolute top-3 right-2">
+          {% for s in j.steps %}
+            <button type="button" data-audit-step="{{ s.key }}" {{ 'disabled' if not s.needed }}
+                    {{ 'data-menu-main' if nxt and s.key == nxt.key }}
+                    data-menu-label="{{ _m('Step {n}: {label}', n=s.n, label=_(s.label)) }}{{ ' ✓' if s.done and s.needed }}{{ ' (' ~ _('not needed') ~ ')' if not s.needed }}">{{ icon(STEP_ICON[s.key]) }}</button>
+          {% endfor %}
+          {{ delete_with_confirmation(url_for('audits.delete', code=a.token), _m('Delete {name}?', name=a.title),
+                                      explain=_('This draft is removed. Nobody has seen it yet.'), name='Delete', form_class=none) }}
+        </div>
+      </div>
+    {% else %}
+      {% set done, total = progress(a) %}
+      {% set pct = (100 * done // total) if total else 0 %}{# rounded down: 100% only when all are checked #}
+      <div class="card group relative flex min-w-0 flex-col gap-3">
+        <a class="absolute inset-0 rounded-[inherit]" href="{{ url_for('audits.view', code=a.token) }}" aria-label="{{ a.title }}"></a>
+        <div class="flex items-start gap-3 pr-8">
+          <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[19px]">{{ icon('audit') }}</span>
+          <span class="min-w-0 flex-1">
+            <b class="block truncate group-hover:text-brand group-hover:underline">{{ a.title }}</b>
+            <span class="block truncate text-xs text-muted">{{ a.created_at|short_date }} · {% if a.auditor_name %}{{ _m('picked by {name}', name=a.auditor_name) }}{% else %}{% if a.assigned_name %}{{ _m('for {name}, not picked yet', name=a.assigned_name) }}{% else %}{{ _('not given to anyone yet') }}{% endif %}{% endif %}</span>
+          </span>
+          {% if a.status == 'submitted' %}
+            <span class="badge {{ 'badge-good' if a.reviewed_at else 'badge-warn' }}">{{ _('Reviewed' if a.reviewed_at else 'To review') }}</span>
+          {% elif a.status == 'open' %}<span class="badge">{{ _('In progress' if a.is_taken else 'Waiting') }}</span>
+          {% else %}<span class="badge badge-bad">{{ _('Closed') }}</span>{% endif %}
+        </div>
+        <div>
+          <div class="mb-1 flex justify-between text-xs text-muted"><span>{{ done }} / {{ total }} {{ _('checked') }}</span><span>{{ pct }}%</span></div>
+          <div class="h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-brand" style="width:{{ pct }}%"></div></div>
+        </div>
+        <div class="row-actions !absolute top-3 right-2 z-[1]">
+          <a href="{{ url_for('audits.view', code=a.token) }}" data-menu-main data-menu-label="{{ _('Open') }}">{{ icon('eye') }}</a>
+          {% if a.status != 'submitted' %}
+            <form method="post" action="{{ url_for('audits.toggle', code=a.token) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" data-menu-label="{{ _('Close the job') if a.status == 'open' else _('Open it again') }}">{{ icon('lock' if a.status == 'open' else 'refresh') }}</button></form>
+          {% endif %}
+          {{ delete_with_confirmation(url_for('audits.delete', code=a.token), _m('Delete {name}?', name=a.title),
+                                      explain=_('The audit, its answers and photos are removed. This can\'t be undone.'), name='Delete', form_class=none) }}
+        </div>
+      </div>
+    {% endif %}
+{% endmacro %}
+
 {% block content %}
 {% include "business/surveys/_tabs.html" %}
 {% call page_head('Audits', 'Someone you trust checks the business for you: stock, cash, receipts and how things are run') %}
-  <a class="btn btn-pri" href="{{ url_for('audits.new') }}">{{ icon('plus') }}New audit job</a>
+  <button type="button" class="btn btn-pri" data-audit-step="details" data-audit='{{ new_job|tojson }}'>{{ icon('plus') }}{{ _('New audit job') }}</button>
 {% endcall %}
 
 {% if audits %}
-  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
-  {% for a in audits %}
-    {% set done, total = progress(a) %}
-    {% set pct = (100 * done // total) if total else 0 %}{# rounded down: 100% only when all are checked #}
-    <a class="card group flex min-w-0 flex-col gap-3 text-ink no-underline" href="{{ url_for('audits.view', code=a.token) }}">
-      <div class="flex items-start gap-3">
-        <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand-soft text-brand [&_svg]:size-[19px]">{{ icon('audit') }}</span>
-        <span class="min-w-0 flex-1">
-          <b class="block truncate group-hover:text-brand group-hover:underline">{{ a.title }}</b>
-          <span class="block truncate text-xs text-muted">{{ a.created_at|short_date }} · {% if a.auditor_name %}{{ _m('picked by {name}', name=a.auditor_name) }}{% else %}{% if a.assigned_name %}{{ _m('for {name}, not picked yet', name=a.assigned_name) }}{% else %}{{ _('not given to anyone yet') }}{% endif %}{% endif %}</span>
-        </span>
-        {% if a.status == 'submitted' %}
-          <span class="badge {{ 'badge-good' if a.applied_at else 'badge-warn' }}">{{ _('Done' if a.applied_at else 'To review') }}</span>
-        {% elif a.status == 'open' %}<span class="badge">{{ _('In progress' if a.is_taken else 'Waiting') }}</span>
-        {% else %}<span class="badge badge-bad">{{ _('Closed') }}</span>{% endif %}
+  {% for key, title, sub, items in groups if items %}
+    <section class="{{ 'mt-7' if not loop.first }}" id="{{ key }}">
+      <div class="mb-3 flex items-baseline gap-2 border-b border-line pb-2">
+        <h2 class="text-[15px] font-semibold">{{ _(title) }}</h2>
+        <span class="rounded-full bg-hover px-2 py-0.5 text-xs font-semibold text-muted">{{ items|length }}</span>
+        <span class="ml-1 truncate text-xs text-muted">{{ _(sub) }}</span>
       </div>
-      <div>
-        <div class="mb-1 flex justify-between text-xs text-muted"><span>{{ done }} / {{ total }} {{ _('checked') }}</span><span>{{ pct }}%</span></div>
-        <div class="h-1.5 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-brand" style="width:{{ pct }}%"></div></div>
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
+        {% for a in items %}{{ audit_card(a) }}{% endfor %}
       </div>
-    </a>
+    </section>
   {% endfor %}
-  </div>
-  <p class="mt-3 {{ hint }}">{% if auditors %}{{ _m('Only administrators see this page. Each job is for one auditor ({n} in the team): they pick it when they sign in and send it signed.', n=auditors|length) }}{% else %}{{ _('Only administrators see this page. Nobody has the Auditor role yet: add one in Team (access: Auditor).') }}{% endif %}</p>
 {% else %}
   {% call empty_state('audit', 'No audits yet', 'Make an audit job for someone you trust with the Auditor role. They sign in, pick it, count the stock and cash, check receipts and answer a few questions, with photos. You see what matches your books and what doesn\'t.') %}
-    <a class="btn btn-pri" href="{{ url_for('audits.new') }}">{{ icon('plus') }}New audit job</a>
+    <button type="button" class="btn btn-pri" data-audit-step="details" data-audit='{{ new_job|tojson }}'>{{ icon('plus') }}{{ _('New audit job') }}</button>
   {% endcall %}
 {% endif %}
+
+{# ================================================================ the step pop-ups (filled by the script below) #}
+{% macro step_foot() -%}
+  <div class="m-foot">
+    <span class="mr-auto text-xs font-semibold text-muted" data-step-count></span>
+    <button type="button" class="btn" data-close>{{ _('Later') }}</button>
+    <button type="submit" class="btn btn-pri" data-step-save>{{ _('Save and continue') }}</button>
+  </div>
+{%- endmacro %}
+{% macro step_error() -%}
+  <div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert" data-step-error hidden></div>
+{%- endmacro %}
+
+{% call modal('auditStep1', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 1: Name and instructions', 'What the job is called, what the auditor should know, and who does it', 'audit', '#0f766e') }}
+  <div class="m-body flex flex-col gap-3">
+    {{ step_error() }}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Name of the audit') }}</span>
+      <input class="input" name="title" maxlength="120" placeholder="{{ _('e.g. Shop audit, November') }}" required></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Instructions for the auditor') }}</span>
+      <textarea class="input h-24 resize-y py-2" name="note" maxlength="600" placeholder="{{ _('e.g. Start with the store room. Ask Diane for the safe key.') }}" required></textarea></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Who does it') }}</span>
+      <select class="input" name="assigned">
+        <option value="later">{{ _('Later (nobody can pick it yet)') }}</option>
+        {% for u in auditors %}<option value="{{ u.id }}">{{ u.full_name }}</option>{% endfor %}
+      </select>
+      <span class="text-[11px] text-faint">{{ _('One auditor per job: only this person can pick it, and they are told once the job is made.') if auditors else _('Nobody has the Auditor role yet. You can make the job now and give it to an auditor later (Team → access: Auditor).') }}</span></label>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('auditStep2', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 2: What to check', 'Choose the parts of the business the auditor checks', 'check', '#0f766e') }}
+  <div class="m-body flex flex-col gap-2">
+    {{ step_error() }}
+    {% for key, label in sections.items() %}
+      <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 has-[:checked]:border-brand has-[:checked]:bg-brand-soft/40">
+        <input type="checkbox" name="sections" value="{{ key }}" class="mt-1 size-4 flex-none accent-brand">
+        <span class="grid size-9 flex-none place-items-center rounded-lg bg-hover text-brand [&_svg]:size-[17px]">{{ icon(SECTION_ICON[key]) }}</span>
+        <span class="min-w-0"><b class="block text-sm">{{ _(label) }}</b><span class="block text-xs text-muted">{{ _(ABOUT[key]) }}</span></span>
+      </label>
+    {% endfor %}
+    <p class="{{ hint }}">{{ _('Stock count adds step 3 (which locations), How things are run adds step 4 (the questions).') }}</p>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('auditStep3', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 3: Stock count', 'Where the auditor counts, and whether they see the numbers', 'box', '#0f766e') }}
+  <div class="m-body flex flex-col gap-3">
+    {{ step_error() }}
+    {% if places %}
+      <div class="flex items-center justify-between"><span class="{{ label_cls }}">{{ _('Locations to count') }}</span>
+        <button type="button" class="text-xs font-semibold text-[#2563eb] hover:underline" data-all-places>{{ _('All / none') }}</button></div>
+      <div class="grid max-h-64 grid-cols-1 gap-1.5 overflow-auto sm:grid-cols-2">
+        {% for loc, n in places %}
+          <label class="flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft/40">
+            <input type="checkbox" name="locations" value="{{ loc.id }}" class="size-4 accent-brand"><b>{{ loc.name }}</b>
+            <span class="ml-auto text-xs text-faint">{{ _m('{n} products', n=n) }}</span></label>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="{{ hint }}">{{ _('Nothing is in stock, so there is nothing to count yet. Buy stock first, or untick Stock count in step 2.') }}</p>
+    {% endif %}
+    <label class="flex cursor-pointer items-start gap-3">
+      <input type="checkbox" name="blind" value="1" class="mt-1 size-4 flex-none accent-brand">
+      <span><b class="block text-sm">{{ _('Blind count (recommended)') }}</b>
+        <span class="block text-xs text-muted">{{ _('The auditor doesn\'t see how many the app expects, so they really count instead of confirming a number.') }}</span></span></label>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('auditStep4', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 4: Questions', 'How the business is run: answered yes, no or not applicable, with a note', 'note', '#0f766e') }}
+  <div class="m-body flex flex-col gap-2">
+    {{ step_error() }}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Questions, one per line') }}</span>
+      <textarea class="input h-56 resize-y py-2 leading-relaxed" name="checklist" maxlength="8000"></textarea></label>
+    <button type="button" class="self-start text-xs font-semibold text-[#2563eb] hover:underline" data-default-questions>{{ _('Use the usual questions') }}</button>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+<script type="application/json" id="auditSteps">{{ {
+  "reopen": reopen, "defaultChecklist": default_checklist,
+  "words": {"save": _("Save and continue"), "make": _("Make the audit job"), "count": _("Step {n} of {total}")}
+}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('auditSteps').textContent), W = data.words;
+  const MODAL = { details: 'auditStep1', check: 'auditStep2', stock: 'auditStep3', questions: 'auditStep4' };
+  const ORDER = ['details', 'check', 'stock', 'questions'];
+
+  // which steps a job needs, as it would be with this pop-up's choices (step 2 decides 3 and 4)
+  function needed(job, step, form) {
+    const sections = step === 'check' ? [...form.querySelectorAll('[name=sections]:checked')].map(c => c.value)
+                                      : (job.sections || ['stock', 'checklist']);   // (a new job: everything is checked)
+    const has = s => sections.includes(s);
+    return ORDER.filter(k => k === 'details' || k === 'check' || (k === 'stock' && has('stock')) || (k === 'questions' && has('checklist')));
+  }
+  function labelSave(job, step, form) {
+    const list = needed(job, step, form), done = new Set((job.steps || []).filter(s => s.done).map(s => s.key));
+    done.add(step);
+    const last = job.code && list.every(k => done.has(k));
+    form.querySelector('[data-step-save]').textContent = last ? W.make : W.save;
+    form.querySelector('[data-step-count]').textContent =
+      W.count.replace('{n}', list.indexOf(step) + 1).replace('{total}', list.length);
+  }
+  function open(step, job, error) {
+    const m = document.getElementById(MODAL[step]); if (!m) return;
+    const f = m.querySelector('form');
+    f.action = job.actions[step];
+    if (step === 'details') {
+      f.title.value = job.title || ''; f.note.value = job.note || ''; f.assigned.value = job.assigned || 'later';
+    } else if (step === 'check') {
+      f.querySelectorAll('[name=sections]').forEach(c => { c.checked = (job.sections || []).includes(c.value); });
+    } else if (step === 'stock') {
+      f.querySelectorAll('[name=locations]').forEach(c => { c.checked = (job.locations || []).includes(+c.value); });
+      f.blind.checked = !!job.blind;
+    } else if (step === 'questions') {
+      f.checklist.value = job.checklist || data.defaultChecklist;
+    }
+    const box = f.querySelector('[data-step-error]');
+    box.textContent = error || ''; box.hidden = !error;
+    f._job = job;
+    labelSave(job, step, f);
+    Countwell.showModal(MODAL[step]);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-audit-step]'); if (!b || b.disabled) return;
+    const holder = b.closest('[data-audit]'); if (!holder) return;
+    e.preventDefault();
+    open(b.dataset.auditStep, JSON.parse(holder.dataset.audit));
+  });
+  document.getElementById('auditStep2').addEventListener('change', e => {
+    const f = e.currentTarget.querySelector('form'); if (f._job) labelSave(f._job, 'check', f);
+  });
+  document.querySelector('[data-all-places]')?.addEventListener('click', e => {
+    const boxes = [...e.target.closest('form').querySelectorAll('[name=locations]')];
+    const on = !boxes.every(c => c.checked);
+    boxes.forEach(c => { c.checked = on; });
+  });
+  document.querySelector('[data-default-questions]').addEventListener('click', e => {
+    e.target.closest('form').checklist.value = data.defaultChecklist;
+  });
+  if (data.reopen) open(data.reopen.step, data.reopen.job, data.reopen.error);   // the next step, or a step to fix
+  if (location.search.includes('next=')) history.replaceState(null, '', location.pathname);
+})();
+</script>
 {% endblock %}

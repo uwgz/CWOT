@@ -1,10 +1,9 @@
-"""Org chart: business partners above the business, and under it who reports to whom (from the employee list)."""
+"""Org chart: who reports to whom (from the employee list)."""
 from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
-from app.models import Employee, Partner, Role
-from app.routes.business.org.forms import PartnerForm
+from app.models import Employee, Role
 from app.routes.business.org import bp
 from app.utils.audit import audit
 from app.utils.refs import employee_or_404
@@ -44,23 +43,13 @@ def set_manager(employee, manager_id, people):
     employee.manager_id = manager.id
 
 
-def partner_json(pt):
-    """What the partner window is filled with (Org chart and Partners page)."""
-    from flask import url_for as _u
-    return {"action": _u("partners.save", partner_id=pt.id), "delete": _u("partners.delete", partner_id=pt.id),
-            "name": pt.name, "kind": pt.kind, "phone": pt.phone or "", "email": pt.email or "",
-            "address": pt.address or "", "note": pt.note or ""}
-
-
 @bp.route("/")
 @require_role(Role.VIEW_ONLY)
 def index():
     return _render()
 
 
-def _render(partner_form=None, editing=None, status=200):
-    """The page; with a partner form that didn't pass (saved from here on the Partners page's address), its window
-    opens again with what is wrong."""
+def _render(status=200):
     people = scoped(Employee).filter(Employee.status != "left").order_by(Employee.first_name, Employee.last_name).all()
     ids = {p.id for p in people}
     children = {}
@@ -75,12 +64,6 @@ def _render(partner_form=None, editing=None, status=200):
         roots=roots, children=children, people=people, managers=managers, biggest=biggest,
         can_edit=current_user.has_role(Role.MANAGER),
         below={p.id: sorted(team_below(p, people)) for p in people},
-        partners=scoped(Partner).order_by(Partner.kind, Partner.name).all(),
-        partner_types=Partner.TYPES,
-        can_edit_partners=current_user.has_role(Role.ADMIN),
-        partner_form=partner_form or PartnerForm(formdata=None),
-        editing_partner=editing, partner_json=partner_json,
-        open_modal="partnerModal" if partner_form is not None else None,
     ), status
 
 

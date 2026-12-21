@@ -64,9 +64,12 @@ def surveys_page():
     counts = dict(db.session.query(SurveyResponse.survey_id, func.count(SurveyResponse.id))
                   .filter(SurveyResponse.business_id == current_user.business_id)
                   .group_by(SurveyResponse.survey_id).all())
+    from app.routes.business.surveys.services import steps
+
     return {"audits": current_user.has_role(Role.ADMIN), "surveys": [{"code": s.token, "title": s.title, "intro": s.intro or "", "open": bool(s.is_open),
                          "questions": len(s.questions or []), "answers": counts.get(s.id, 0), "link": public_link(s),
-                         "by": s.created_by_name or "", "created_at": _iso(s.created_at)} for s in surveys]}
+                         "by": s.created_by_name or "", "created_at": _iso(s.created_at),
+                         "draft": bool(s.draft), "steps": steps(s) if s.draft else []} for s in surveys]}
 
 
 @bp.route("/surveys/builder")
@@ -149,8 +152,8 @@ def _audit(code):
 
 def _audit_status(a):
     if a.status == "submitted":
-        return "done" if a.applied_at else "review"
-    return a.status                                        # open | closed
+        return "done" if a.reviewed_at else "review"
+    return a.status                                        # draft | open | closed
 
 
 @bp.route("/audits")
@@ -165,9 +168,15 @@ def audits_page():
     out = []
     for a in scoped(BusinessAudit).order_by(BusinessAudit.created_at.desc()).all():
         done, total = svc.progress(a)
-        out.append({"code": a.token, "title": a.title, "created_at": _iso(a.created_at),
-                    "auditor": a.auditor_name or "", "assigned": a.assigned_name or "", "picked": a.is_taken,
-                    "status": _audit_status(a), "done": done, "total": total})
+        row = {"code": a.token, "title": a.title, "created_at": _iso(a.created_at),
+               "auditor": a.auditor_name or "", "assigned": a.assigned_name or "", "picked": a.is_taken,
+               "status": _audit_status(a), "done": done, "total": total}
+        if a.status == "draft":                            # its steps, and what the step pop-ups are filled with
+            d = svc.draft_of(a)
+            row["draft"] = {"note": a.note or "", "assigned": str(a.assigned_id or "later"), "sections": a.sections or [],
+                            "locations": d.get("locations", []), "blind": bool(a.blind),
+                            "checklist": d.get("checklist", ""), "steps": svc.steps(a)}
+        out.append(row)
     return {"audits": out}
 
 
@@ -216,7 +225,7 @@ def audit_page(code):
             r["now"] = now.get((r.get("product_id"), r.get("location_id")), 0) if applied else None
     return {"code": a.token, "title": a.title, "note": a.note or "", "status": a.status, "blind": bool(a.blind),
             "by": a.created_by_name or "", "created_at": _iso(a.created_at), "started_at": _iso(a.started_at),
-            "saved_at": _iso(a.saved_at), "submitted_at": _iso(a.submitted_at), "applied_at": _iso(a.applied_at),
+            "saved_at": _iso(a.saved_at), "submitted_at": _iso(a.submitted_at), "applied_at": _iso(a.applied_at), "reviewed_at": _iso(a.reviewed_at),
             "applied_by": a.applied_by_name or "", "auditor": a.auditor_name or "", "auditor_detail": a.auditor_detail or "",
             "signed": a.status == "submitted" and bool(a.signature),
             # no link or access code: the job is given to one auditor, who signs in on the website and picks it
@@ -238,10 +247,23 @@ def _receipts(company):
 
     rates = for_business(TaxRate, company.id).order_by(TaxRate.position, TaxRate.id).all()
     return {"country": company.country or "", "vat_registered": bool(company.vat_registered),
+            "tax_added": bool(company.tax_added),
+            "added_countries": [k for k in taxes.COUNTRIES if taxes.added_by_default(k)],
             "footer": company.receipt_footer or "",
             "countries": [{"key": k, "label": v} for k, v in taxes.country_choices()],
             "rates": [{"id": r.id, "code": r.code or "", "name": r.name, "label": r.label,
-                       "rate": "" if r.rate_bp is None else r.rate[:-1], "default": bool(r.is_default)} for r in rates]}
+                       "rate": "" if r.rate_bp is None else r.rate[:-1], "default": bool(r.is_default)} for r in rates],
+            **_product_types(company)}
+
+
+def _product_types(company):
+    """Settings → Receipts and tax → Product types: every product has one; exempt ones sell without VAT."""
+    from app.routes.business.settings.routes import tax_context
+
+    ctx = tax_context(company)
+    return {"types": [{"id": t.id, "name": t.name, "exempt": bool(t.tax_exempt), "note": t.note or "",
+                       "products": ctx["type_counts"].get(t.id, 0)} for t in ctx["product_types"]],
+            "untyped": ctx["untyped_products"], "starter": len(ctx["starter_types"])}
 
 
 @bp.route("/settings")
@@ -251,7 +273,7 @@ def settings_page():
     from app.routes.business.settings.routes import CURRENCY_ROLE, EDIT_ROLE, SHARE_MAX
     from app.utils import owners
     from app.utils.colors import DEFAULTS, SUGGESTED, SUGGESTED_EXTRA
-    from app.utils.timezones import DEFAULT, choices
+    from app.utils.timezones import choices, name_for
 
     stop = _need(EDIT_ROLE, "Settings")
     if stop:
@@ -271,9 +293,10 @@ def settings_page():
                   "max": SHARE_MAX, "address": f"{request.host}/{b.username}", "image": share["image"]},
         "colors": {"bar": b.bar_color, "primary": b.color_primary, "second": b.color_second, "third": b.color_third},
         "color_defaults": DEFAULTS, "dark_suggested": SUGGESTED, "any_suggested": SUGGESTED_EXTRA,
-        "timezone": b.timezone or DEFAULT, "zones": [{"name": n, "label": label} for n, label in choices()],
+        "timezone": name_for(current_user), "timezone_set": bool(b.timezone), "zones": [{"name": n, "label": label} for n, label in choices()],
         "clock_in_required": bool(b.clock_in_required),
         "manufacturing": bool(b.company.manufacturing),             # Settings → Manufacturing (the company's)
+        "known_customers": _known_customers(b),                    # Settings → Known customers (the company's)
         "currency": {"code": b.currency, "name": b.currency_name, "locked": bool(b.currency_locked),
                      "confirmed_at": _iso(b.currency_confirmed_at),
                      "choices": [{"key": k, "label": v} for k, v in currency_choices()]},
@@ -311,3 +334,12 @@ def settings_page():
         out["owner_link_team"] = [{"id": e.id, "name": e.full_name, "job": e.job_title, "owner": e.id in added}
                                   for e in owners.link_choices(b.id)]
     return out
+
+
+def _known_customers(business):
+    from app.routes.business.sales.orders import credit_terms
+    from app.utils.money import major_number
+
+    share, most = credit_terms(business)
+    return {"share": share, "most": major_number(most, business.currency)}
+

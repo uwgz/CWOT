@@ -1,4 +1,4 @@
-{# The public front page: products (/product/<key>), prices and stories. Every picture is CountWell One itself
+{# The public front page: products (/product/<key>), prices and stories. Every picture is CountWellOne itself
    (day and night where a -dark twin exists) and every word describes the app. Styles: css/home.css ("hm-"). #}
 {% extends "site/_base.html" %}
 {% from "site/_macros.html" import pic %}
@@ -18,8 +18,8 @@
 {% block trusted %}{% endblock %}
 
 {% block page %}
-  {# ================= The opening: one message, then a day with CountWell One ================= #}
-  <section class="hm-hero" aria-label="CountWell One">
+  {# ================= The opening: one message, then a day with CountWellOne ================= #}
+  <section class="hm-hero" aria-label="CountWellOne">
     <div class="hm-hero-in">
       <h1 class="hm-motto">
         <span class="hm-motto-mid">{{ _('Your business and personal') }}</span>
@@ -54,7 +54,7 @@
         <div class="hm-why-text" data-reveal="1">
           <p><b>{{ _('Your team already does the work.') }}</b> {{ _('They sell at the counter, receive goods in the store room and pay suppliers, often while you are somewhere else.') }}</p>
           <p>{{ _("But a notebook, a WhatsApp group and your memory don't add up. At the end of the month nobody knows the real profit, what is left in stock or who still owes you.") }}</p>
-          <p><b>{{ _('That is what CountWell One is for.') }}</b> {{ _('Each record is made once, where it happens, with its own number (S-INV-12 is one order, for good). The profit, the stock and the money owed then add up by themselves.') }}</p>
+          <p><b>{{ _('That is what CountWellOne is for.') }}</b> {{ _('Each record is made once, where it happens, with its own number (S-INV-12 is one order, for good). The profit, the stock and the money owed then add up by themselves.') }}</p>
           <p>{{ _('And at home, CountWell Personal does the same for your own money: accounts, loans, property and your financial goal.') }}</p>
         </div>
         <ul class="hm-steps" data-reveal="2">
@@ -140,7 +140,7 @@
       <div class="hm-title" data-reveal="0">
         <span class="hm-tag">{{ _('Every screen') }}</span>
         <h2>{{ _('On every screen you have.') }}</h2>
-        <p>{{ _('The same CountWell One everywhere: start an order on the phone, finish the books on the computer.') }}</p>
+        <p>{{ _('The same CountWellOne everywhere: start an order on the phone, finish the books on the computer.') }}</p>
       </div>
       <div class="hm-grid">
         {% for ico, title, text in [
@@ -192,10 +192,10 @@
       <h2 class="hm-h" data-reveal="0">{{ _('Questions, answered.') }}</h2>
       <div class="hm-faq" data-reveal="1">
         {% for q, a in [
-            ('Do I need to install anything?', 'No. CountWell One opens in the browser on any phone, tablet or computer, and you can add it to your home screen like an app. For Windows there is also an app, which you can add to your subscription.'),
+            ('Do I need to install anything?', 'No. CountWellOne opens in the browser on any phone, tablet or computer, and you can add it to your home screen like an app. For Windows there is also an app, which you can add to your subscription.'),
             ('Can my staff see my profit?', 'No. Staff record orders and see stock. Managers also see finance and record expenses, but cannot add income or change records. Only administrators see everything.'),
-            ('Does it work without internet?', 'Only in the Windows app, with Offline work: one person keeps working fully without internet, and everything is sent when it is back, while everyone else can still see everything. On the website (phone or computer), CountWell One needs the internet.'),
-            ('Why a code by email?', 'CountWell One is about money, so a password alone is not enough. Without the code nobody can sign in — not even with your password.'),
+            ('Does it work without internet?', 'Only in the Windows app, with Offline work: one person keeps working fully without internet, and everything is sent when it is back, while everyone else can still see everything. On the website (phone or computer), CountWellOne needs the internet.'),
+            ('Why a code by email?', 'CountWellOne is about money, so a password alone is not enough. Without the code nobody can sign in — not even with your password.'),
             ('Can my business see my personal money?', 'No. CountWell Personal is separate, with its own sign-in.'),
             ('What happens if I stop paying?', 'Your data is kept. If a month is not paid by the 5th, the business is paused until you pay, then everything comes back. The Windows app and Offline work simply switch off on their day — nothing is owed.')] %}
         <details{% if loop.first %} open{% endif %}>

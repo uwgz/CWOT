@@ -12,12 +12,13 @@ from app.routes.business.sales import bp
 from app.routes.business.sales.forms import PaymentForm, SaleForm
 from app.utils.periods import DAY_PERIODS
 from app.routes.business.sales.page import SalesPage
-from app.routes.business.sales.orders import check_pay, set_customer, set_status, start
-from app.routes.business.sales.services import (SaleError, delete_payment, delete_sale, parse_lines, record_payment, record_sale, sale_payments, update_sale)
+from app.routes.business.sales.orders import check_credit, check_pay, set_customer, set_status, start
+from app.routes.business.sales.services import (SaleError, delete_payment, delete_sale, lock_sale, parse_lines, record_payment, record_sale, sale_payments, update_sale)
 from app.routes.business.seen.services import marks
 from app.routes.business.stock.locations import describe
 from app.routes.business.notifications.services import sync_alerts
 from app.utils import history
+from app.utils import taxes
 from app.utils.audit import audit
 from app.utils.refs import sale_or_404
 from app.utils.permissions import require_role
@@ -67,7 +68,12 @@ def _render(form=None, open_modal=None, lines=None, line_error=None, status=200,
     products = page.products_for_sale
     from app.models import Partner
     from app.models.business.sales import STATUSES
+    from app.routes.business.sales.orders import credit_terms, owed_by_all
+
     partners = scoped(Partner).order_by(func.lower(Partner.name)).all()
+    owes, (share, most), cur = owed_by_all(current_user.business_id), credit_terms(current_user.business), \
+        current_user.business.currency
+    added = taxes.added_bps(current_user.business, products)
     return render_template(
         "business/sales/index.html",
         page_title="Orders",
@@ -75,7 +81,8 @@ def _render(form=None, open_modal=None, lines=None, line_error=None, status=200,
         step_filter=page.step_filter, step_counts=page.step_counts, statuses=STATUSES,
         period=page.period, period_text=page.period_text, periods=DAY_PERIODS, unseen=page.unseen,
         partners_json=[{"id": p.id, "name": p.name, "address": p.address or "", "email": p.email or "",
-                        "phone": p.phone or ""} for p in partners],
+                        "phone": p.phone or "", "owes": major_number(owes.get(p.id, 0), cur)} for p in partners],
+        credit={"share": share, "most": major_number(most, cur)},       # Settings → Known customers
         sales=sales,
         picked=_picked_from(sales),
         price_filter=page.price_filter,
@@ -91,7 +98,8 @@ def _render(form=None, open_modal=None, lines=None, line_error=None, status=200,
         top_customers=page.top_customers,
         top_products=page.top_products,
         products=products,
-        products_json=[{"id": p.id, "sku": p.sku, "name": p.name, "qty": p.quantity, "price": major_number(p.selling_price, current_user.business.currency)} for p in products],
+        products_json=[{"id": p.id, "sku": p.sku, "name": p.name, "qty": p.quantity, "tax_bp": added.get(p.id, 0),
+                        "price": major_number(p.selling_price, current_user.business.currency)} for p in products],
         customers=page.customer_names,
         form=form or SaleForm(formdata=None),
         open_modal=open_modal,
@@ -197,6 +205,7 @@ def create():
             sale, now_low, picks = record_sale(current_user, customer=customer, sold_on=form.sold_on.data,
                                                notes=form.notes.data or "", lines=lines, paid_now=paid_now)
             set_customer(sale, sale.customer_name, partner.id if partner else None)
+            check_credit(sale, current_user.business, now=sale.paid)
             start(current_user, sale, deliver=deliver, deliver_to=form.deliver_to.data)
         except SaleError as exc:
             db.session.rollback()
@@ -236,7 +245,8 @@ def edit(ref):
             _, now_low, picks = update_sale(current_user, sale, customer=customer, sold_on=form.sold_on.data,
                                             notes=form.notes.data or "", lines=lines, paid_now=paid_now)
             set_customer(sale, sale.customer_name, partner.id if partner else None)
-            if deliver and sale.status is None:                       # walk-in → now a partner's order: steps
+            check_credit(sale, current_user.business, now=sale.paid)
+            if deliver and sale.status is None:                       # walk-in → now a known customer's order: steps
                 start(current_user, sale, deliver=True)
             elif not deliver and sale.status is not None:
                 sale.status, sale.deliver_to = None, None             # a walk-in: handed over at the counter
@@ -291,17 +301,15 @@ def delete(ref):
 
 
 def order_terms(form, sale=None):
-    """(partner, customer name, paid now, has steps): a walk-in pays in full and is handed over; a partner's order
-    starts unpaid (payments come later, from its ⋮ menu) and gets steps."""
+    """(customer, customer name, paid now, has steps): a walk-in pays in full and is handed over; a known customer
+    may leave part to pay later (check_credit) and gets steps."""
     from app.models import Partner
 
     pid = (form.partner_id.data or "").strip()
     partner = scoped(Partner).filter(Partner.id == int(pid)).first() if pid.isdigit() else None
     if partner is None:
         return None, "Walk-in customer", None, False
-    if sale is not None and sale.partner_id == partner.id:                     # editing: keep what was paid then
-        return partner, partner.name, sale.paid - sum(p.amount for p in sale_payments(sale)), True
-    return partner, partner.name, 0, True
+    return partner, partner.name, form.paid_now.data, True
 
 
 # ---------------------------------------------------------------- an order's steps, payment and customer
@@ -328,7 +336,7 @@ def status(ref):
 @bp.route("/<ref>/customer", methods=["POST"])
 @require_role(Role.STAFF)
 def customer(ref):
-    """Change customer: Walk-in customer or a saved partner (someone new is added on the Partners page first)."""
+    """Change customer: Walk-in customer or a known customer (someone new is added on the Customers page first)."""
 
     sale = sale_or_404(ref)
     from app.models import Partner
@@ -338,7 +346,7 @@ def customer(ref):
         abort(404)
     name = partner.name if partner else "Walk-in customer"
     if sale.pending and partner is None:
-        flash(f"{sale.invoice_no} still has money to come, so it needs a partner, not a walk-in customer.", "error")
+        flash(f"{sale.invoice_no} still has money to come, so it needs a known customer, not a walk-in customer.", "error")
         return redirect(url_for("sales.index", **_kept_filters()))
     before = sale.customer_name
     set_customer(sale, name, partner.id if partner else None)
@@ -380,8 +388,8 @@ def payment(ref):
         form.note.errors = list(form.note.errors) + ["Add a note, e.g. MoMo or cash"]
     elif form.validate_on_submit():
         try:
-            if sale.partner_id:                                       # a partner: 75% paid, at most 5,000 owed
-                check_pay(sale, form.amount.data, current_user.business.currency)
+            lock_sale(sale)                                                  # (another payment at the same moment)
+            check_pay(sale, form.amount.data, current_user.business)       # known-customer limits
             tx = record_payment(current_user, sale, amount=form.amount.data, paid_on=form.paid_on.data, note=form.note.data)
         except SaleError as exc:
             db.session.rollback()

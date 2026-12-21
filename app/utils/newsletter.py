@@ -23,7 +23,7 @@ def _send(sub, subject, *, title, intro=None, paragraphs=(), button=None, badge=
     bye = url_for("site.news_unsubscribe", token=sub.token, _external=True)
     return send_email(sub.email, subject, tone="info", badge=badge, title=title, intro=intro, paragraphs=list(paragraphs),
                       button=button, footer_quote=False,
-                      note=translate("You get this because you subscribed on the CountWell One blog. Don't want these "
+                      note=translate("You get this because you subscribed on the CountWellOne blog. Don't want these "
                                      "emails? Unsubscribe with one click: {link}", lang=sub.lang, link=bye))
 
 
@@ -38,7 +38,7 @@ def subscribe(email, lang):
         db.session.add(sub)
     sub.lang, sub.unsubscribed_at = lang, None
     db.session.commit()
-    _send(sub, translate("Welcome to the CountWell One blog", lang=sub.lang),
+    _send(sub, translate("Welcome to the CountWellOne blog", lang=sub.lang),
           title=translate("Welcome!", lang=sub.lang),
           intro=translate("Thank you for subscribing. You will get each new story from businesses that use CountWell "
                           "One, and our news, by email.", lang=sub.lang),

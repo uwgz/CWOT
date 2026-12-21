@@ -1,6 +1,7 @@
 """Import every model here so Flask-Migrate sees them."""
 from app.models.business.audit import AuditLog
 from app.models.business.attendance import Attendance
+from app.models.business.weekly_report import WeeklyReport
 from app.models.business.message import Message, MessageRead
 from app.models.business.business import Business
 from app.models.business.notification import Notification
@@ -35,7 +36,8 @@ from app.models.owner import OwnerLink, OwnerTransfer
 from app.models.business.partner import Partner
 from app.models.business.payroll import SalaryPayment
 from app.models.business.sales import OrderStep, Sale, SaleItem
-from app.models.business.tax import TaxRate
+from app.models.business.tax import ProductType, TaxRate
+from app.models.business.goal import BusinessGoal
 from app.models.business.production import ProductionDraft, ProductionRun, ProductionUse, Recipe, RecipeInput
 from app.models.business.returns import ReturnLine, StockReturn
 from app.models.business.history import RecordEvent
@@ -49,7 +51,7 @@ from app.models.business.stock import Location, Product, ProductLocation, Produc
 from app.models.subscription import PersonalSubscriptionPayment, PlatformNotification, SubscriptionPayment
 from app.models.business.user import Role, User
 
-__all__ = ["InsightText", "PersonalFeaturePayment", "PaymentDetail", "Proof", "RecordEvent", "FxRate", "SubmitOnce", "ReturnLine", "StockReturn", "ProductionDraft", "ProductionRun", "ProductionUse", "Recipe", "RecipeInput", "ApiToken", "TaxRate", "Announcement", "PlatformSetting", "BlogPost", "NewsSubscriber", "FeaturePayment", "RateHit", "Attendance", "Message", "MessageRead", "ProductPhoto", "BusinessAudit", "BusinessAuditPhoto", "OwnerLink", "OwnerTransfer", "WorkReport", "WorkReportFile", "WorkReportForm", "Quote", "BusinessTracker", "PersonalTracker", "Survey", "SurveyResponse", "AuditLog", "TxnCounter", "DownloadCode", "OfflineSession", "RentalItem", "SchemaMark", "BusinessDocument", "PersonalSubscriptionPayment", "LoginCode", "Location", "ProductLocation", "StockTransfer", "Business", "FinanceSettings", "Notification", "Partner", "PlatformAdmin", "Employee", "Product", "Role", "SalaryPayment", "Sale", "SaleItem", "OrderStep", "SeenMark",
+__all__ = ["InsightText", "PersonalFeaturePayment", "PaymentDetail", "Proof", "RecordEvent", "FxRate", "SubmitOnce", "ReturnLine", "StockReturn", "ProductionDraft", "ProductionRun", "ProductionUse", "Recipe", "RecipeInput", "ApiToken", "BusinessGoal", "ProductType", "TaxRate", "Announcement", "PlatformSetting", "BlogPost", "NewsSubscriber", "FeaturePayment", "RateHit", "Attendance", "WeeklyReport", "Message", "MessageRead", "ProductPhoto", "BusinessAudit", "BusinessAuditPhoto", "OwnerLink", "OwnerTransfer", "WorkReport", "WorkReportFile", "WorkReportForm", "Quote", "BusinessTracker", "PersonalTracker", "Survey", "SurveyResponse", "AuditLog", "TxnCounter", "DownloadCode", "OfflineSession", "RentalItem", "SchemaMark", "BusinessDocument", "PersonalSubscriptionPayment", "LoginCode", "Location", "ProductLocation", "StockTransfer", "Business", "FinanceSettings", "Notification", "Partner", "PlatformAdmin", "Employee", "Product", "Role", "SalaryPayment", "Sale", "SaleItem", "OrderStep", "SeenMark",
            "StockMovement", "Transaction", "User", "PlatformNotification", "SubscriptionPayment",
            "PersonalAccount", "PersonalGoal", "PersonalJournalEntry", "PersonalLoan", "PersonalNotification",
            "PersonalPasswordReset", "PersonalProfilePhoto", "PersonalProperty", "PersonalPropertyDocument",

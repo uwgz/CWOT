@@ -1,5 +1,7 @@
 """Goal page: the active goal and its progress, completed goals, and set / complete / delete; and the trackers
 (a table of items × periods with + and − amounts, see trackers.py)."""
+from datetime import timedelta
+
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 
@@ -20,7 +22,15 @@ def _back():
 @bp.route("")
 @personal_login_required
 def index():
-    return render_template("personal/goals/index.html", s=dashboard.summary(current_user),
+    from app.routes.personal.goals import plan as goal_plan
+    from app.utils.timezones import personal_today
+
+    s = dashboard.summary(current_user)
+    goal = services.active_goal(current_user)
+    today = personal_today(current_user)
+    return render_template("personal/goals/index.html", s=s, goal=goal, plan=goal_plan.make(current_user, s, goal),
+                           date_min=(today + timedelta(days=28)).isoformat(),
+                           date_max=today.replace(year=today.year + 30, day=min(today.day, 28)).isoformat(),
                            history=services.goal_history(current_user), rates=rates_to_base(), base=base_currency(),
                            trackers=[trackers.card(t) for t in trackers.trackers_of(current_user)],
                            currencies=sorted(RATES))
@@ -31,8 +41,11 @@ def index():
 def set_goal():
     form = GoalForm()
     if form.validate_on_submit():
-        services.set_goal(current_user, form.amount.data)
-        flash("Goal saved.")
+        try:
+            services.set_goal(current_user, form.amount.data, form.target_date.data)
+            flash("Goal saved. Your plan is below.")
+        except GoalError as e:
+            flash(str(e))
     else:
         flash(first_error(form))
     return _back()

@@ -1,7 +1,7 @@
 {% extends "personal/_base.html" %}
 {# A tracker: items × periods with totals. Saved as you type; while saving fails a copy stays on this device
    (localStorage cw-tracker:<code>) and is sent again. #}
-{% block title %}{{ tracker.title }} - CountWell One{% endblock %}
+{% block title %}{{ tracker.title }}{% endblock %}
 {% block title_short %}{{ tracker.title }}{% endblock %}
 {% block body %}
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">

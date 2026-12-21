@@ -152,9 +152,9 @@ def test_a_sale_not_fully_paid_takes_the_return_off_what_is_owed_first(client, m
     sign_in()
     rice = add_product(user, qty=50, cost=38000)
     huye = partner(user)
-    order(client, rice, huye, price=46000, qty=4)                                    # 184,000, nothing paid yet
+    order(client, rice, huye, price=46000, qty=4, paid_now="179000")                 # 184,000: 5,000 still owed
     sale = Sale.query.one()
-    assert pay(client, sale, 179_000).status_code == 302                             # 5,000 still owed
+    assert sale.pending == 5_000
     give_back(client, sale, 2)                                    # 92,000 worth: 5,000 off the debt, 87,000 in cash
     ret = StockReturn.query.one()
     assert ret.refund == 92_000 and ret.credited == 5_000

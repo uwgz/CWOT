@@ -38,7 +38,6 @@ def test_the_pages_show_the_numbers_worked_out_by_hand(app, client, make_user, s
     from app.extensions import db
     from app.models import Business
     from app.routes.business.reports.data import build
-    from tests.business.test_numbers_agree import the_line
     biz = db.session.get(Business, user.business_id)
     sections = build("stock", biz, user, date(2000, 1, 1), date(2100, 1, 1), "All time").sections
     rows = [r["cells"] if isinstance(r, dict) else r for s in sections for r in s.rows]

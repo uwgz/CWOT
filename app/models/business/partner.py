@@ -19,7 +19,7 @@ class Partner(TenantMixin, TimestampMixin, db.Model):
 
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(120), nullable=False)
-    kind = db.Column(db.String(30), nullable=False, default="Partner business")
+    kind = db.Column(db.String(30), nullable=False, default="Customer")     # (every one is a known customer)
     phone = db.Column(db.String(40))
     email = db.Column(db.String(120))
     address = db.Column(db.String(200))   # where to deliver

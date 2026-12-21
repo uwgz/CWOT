@@ -268,15 +268,15 @@ def test_a_sentence_is_not_a_name(app, client):
 
 
 def test_questions_about_the_company_are_not_off_topic(app):
-    """"Who created it and when?" is about CountWell One: answered from the facts, or passed on — never "I can only
-    help with CountWell One"."""
+    """"Who created it and when?" is about CountWellOne: answered from the facts, or passed on — never "I can only
+    help with CountWellOne"."""
     rules = flora_ai.instructions("facts", "en")
     assert "who made it, when" in rules and "is NOT off-topic" in rules
     assert "Questions about you, Flora, are welcome" in rules and "never invent one" in rules
 
 
 def test_what_flora_says_about_the_company_is_set_on_the_platform(app, client, monkeypatch):
-    """Platform → Settings → About CountWell One: kept in the database (never in a file), given to Flora's AI."""
+    """Platform → Settings → About CountWellOne: kept in the database (never in a file), given to Flora's AI."""
     from tests.test_platform import platform_sign_in
     from tests.test_platform_settings import FORM
 
@@ -319,7 +319,7 @@ def test_flora_says_she_is_an_ai(client):
     page = client.get("/contact").get_data(as_text=True)
     assert "CountWell AI assistant" in page
     flora = _flora(client)
-    assert flora["hello"].startswith("Bonjour, I am Flora, the CountWell One AI assistant.")
+    assert flora["hello"].startswith("Bonjour, I am Flora, the CountWellOne AI assistant.")
     assert flora["languages"] == [["en", "English"], ["fr", "French"]]
 
 

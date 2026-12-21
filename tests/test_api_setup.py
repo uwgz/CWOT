@@ -1,4 +1,5 @@
 """The desktop app's Surveys (and Audits), Settings and the clock-in reminder."""
+from tests.conftest import general
 import json
 from datetime import date
 
@@ -31,14 +32,16 @@ def test_make_a_survey_read_the_answers_and_change_its_link(client, make_user):
     builder = get(client, "/surveys/builder", token).get_json()
     assert builder["questions"] and builder["max_questions"] == 40 and {k["key"] for k in builder["kinds"]} >= {"text", "list"}
 
-    res = post(client, "/web/surveys/new", token, {"title": "", "intro": "", "questions": "[]"})
+    res = post(client, "/web/surveys/new", token, {"title": "", "intro": ""})
     assert res.status_code == 422 and res.get_json()["errors"]["error"]
-    res = post(client, "/web/surveys/new", token, {"title": "Market prices", "intro": "This week",
-                                                   "questions": json.dumps(QUESTIONS)})
-    body = res.get_json()
+    body = post(client, "/web/surveys/new", token, {"title": "Market prices", "intro": "This week"}).get_json()
     assert body["ok"], body
     survey = Survey.query.one()
-    assert body["location"].rstrip("/").split("/")[-1].split("#")[0] == survey.token
+    assert body["location"].endswith(f"?next={survey.token}")                        # a draft: step 2 next
+    draft = get(client, "/surveys", token).get_json()["surveys"][0]
+    assert draft["draft"] and [s["key"] for s in draft["steps"] if not s["done"]] == ["questions", "share"]
+    assert post(client, f"/web/surveys/{survey.token}/step/questions", token, {"questions": json.dumps(QUESTIONS)}).get_json()["ok"]
+    assert post(client, f"/web/surveys/{survey.token}/step/share", token, {}).get_json()["ok"]
 
     for i, market in enumerate(["Kimironko", "Kimironko", "Nyabugogo"]):
         db.session.add(SurveyResponse(business_id=survey.business_id, survey_id=survey.id,
@@ -90,7 +93,7 @@ def test_an_audit_from_the_app(client, make_user):
     make_user(username="jean.h", role=Role.AUDITOR, name="Jean Habimana")
     token = api_sign_in(client)
     g.pop("_login_user", None)
-    res = post(client, "/web/stock/buy", token, {"mode": "new", "product_id": "", "name": "Oil filter", "quantity": "20",
+    res = post(client, "/web/stock/buy", token, {"mode": "new", "product_type": general(), "product_id": "", "name": "Oil filter", "quantity": "20",
                                                   "unit_cost": "11500", "purchased_on": date.today().isoformat(),
                                                   "notes": "Paid cash"})
     assert res.get_json()["ok"], res.get_json()
@@ -98,15 +101,19 @@ def test_an_audit_from_the_app(client, make_user):
     new = get(client, "/audits/new", token).get_json()
     assert {s["key"] for s in new["sections"]} >= {"stock", "cash", "checklist"} and new["locations"] and new["checklist"]
 
-    res = post(client, "/web/surveys/audits/new", token, {"title": "", "note": "", "sections": [], "checklist": ""})
+    res = post(client, "/web/surveys/audits/new", token, {"title": "", "note": "", "assigned": "later"})
     assert res.status_code == 422 and res.get_json()["errors"]["error"]
-    res = post(client, "/web/surveys/audits/new", token, {
-        "title": "Garage audit", "note": "Start with the store", "sections": ["stock", "checklist"],
-        "locations": [loc["id"] for loc in new["locations"]], "blind": "1", "checklist": "Receipts given?",
-        "assigned": new["auditors"][0]["id"]}).get_json()
+    res = post(client, "/web/surveys/audits/new", token, {"title": "Garage audit", "note": "Start with the store",
+                                                          "assigned": new["auditors"][0]["id"]}).get_json()
     assert res["ok"], res
     audit = BusinessAudit.query.one()
-    assert res["location"].rstrip("/").split("/")[-1] == audit.token
+    assert res["location"].endswith(f"?next={audit.token}")                        # a draft: step 2 next
+    draft = get(client, "/audits", token).get_json()["audits"][0]
+    assert draft["status"] == "draft" and [s["key"] for s in draft["draft"]["steps"] if not s["done"]][0] == "check"
+    for step, fields in (("check", {"sections": ["stock", "checklist"]}),
+                         ("stock", {"locations": [loc["id"] for loc in new["locations"]], "blind": "1"}),
+                         ("questions", {"checklist": "Receipts given?"})):
+        assert post(client, f"/web/surveys/audits/{audit.token}/step/{step}", token, fields).get_json()["ok"]
 
     listing = get(client, "/audits", token).get_json()["audits"]
     assert listing[0]["code"] == audit.token and listing[0]["status"] == "open" and listing[0]["total"] >= 2

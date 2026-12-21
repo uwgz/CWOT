@@ -10,7 +10,7 @@ public/static/js/tracker.js). This checks what the page saves:
 Whole cents; addressed by a random code."""
 import re
 import secrets
-from datetime import date
+from app.utils.timezones import local_today
 
 MAX_TRACKERS = 50
 MAX_ROWS = 300
@@ -35,7 +35,7 @@ def new_code():
 
 
 def month_title(day=None):
-    day = day or date.today()
+    day = day or local_today()
     return f"{MONTHS[day.month - 1]} {day.year}"
 
 

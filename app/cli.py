@@ -54,16 +54,10 @@ def retrying_if_the_connection_drops(step):
 def register_cli(app):
     @app.cli.command("init-db")
     def init_db():
-        """Create missing tables, columns and indexes. Safe to run again."""
-        from app.utils.schema import add_missing_columns, add_missing_indexes
-
+        """Create the tables (a new, empty database). Safe to run again: existing tables are left as they are."""
         retrying_if_the_connection_drops(db.create_all)
-        for name in retrying_if_the_connection_drops(add_missing_columns):
-            click.echo(f"Added column {name}")
-        for name in retrying_if_the_connection_drops(add_missing_indexes):
-            click.echo(f"Added index {name}")
         _ensure_platform_admin(app)
-        click.echo("Database is up to date.")
+        click.echo("Database is ready.")
 
     @app.cli.command("blob-check")
     def blob_check_command():
@@ -74,9 +68,9 @@ def register_cli(app):
         if blobstore.mode() != "blob":
             raise click.ClickException("Vercel Blob isn't set up: put BLOB_READ_WRITE_TOKEN and BLOB_STORE_ID in .env.")
         try:
-            url = blobstore.put("checks", b"CountWell One blob check", "text/plain")
+            url = blobstore.put("checks", b"CountWellOne blob check", "text/plain")
             click.echo(f"1. Saved   {url}")
-            ok = blobstore.get(url) == b"CountWell One blob check"
+            ok = blobstore.get(url) == b"CountWellOne blob check"
             click.echo("2. Read    " + ("the same bytes came back" if ok else "DIFFERENT bytes came back"))
             blobstore.delete([url])
             click.echo("3. Deleted the test file")
@@ -135,10 +129,10 @@ def register_cli(app):
         if not cfg.get("MAIL_SERVER"):
             raise click.ClickException("MAIL_SERVER is empty in .env, so email is switched off.")
         click.echo(f"Sending through {cfg['MAIL_SERVER']}:{cfg['MAIL_PORT']} as {cfg.get('MAIL_USERNAME')} …")
-        result = send_email(to, "CountWell One: email works", wait=True, tone="success", title="Email is working",
-                        intro="If you can read this, CountWell One can send sign-in details, password reset links and alerts.",
+        result = send_email(to, "CountWellOne: email works", wait=True, tone="success", title="Email is working",
+                        intro="If you can read this, CountWellOne can send sign-in details, password reset links and alerts.",
                         rows=[("Server", f"{cfg['MAIL_SERVER']}:{cfg['MAIL_PORT']}"), ("Sent from", cfg.get("MAIL_FROM") or "")],
-                        button=("Open CountWell One", "/signin"), note="This is a test email sent with: flask test-email")
+                        button=("Open CountWellOne", "/signin"), note="This is a test email sent with: flask test-email")
         if result["sent"]:
             click.secho(f"Sent to {to}. Check the inbox (and Spam).", fg="green")
         else:

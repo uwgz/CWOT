@@ -1,8 +1,8 @@
-"""The desktop app's History, "Chat about this", Partners and AI suggests, from the website's own code.
+"""The desktop app's History, "Chat about this", Customers and AI suggests, from the website's own code.
 
     GET  /api/v1/history/order/<ref> | purchase/<id> | product/<ref>
     GET  /api/v1/chat/people          POST /api/v1/chat/share {"to", "body", "about", "link"}
-    GET  /api/v1/partners?q=&kind=
+    GET  /api/v1/partners?q=
     GET  /api/v1/insights             GET /api/v1/insights/full
 """
 from flask import request
@@ -82,40 +82,37 @@ def chat_share():
     return stop or share()
 
 
-# ================================================================ Partners
+# ================================================================ Customers (the code's "partners")
 
 @bp.route("/partners")
 def partners():
-    """The Partners page: everyone the business works with, with their orders. Staff look (they pick partners as
-    the customer of an order); administrators add, change and remove them (partners/save, through /web)."""
+    """The Customers page: the known customers, their orders and what they owe. Staff look (they pick them in an
+    order); managers and administrators add and change them, administrators remove them (partners/…, through /web)."""
     from app.models import Partner, Sale
+    from app.routes.business.sales.orders import owed_by_all
 
-    stop = _need(Role.STAFF, "Partners")
+    stop = _need(Role.STAFF, "Customers")
     if stop:
         return stop
     q = (request.args.get("q") or "").strip()[:80]
-    kind = request.args.get("kind") or ""
     rows = scoped(Partner)
-    if q:
-        like = f"%{q}%"
-        rows = rows.filter(Partner.name.ilike(like) | Partner.phone.ilike(like) | Partner.email.ilike(like)
-                           | Partner.address.ilike(like))
-    if kind in Partner.TYPES:
-        rows = rows.filter(Partner.kind == kind)
+    if q:                                  # (the website's: every word, in any order)
+        from app.utils.search import matching
+        rows = rows.filter(matching(q, Partner.name, Partner.phone, Partner.email, Partner.address))
     orders = {pid: (n, last) for pid, n, last in
               db.session.query(Sale.partner_id, func.count(Sale.id), func.max(Sale.sold_on))
               .filter(Sale.business_id == current_user.business_id, Sale.partner_id.isnot(None))
               .group_by(Sale.partner_id).all()}
+    owes, cur = owed_by_all(current_user.business_id), current_user.business.currency
     listed = []
     for pt in rows.order_by(func.lower(Partner.name)).all():
         n, last = orders.get(pt.id, (0, None))
-        listed.append({"id": pt.id, "name": pt.name, "kind": pt.kind, "icon": pt.icon, "color": pt.color,
-                       "phone": pt.phone or "", "email": pt.email or "", "address": pt.address or "",
-                       "contact": pt.reach, "note": pt.note or "", "orders": n,
-                       "last_order": last.isoformat() if last else None})
-    return {"partners": listed, "total": scoped(Partner).count(), "q": q, "kind": kind if kind in Partner.TYPES else "",
-            "types": [{"key": k, "icon": ic, "color": colour} for k, (ic, colour) in Partner.TYPES.items()],
-            "can_edit": current_user.has_role(Role.ADMIN)}
+        listed.append({"id": pt.id, "name": pt.name, "phone": pt.phone or "", "email": pt.email or "",
+                       "address": pt.address or "", "note": pt.note or "", "orders": n,
+                       "last_order": last.isoformat() if last else None, "owes": major_number(owes.get(pt.id, 0), cur)})
+    return {"partners": listed, "total": scoped(Partner).count(), "q": q, "owed": major_number(sum(owes.values()), cur),
+            "currency": cur,
+            "can_edit": current_user.has_role(Role.MANAGER), "can_remove": current_user.has_role(Role.ADMIN)}
 
 
 # ================================================================ AI suggests

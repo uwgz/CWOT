@@ -1,12 +1,11 @@
 """Cost of goods sold uses the weighted average cost of the stock, so purchases = COGS + stock left, always."""
 from datetime import date, timedelta
 
-from app.extensions import db
 from app.models import Product, Sale, StockMovement, Transaction
 from app.routes.business.finance.profit import profit_summary
 from tests.business.test_finance import money
 from tests.business.test_review import edit_purchase
-from tests.business.test_sales import add_product, sale_data
+from tests.business.test_sales import sale_data
 from tests.business.test_stock import purchase
 
 BUY = "/kigaliretail/stock/buy"

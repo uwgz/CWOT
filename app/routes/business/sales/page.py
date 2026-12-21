@@ -1,5 +1,5 @@
 """The Sales page, worked out once for the website and the desktop app. Amounts in the smallest unit."""
-from datetime import date, timedelta
+from datetime import timedelta
 
 from sqlalchemy.orm import joinedload
 
@@ -10,6 +10,7 @@ from app.utils.money import percentage_of
 from app.utils.periods import day_period, day_range
 from app.utils.search import clean_search_text
 from app.utils.tenant import scoped
+from app.utils.timezones import business_today
 
 SALES_LISTED = 100              # the newest sales on the list
 CUSTOMER_SUGGESTIONS = 200      # names offered when typing a customer
@@ -37,7 +38,7 @@ class SalesPage:
     def __init__(self, user, search_text="", price_filter=None, today=None, step_filter=None, period=None, unseen=False):
         self.user = user
         self.business_id = user.business_id
-        self.today = today or date.today()
+        self.today = today or business_today()
         self.is_admin = user.has_role(Role.ADMIN)
         self.search_text = clean_search_text(search_text)
         # sold below or above the set prices: administrators only
@@ -98,10 +99,14 @@ class SalesPage:
                 listing = listing.filter(Sale.status == "delivered")
             elif self.step_filter == "unpaid":
                 listing = listing.filter(Sale.paid_amount < Sale.total)
-            if self.search_text:
-                like = f"%{self.search_text}%"
-                listing = listing.filter(Sale.partner.has(Partner.name.ilike(like)) | Sale.customer_name.ilike(like)
-                                         | Sale.notes.ilike(like) | Sale.txn_no.ilike(like) | Sale.deliver_to.ilike(like))
+            if self.search_text:          # every word: in the customer, notes, number, address or an item sold
+                from app.models import SaleItem
+                from app.utils.search import matching, words
+                for w in words(self.search_text):
+                    listing = listing.filter(
+                        Sale.partner.has(matching(w, Partner.name)) | matching(w, Sale.customer_name, Sale.notes, Sale.txn_no,
+                                                                             Sale.deliver_to)
+                        | Sale.items.any(matching(w, SaleItem.product_name)))
             self._listed_sales = (listing.options(joinedload(Sale.created_by), joinedload(Sale.partner))
                                   .order_by(Sale.number.desc()).limit(SALES_LISTED).all())
         return self._listed_sales

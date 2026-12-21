@@ -66,8 +66,8 @@ def no_desktop(business, user=None):
         if s is not None and s.user_id == user.id:
             return None
     if not business.desktop_on:
-        return (f"{business.name} doesn't have the CountWell One desktop app this month. Use the website, or ask "
-                "CountWell One to turn it on.")
+        return (f"{business.name} doesn't have the CountWellOne desktop app this month. Use the website, or ask "
+                "CountWellOne to turn it on.")
     if user is not None:
         from app.utils.desktop_seats import seat_of
         if seat_of(user) is None:

@@ -6,9 +6,9 @@
     GET  /api/v1/work-reports/builder[/<code>] GET /api/v1/work-reports/r/<code>
     GET  /api/v1/trackers                     POST /api/v1/trackers {"title"}
     GET  /api/v1/trackers/<code>              POST /api/v1/trackers/<code> {"data", "title"}   POST …/delete
-    GET  /api/v1/punch?days=14                POST /api/v1/punch {"action": "in"|"out"}
+    GET  /api/v1/punch?days=14&day=2026-12-21 POST /api/v1/punch {"action": "in"|"out"}
+    GET  /api/v1/weekly                       GET /api/v1/weekly/<code>     (administrators; actions through bridge.py)
 """
-from datetime import date
 
 from flask import request
 from flask_login import current_user
@@ -20,6 +20,7 @@ from app.routes.api import bp, error
 from app.routes.api.pages import _need
 from app.utils.audit import audit
 from app.utils.tenant import scoped
+from app.utils.timezones import business_today
 
 
 def _iso(dt):
@@ -50,7 +51,7 @@ def reports_page():
             "guide": report_guide(current_user),
             "exports": [{"key": k, "title": t, "text": x} for k, t, x in allowed_exports(current_user)],
             "periods": [{"key": k, "label": label} for k, label in PERIODS],
-            "admin": current_user.has_role(Role.ADMIN), "today": date.today().isoformat(),
+            "admin": current_user.has_role(Role.ADMIN), "today": business_today().isoformat(),
             "has_logo": bool(logo_url(b)), "has_contacts": bool(b.contact_phone or b.contact_email or b.contact_address),
             "business": b.name, "username": b.username, "me": current_user.full_name}
 
@@ -60,7 +61,13 @@ def reports_page():
 def _form_card(f):
     return {"code": f.code, "title": f.title, "frequency": f.frequency, "frequency_label": f.frequency_label,
             "days_label": f.days_label, "days": list(f.days or []), "everyone": bool(f.everyone),
-            "people": len(f.people), "active": bool(f.is_active), "questions": len(f.questions or [])}
+            "people": len(f.people), "active": bool(f.is_active), "questions": len(f.questions or []),
+            "draft": bool(f.draft), "steps": _form_steps(f)}
+
+
+def _form_steps(f):
+    from app.routes.business.workreports.services import steps
+    return steps(f)
 
 
 def _report_card(r):
@@ -172,6 +179,7 @@ def work_report_builder(code=None):
             "frequency": form.frequency if form else "daily", "days": list(form.days) if form else [0, 1, 2, 3, 4, 5],
             "everyone": bool(form.everyone) if form else True, "people": [p.id for p in form.people] if form else [],
             "questions": form.questions if form else [], "active": bool(form.is_active) if form else True,
+            "draft": bool(form.draft) if form else True,
             "sent": bool(form and form.reports),
             "staff": [{"id": u.id, "name": u.full_name, "role": u.role_label} for u in staff],
             "weekdays": WEEKDAYS, "frequencies": [{"key": k, "label": v} for k, v in FREQUENCIES.items()],
@@ -285,5 +293,98 @@ def punch():
                        "days": [{"day": g["day"].isoformat(), "count": g["count"], "total": g["total"],
                                  "rows": [{"name": r["name"], "role": r["role"], "username": r["username"],
                                            "in": _clock(r["in"]), "out": _clock(r["out"]), "time": r["time"],
-                                           "status": r["status"]} for r in g["rows"]]} for g in team["days"]]}
+                                           "status": r["status"], "id": r["id"], "set_by": r["set_by"],
+                                           "out_min": r.get("out_min", ""), "out_max": r.get("out_max", "")}
+                                          for r in g["rows"]]} for g in team["days"]]}
+    if admin:
+        from app.routes.business.reports.timesheet import day_from, timesheet
+
+        s = timesheet(me, day_from(request.args.get("day")))
+        out["sheet"] = {
+            "day": s["day"].isoformat(), "today": s["today"], "latest": s["latest"].isoformat(),
+            "prev": s["prev"].isoformat(), "next": s["next"].isoformat() if s["next"] else None,
+            "total": s["total"], "working": s["working"],
+            "rows": [{"name": r["name"], "username": r["username"], "role": r["role"], "first": _clock(r["first"]),
+                      "last": _clock(r["last"]) if r["status"] == "done" else "", "status": r["status"],
+                      "times": r["times"], "hours": r["hours"], "bars": r["bars"], "id": r["id"],
+                      "out_min": r.get("out_min", ""), "out_max": r.get("out_max", "")} for r in s["rows"]],
+            "week_days": [d.isoformat() for d in s["week_days"]],
+            "week": [{"name": w["name"], "days": w["days"], "total": w["total"]} for w in s["week"]]}
     return out
+
+
+
+# ================================================================ Weekly reports (administrators)
+
+def _weekly_card(r):
+    from app.routes.business.reports.weekly import sent_list, week_label
+
+    n, sent = r.numbers, sent_list(r)
+    return {"code": r.code, "week": week_label(r.week_start, r.week_end), "start": r.week_start.isoformat(),
+            "end": r.week_end.isoformat(), "reviewed": bool(r.reviewed_at), "reviewed_by": r.reviewed_by_name or "",
+            "emailed": len({s["email"] for s in sent}), "currency": n.get("currency", ""),
+            "orders": n["orders"]["total"], "purchases": n["purchases"]["total"], "net": n["profit"]["net"]}
+
+
+def _major(value, currency):
+    from app.utils.money import major_number
+
+    return major_number(value or 0, currency)
+
+
+@bp.route("/weekly")
+def weekly_reports():
+    from app.models import WeeklyReport
+    from app.routes.business.reports.weekly import last_week
+    from app.utils.tenant import for_business
+
+    stop = _need(Role.ADMIN, "Weekly reports")
+    if stop:
+        return stop
+    rows = (for_business(WeeklyReport, current_user.business_id).order_by(WeeklyReport.week_end.desc()).limit(104).all())
+    cards = [_weekly_card(r) for r in rows]
+    for c in cards:
+        for k in ("orders", "purchases", "net"):
+            c[k] = _major(c[k], c["currency"])
+    first = last_week(current_user.business)[1].toordinal() + 7
+    from datetime import date
+
+    return {"reports": cards, "next_end": date.fromordinal(first).isoformat()}
+
+
+@bp.route("/weekly/<code>")
+def weekly_report(code):
+    import json as _json
+    from datetime import datetime
+
+    from app.models import WeeklyReport
+    from app.routes.business.reports.weekly import company_people, sent_list
+    from app.utils.tenant import for_business
+
+    stop = _need(Role.ADMIN, "Weekly reports")
+    if stop:
+        return stop
+    r = for_business(WeeklyReport, current_user.business_id).filter(WeeklyReport.code == code).first()
+    if r is None:
+        return error(404, "not_found", "That weekly report isn't there any more.")
+    n = _json.loads(r.data)
+    cur = n["currency"]
+    m = lambda v: _major(v, cur)                                        # noqa: E731
+    sent = sent_list(r)
+    return {
+        **_weekly_card(r), "made": _clock(r.made_at), "made_day": _iso(r.made_at),
+        "orders": {"count": n["orders"]["count"], "total": m(n["orders"]["total"]), "paid": m(n["orders"]["paid"]),
+                   "pending": m(n["orders"]["pending"])},
+        "purchases": {"count": n["purchases"]["count"], "total": m(n["purchases"]["total"])},
+        "profit": {k: m(v) for k, v in n["profit"].items()},
+        "people": [dict(x, order_total=m(x["order_total"]), profit=m(x["profit"]), purchase_total=m(x["purchase_total"]))
+                   for x in n["people"]],
+        "owing": [dict(x, owed=m(x["owed"])) for x in n["owing"]], "owing_total": m(n["owing_total"]),
+        "days": [dict(d, total=m(d["total"])) for d in n["days"]],
+        "products": [dict(x, revenue=m(x["revenue"]), profit=m(x["profit"])) for x in n["products"]],
+        "sent": [{"name": s.get("name", ""), "email": s["email"], "by": s.get("by", ""),
+                  "at": _clock(datetime.fromisoformat(s["at"])), "day": s["at"][:10]} for s in sent],
+        "people_to_email": [{"id": u.id, "name": u.full_name, "role": Role.LABELS.get(u.role, ""), "email": u.email or "",
+                             "sent": any(s.get("user_id") == u.id for s in sent)}
+                            for u in company_people(current_user.business_id)],
+    }

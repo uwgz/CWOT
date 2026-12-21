@@ -3,7 +3,7 @@ password and emailed code; only administrators act for the business. With a link
 the second side confirms, and both sides' entries are saved in one transaction; with an added owner (no CountWell
 Personal) the business's entry is saved right away. Callers commit unless noted."""
 import secrets
-from datetime import date, datetime, time, timezone
+from datetime import datetime, time, timezone
 
 from app.extensions import db
 from app.models import (OwnerLink, OwnerTransfer, PersonalAccount, PersonalTransaction, Role,
@@ -14,6 +14,7 @@ from app.utils import money
 from app.utils.currency import RATES, convert
 from config import BUSINESS_PREFIX
 from app.utils.money import round_to_cents   # 2 decimals, halves up (round() gives 2.675 → 2.67)
+from app.utils.timezones import local_today
 
 TRANSFER_CATEGORY = FINANCIAL_CATEGORIES["transfer"]["internal_transfer"]
 PROFIT_CATEGORY = FINANCIAL_CATEGORIES["income"]["business_revenue"]
@@ -226,7 +227,7 @@ def add(business, admin, *, employee, since):
     """A team member as an owner without CountWell Personal: money with them is recorded by the business alone. Commits."""
     if employee is None or employee not in team_choices(business.id):
         raise OwnerError("Choose a team member who isn't an owner yet.")
-    if since is None or since > date.today():
+    if since is None or since > local_today():
         raise OwnerError("Choose the day they became an owner.")
     link = OwnerLink(code=_code(OwnerLink), business_id=business.id, person_id=None, employee_id=employee.id,
                      status="active", person_name=employee.full_name[:120],
@@ -342,8 +343,8 @@ def confirm_in(t, admin, *, received, fee_payer="person", on=None):
         raise OwnerError(str(e)) from e
     if got <= 0:
         raise OwnerError("Enter the amount that arrived.")
-    on = on or date.today()
-    if on > date.today():
+    on = on or local_today()
+    if on > local_today():
         raise OwnerError("The money can't arrive in the future.")
     fee_payer = fee_payer if fee_payer in ("person", "business") else "person"
     short = max(t.business_amount - got, 0)              # less arrived than was sent: a bank fee or the rate
@@ -436,7 +437,7 @@ def _start(link, admin, *, direction, kind, amount, note, on):
     """A transfer the business starts: recorded now for an added owner, else waiting for the owner."""
     if not link.is_active:
         raise OwnerError("This person is no longer an owner.")
-    if on is None or on > date.today():
+    if on is None or on > local_today():
         raise OwnerError("Choose the day of the transfer; it can't be in the future.")
     cur = link.business.currency
     minor = _minor(amount, cur, "Enter the amount.")
@@ -462,7 +463,7 @@ def receive_in(link, admin, *, amount, note="", on=None):
     """Money an owner put into the business, as the business saw it arrive (major units of its currency). A linked
     owner confirms which of their accounts it came from before anything is recorded. Commits."""
     t = _start(link, admin, direction="in", kind="investment", amount=amount, note=" ".join((note or "").split()),
-               on=on or date.today())
+               on=on or local_today())
     what = money.fmt(t.business_amount, t.business_currency, code=True)
     if link.has_personal:
         _tell_person(link, f"owner-in-asked:{t.id}", f"{link.business.name} received {what} from you",
@@ -484,7 +485,7 @@ def send_out(link, admin, *, amount, kind, note="", on=None):
     note = " ".join((note or "").split())
     if not note:
         raise OwnerError("Write a note saying what the money is for.")
-    t = _start(link, admin, direction="out", kind=kind, amount=amount, note=note, on=on or date.today())
+    t = _start(link, admin, direction="out", kind=kind, amount=amount, note=note, on=on or local_today())
     what = money.fmt(t.business_amount, t.business_currency, code=True)
     if link.has_personal:
         _tell_person(link, f"owner-out:{t.id}", f"{link.business.name} is sending you {what}",
@@ -513,8 +514,8 @@ def confirm_out(t, person, *, account, received, on=None):
     if not received or received <= 0:
         raise OwnerError("Enter how much arrived.")
     received = round_to_cents(received)
-    on = on or date.today()
-    if on > date.today():
+    on = on or local_today()
+    if on > local_today():
         raise OwnerError("The money can't arrive in the future.")
 
     tx = _business_entry(t, on, None)
@@ -574,7 +575,7 @@ def confirm_in_person(t, person, *, account, sent):
         sent = sent or arrived
     if not sent or sent <= 0:
         raise OwnerError("Enter how much left your account.")
-    sent, on = round_to_cents(sent), t.happened_on or date.today()
+    sent, on = round_to_cents(sent), t.happened_on or local_today()
 
     t.business_received = t.business_amount
     tx = _business_entry(t, on, None)
@@ -653,7 +654,7 @@ def can_undo(t, today=None):
     """A recorded transfer from the last UNDO_DAYS days, with no undo already asked."""
     from datetime import timedelta
 
-    today = today or date.today()
+    today = today or local_today()
     return (t.status == "done" and t.undo_asked_by is None and t.happened_on is not None
             and t.happened_on >= today - timedelta(days=UNDO_DAYS) and t.link is not None and t.link.is_active)
 

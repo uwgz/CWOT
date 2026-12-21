@@ -1,0 +1,7 @@
+{# The profit goal at a glance (administrators); the full plan is in Reports → Financial goal. #}
+{% from "business/reports/_goal_summary.html" import summary %}
+<div class="card {{ span.s12 }}" id="goal">
+  {% call card_head('Financial goal') %}<a class="{{ link }}" href="{{ url_for('reports.goal_page') }}">{{ _('See the full plan →') if goal else _('Set a goal →') }}</a>{% endcall %}
+  {% if goal %}{{ summary(plan, cur) }}
+  {% else %}<p class="{{ hint }}">{{ _('Set the profit you want to make and the date to make it by: Reports → Financial goal shows the plan to get there.') }}</p>{% endif %}
+</div>

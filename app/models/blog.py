@@ -1,4 +1,4 @@
-"""The blog (/blog): stories of businesses that use CountWell One, and advice, written on the platform
+"""The blog (/blog): stories of businesses that use CountWellOne, and advice, written on the platform
 (Platform → Blog). Only real stories, told with the business's agreement."""
 import re
 from datetime import date
@@ -19,7 +19,7 @@ class BlogPost(TimestampMixin, db.Model):
     summary = db.Column(db.String(300), nullable=False, default="")
     body = db.Column(db.Text, nullable=False, default="")       # paragraphs; "## " a heading, "> " a quote, "- " a list
     category = db.Column(db.String(40), nullable=False, default=CATEGORIES[0])
-    author_name = db.Column(db.String(80), nullable=False, default="CountWell One")
+    author_name = db.Column(db.String(80), nullable=False, default="CountWellOne")
     author_role = db.Column(db.String(80))
     business_name = db.Column(db.String(120))                   # the business the story is about
     # in French (needed to publish): people reading the site in French see these

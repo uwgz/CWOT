@@ -8,7 +8,7 @@ NAV = [
      "group": 1},
     {"key": "dashboard", "label": "Dashboard", "icon": "dashboard", "min_role": Role.MANAGER, "group": 1},
     {"key": "sales", "label": "Orders", "icon": "cart", "min_role": Role.STAFF, "group": 1},
-    {"key": "partners", "label": "Partners", "icon": "handshake", "min_role": Role.STAFF, "group": 1},
+    {"key": "partners", "label": "Customers", "icon": "user", "min_role": Role.STAFF, "group": 1},
     {"key": "stock", "label": "Stock", "icon": "box", "min_role": Role.STAFF, "group": 1},
     # only when Settings → Manufacturing is on (the company's setting): recipes, Make, what was made
     {"key": "manufacture", "label": "Manufacture", "icon": "factory", "min_role": Role.MANAGER, "group": 1,

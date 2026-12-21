@@ -1,4 +1,4 @@
-from datetime import date, timedelta
+from datetime import date
 
 from app.routes.business.dashboard.services import buckets, dashboard_data, date_range
 from app.extensions import db

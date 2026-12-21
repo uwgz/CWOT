@@ -30,12 +30,12 @@ GUIDE = [
              "text": "Given when a manager adds a team member or resets a password. It works once: the person must choose "
                      "their own password the first time they sign in. After 5 wrong tries an account is locked for 15 minutes."},
             {"id": "platform-admin", "term": "Platform administrator",
-             "text": "The person who runs CountWell One itself, not part of any business. They sign in with an email from the "
+             "text": "The person who runs CountWellOne itself, not part of any business. They sign in with an email from the "
                      "link on the sign-in page, create each business with its username and first administrator, and can "
                      "switch a business off or give its administrator a new temporary password. They never see a "
                      "business's orders, stock or money."},
-            {"id": "subscription", "term": "CountWell One subscription",
-             "text": "Each business pays a monthly (or 3-month, 6-month or yearly) fee to use CountWell One, directly to the "
+            {"id": "subscription", "term": "CountWellOne subscription",
+             "text": "Each business pays a monthly (or 3-month, 6-month or yearly) fee to use CountWellOne, directly to the "
                      "platform administrator, who records the payment. The month a business is created is free. If a "
                      "month starts and it hasn't been paid, the business is switched off — nobody can sign in, but all "
                      "its data is kept — and paying switches it back on straight away. From the 25th, administrators "
@@ -61,7 +61,7 @@ GUIDE = [
             {"id": "edit-records", "term": "Edit · Delete (administrators only)",
              "text": "Only administrators can change or delete what was recorded, using the pencil at the end of a row: "
                      "orders, stock purchases, income and expenses, salary payments, team members, selling prices, minimum "
-                     "levels and partners. Everything that depends on it follows: editing or deleting an order puts its "
+                     "levels and customers. Everything that depends on it follows: editing or deleting an order puts its "
                      "items back in stock and changes the income; a stock purchase changes the stock and its Finance entry. "
                      "Every change is written to the activity log."},
             {"id": "edit-limits", "term": "What can't be changed",
@@ -98,7 +98,7 @@ GUIDE = [
     },
     {
         "id": "formula-trees", "title": "Formula trees", "icon": "org",
-        "intro": "Every figure CountWell One works out, from the top down: the result first, then what it is made of, "
+        "intro": "Every figure CountWellOne works out, from the top down: the result first, then what it is made of, "
                  "until every branch ends in something you type in (◆), a setting you choose (◇) or a count (#). "
                  "↺ means that part is broken down in another tree. The same letters as the rest of these notes.",
         "terms": [{"id": t["id"], "term": t["title"], "text": "", "tree": t} for t in TREES],
@@ -150,23 +150,25 @@ GUIDE = [
             {"id": "unit-price", "term": "Unit price",
              "text": "Price of one item in this order. It starts at the product's selling price; you can change it for this order only."},
             {"id": "pending-sale", "term": "Paid · not paid · part paid",
-             "text": "A walk-in customer pays in full when the order is made. A saved partner's order starts not paid: "
-                     "they pay later, from the order's ⋮ menu › Pay…, all at once or in parts. After each "
-                     "payment at least 75% of the order must be paid, and what the partner still owes (this order and "
-                     "their other part-paid ones) can't go above 5,000. The order counts in profit on its date; the "
-                     "money counts in Finance when it arrives.",
-             "formula": [r"\text{paid} \ge 0.75 \times s", r"\sum \text{still owed by the partner} \le 5000"],
+             "text": "A walk-in customer pays in full when the order is made. A known customer (Customers page) may "
+                     "pay part later: what is left on the order is at most 25% of it, and what they owe on all their "
+                     "orders together is at most 5,000 (administrators change both in Settings → Known customers). "
+                     "Write what they pay in Paid now; the rest comes from the order's ⋮ menu › Pay…, all at once or in "
+                     "parts, keeping the same limits. The order counts in profit on its date; the money counts in "
+                     "Finance when it arrives.",
+             "formula": [r"s - \text{paid} \le 0.25 \times s", r"\sum \text{still owed by the customer} \le 5000"],
              "where": [(r"s", "the order's total")],
              "example": "An order of 20,000: they can pay 15,000 now and 5,000 later — not 14,000."},
             {"id": "order-steps", "term": "Order steps (status)",
-             "text": "A walk-in customer's order is handed over at once. A partner's order gets steps: Received → "
+             "text": "A walk-in customer's order is handed over at once. A known customer's order gets steps: Received → "
                      "Picked → On the way → Delivered. Anyone who records orders moves it on: right-click the order › "
                      "Change status. Each step keeps who set it and when: ⋮ › History shows every change to the order. When the "
-                     "customer is a saved partner with an email, they get a short email at each step."},
-            {"id": "order-customer", "term": "Customer · walk-in · partner",
-             "text": "Pick the customer in the order: Walk-in customer (pays in full now), or a saved partner (their phone, "
-                     "email and address come with them). Anyone who takes goods and pays later must be a partner: add "
-                     "them on the Partners page first. Change it later: right-click the order › Change customer"},
+                     "customer is a known customer with an email, they get a short email at each step."},
+            {"id": "order-customer", "term": "Customer · walk-in · known customer",
+             "text": "Pick the customer in the order: Walk-in customer (pays in full now), or a known customer (their "
+                     "phone, email and address come with them). Anyone who takes goods and pays later must be a known "
+                     "customer: managers and administrators add them on the Customers page first. Change it later: "
+                     "right-click the order › Change customer"},
             {"id": "average-sale", "term": "Average order",
              "text": "What a customer spends on average in one order (in finance books: average transaction value).",
              "formula": [r"\bar{s} = \frac{1}{N} \sum_{j=1}^{N} s_{j}"],
@@ -273,7 +275,7 @@ GUIDE = [
              "example": "10,000 items worth 5,000,000, transport 100,000 → 2%. Every item: supplier price × 1.02."},
             {"id": "price-expenses", "term": "Expenses %",
              "text": "Rent, salaries, electricity and your other running costs must be paid from what your items sell "
-                     "for. This percentage is the share each item has to carry. CountWell One works it out for you from the "
+                     "for. This percentage is the share each item has to carry. CountWellOne works it out for you from the "
                      "last 3 months (before your first order, from what you bought), and you can change it.",
              "formula": [r"e = \frac{OpEx + W}{COGS}"],
              "where": [(r"OpEx", "running costs of the last 90 days (rent, bills, transport, depreciation …; no stock purchases)"),
@@ -289,7 +291,7 @@ GUIDE = [
              "example": "c = 25,500 and k = 10% → about 2,550 per item for you, once expenses are paid."},
             {"id": "price-markup", "term": "Markup and margin",
              "text": "Two ways to say how much you add, and they are easy to mix up. Markup compares the profit with the "
-                     "cost; margin compares it with the price. CountWell One's percentages are markups (on the cost).",
+                     "cost; margin compares it with the price. CountWellOne's percentages are markups (on the cost).",
              "formula": [r"μ = \frac{P − c}{c}", r"m = \frac{P − c}{P}", r"m = \frac{μ}{1 + μ}   μ = \frac{m}{1 − m}"],
              "where": [(r"P", "the selling price"), (r"c", "the cost of one item"),
                        (r"μ", "the markup rate (profit compared with the cost)"),
@@ -527,13 +529,8 @@ GUIDE = [
     },
     {
         "id": "org-chart", "title": "Org chart", "icon": "org",
-        "intro": "The business in the middle: its partners above it, and below it who reports to whom (from the team member list).",
+        "intro": "The business at the top, and below it who reports to whom (from the team member list).",
         "terms": [
-            {"id": "partners", "term": "Business partners",
-             "text": "People and companies the business works with but who aren't staff: suppliers, customers, investors, "
-                     "banks or lenders, partner businesses. They are drawn above the business. Administrators add them "
-                     "on the Partners page (or Add partner here) and click a partner to change or remove it. They don't "
-                     "sign in. Pick one as the customer of an order, and they get an email as the order moves on."},
             {"id": "reports-to", "term": "Reports to (manager)",
              "text": "The person someone works under. Managers and administrators change it with the link under each "
                      "person. Someone who reports to nobody is at the top of the chart; new team members start there."},
@@ -572,12 +569,12 @@ GUIDE = [
                      "and Rentals; administrators also get Profit and loss, Cash flow, Salaries and the Full financial "
                      "report. The numbers are the same as on the Dashboard, Finance and Stock pages for the same dates."},
             {"id": "reports-header", "term": "What is printed at the top",
-             "text": "Your logo (or CountWell One's), the business name, its @username, your contact details and tax "
+             "text": "Your logo (or CountWellOne's), the business name, its @username, your contact details and tax "
                      "number from Settings, the report and its period, when it was made and by whom."},
             {"id": "business-logo", "term": "Your logo (Settings)",
              "text": "Managers and administrators upload the business's logo in Settings (PNG, JPEG or WebP, up to "
-                     "4 MB). It replaces CountWell One's logo in the title bar, on the sign-in page once someone types your "
-                     "business username, and on reports. Remove it to go back to CountWell One's."},
+                     "4 MB). It replaces CountWellOne's logo in the title bar, on the sign-in page once someone types your "
+                     "business username, and on reports. Remove it to go back to CountWellOne's."},
             {"id": "profile-picture", "term": "Profile picture",
              "text": "Everyone sets their own: your name at the top right → Profile. It is cut to a square and "
                      "only people of your business can see it. Without one, your initials are shown."},

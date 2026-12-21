@@ -1,17 +1,88 @@
 {% extends "business/base.html" %}
-{% from "_ui.html" import page_head, card_head, empty_state, hint, link, list_item, meta, side, chip %}
+{% from "_ui.html" import page_head, card_head, empty_state, hint, link, list_item, meta, side, chip, delete_with_confirmation %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{# Work reports (administrators): Not finished (drafts made in steps, workreports/services.py STEPS), then who sent the
+   reports that are on, then the paused ones. Each report's ⋮ opens its steps; the last step of a draft turns it on. #}
+{% set STEP_ICON = {'details': 'calendar', 'who': 'people', 'questions': 'note'} %}
+{% set new_form = {"title": "", "frequency": "daily", "days": [0, 1, 2, 3, 4, 5], "draft": true, "actions": {"details": url_for('workreports.new')}} %}
+
+{# a report's ⋮: its steps (a draft) or its changes, pause / turn on, delete #}
+{% macro form_menu(f, j) %}
+  <div class="row-actions">
+    {% set nxt = next_step(f) %}
+    {% for s in j.steps %}
+      <button type="button" data-wr-step="{{ s.key }}" {{ 'data-menu-main' if nxt and s.key == nxt.key }}
+              data-menu-label="{{ _m('Step {n}: {label}', n=s.n, label=_(s.label)) ~ (' ✓' if s.done else '') if f.draft else _(s.label) }}">{{ icon(STEP_ICON[s.key]) }}</button>
+    {% endfor %}
+    {% if not f.draft %}
+      <form method="post" action="{{ url_for('workreports.toggle', code=f.code) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" data-menu-label="{{ _('Pause') if f.is_active else _('Turn on again') }}">{{ icon('lock' if f.is_active else 'refresh') }}</button></form>
+    {% endif %}
+    {{ delete_with_confirmation(url_for('workreports.delete', code=f.code), _m('Delete {name}?', name=f.title),
+                                explain=_('This draft is removed. Nobody has seen it yet.') if f.draft else _('Every report sent for it is deleted too. To stop it but keep the reports, use Pause.'),
+                                name='Delete', form_class=none) }}
+  </div>
+{% endmacro %}
+
+{% macro group_head(title, n, sub) %}
+  <div class="mb-3 flex items-baseline gap-2 border-b border-line pb-2">
+    <h2 class="text-[15px] font-semibold">{{ _(title) }}</h2>
+    <span class="rounded-full bg-hover px-2 py-0.5 text-xs font-semibold text-muted">{{ n }}</span>
+    <span class="ml-1 truncate text-xs text-muted">{{ _(sub) }}</span>
+  </div>
+{% endmacro %}
 
 {% block content %}
 {% include "business/reports/_tabs.html" %}
 {% call page_head('Work reports', 'Daily and weekly reports from everyone except administrators') %}
-  <a class="btn btn-pri" href="{{ url_for('workreports.new') }}">{{ icon('plus') }}New report</a>
+  <button type="button" class="btn btn-pri" data-wr-step="details" data-wr='{{ new_form|tojson }}'>{{ icon('plus') }}{{ _('New report') }}</button>
 {% endcall %}
 
+{# ---- Not finished: drafts ---- #}
+{% if drafts %}
+<section class="mb-7" id="drafts">
+  {{ group_head('Not finished', drafts|length, 'Steps still to write: nobody fills these yet') }}
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
+  {% for f in drafts %}
+    {% set j = form_json(f) %}
+    {% set nxt = next_step(f) %}
+    <div class="card relative flex min-w-0 flex-col gap-3 border-dashed" data-wr='{{ j|tojson }}'>
+      <div class="flex items-start gap-3 pr-8">
+        <span class="grid size-10 flex-none place-items-center rounded-xl bg-hover text-muted [&_svg]:size-[19px]">{{ icon('file') }}</span>
+        <span class="min-w-0 flex-1">
+          <b class="block truncate">{{ f.title }}</b>
+          <span class="block truncate text-xs text-muted">{{ _(f.frequency_label) }} · {{ _(f.days_label) }}</span>
+        </span>
+        <span class="badge badge-warn">{{ _('Draft') }}</span>
+      </div>
+      <ol class="flex items-center gap-1.5" aria-label="{{ _('Steps') }}">
+        {% for s in j.steps %}
+          <li class="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none" data-tip="{{ _m('Step {n}: {label}', n=s.n, label=_(s.label)) }}">
+            <span class="grid size-6 flex-none place-items-center rounded-full text-[11px] font-bold [&_svg]:size-3.5
+                         {{ 'bg-brand text-white' if s.done else 'bg-[#2563eb] text-white' if nxt and s.key == nxt.key else 'bg-hover text-muted' }}">
+              {{ icon('check') if s.done else s.n }}</span>
+            {% if not loop.last %}<span class="h-0.5 min-w-2 flex-1 rounded-full {{ 'bg-brand' if s.done else 'bg-line' }}"></span>{% endif %}
+          </li>
+        {% endfor %}
+      </ol>
+      <div class="flex items-center justify-between gap-2">
+        <span class="min-w-0 text-xs text-muted">{{ _m('Step {n} of {total}', n=nxt.n, total=j.steps|length) }} · <b class="text-ink">{{ _(nxt.label) }}</b></span>
+        <button type="button" class="btn btn-sm btn-pri flex-none" data-wr-step="{{ nxt.key }}">{{ _('Continue') }}{{ icon('arrow') }}</button>
+      </div>
+      <div class="!absolute top-3 right-2">{{ form_menu(f, j) }}</div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{% if drafts or paused %}{{ group_head('On', overview|length, 'People fill these; who sent theirs') }}{% endif %}
 {# ---- Who sent theirs ---- #}
 {% for o in overview %}
-<div class="card mb-3">
+<div class="card mb-3" data-wr='{{ form_json(o.form)|tojson }}'>
   {% call card_head(o.form.title) %}
     <span class="text-xs text-muted">{{ _('Sent') }} <b class="text-ink">{{ o.sent }}</b> / {{ o.expected }} · {{ _(o.form.days_label) }}</span>
+    {{ form_menu(o.form, form_json(o.form)) }}
   {% endcall %}
   {% if o.rows %}
   <div class="tbl"><table>
@@ -28,17 +99,36 @@
     {% endfor %}
     </tbody>
   </table></div>
-  {% else %}<p class="{{ hint }}">Nobody fills this report: choose people in Edit.</p>{% endif %}
+  {% else %}<p class="{{ hint }}">{{ _('Nobody fills this report: choose people in Who fills it (⋮).') }}</p>{% endif %}
 </div>
 {% endfor %}
 
-<div class="grid grid-cols-12 gap-3">
-  {# ---- Reports sent ---- #}
-  <div class="card col-span-12 wide:col-span-8" id="sent">
+{# ---- Paused ---- #}
+{% if paused %}
+<section class="mt-7 mb-7" id="paused">
+  {{ group_head('Paused', paused|length, 'Nobody fills these or gets reminders; their reports are kept') }}
+  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
+  {% for f in paused %}
+    {% set j = form_json(f) %}
+    <div class="card relative flex min-w-0 items-start gap-3 opacity-80" data-wr='{{ j|tojson }}'>
+      <span class="grid size-10 flex-none place-items-center rounded-xl bg-hover text-muted [&_svg]:size-[19px]">{{ icon('file') }}</span>
+      <span class="min-w-0 flex-1 pr-8">
+        <b class="block truncate">{{ f.title }}</b>
+        <span class="block truncate text-xs text-muted">{{ _(f.frequency_label) }} · {{ _(f.days_label) }} · {{ _m('{n} sent', n=f.reports|length) }}</span>
+      </span>
+      <div class="!absolute top-3 right-2">{{ form_menu(f, j) }}</div>
+    </div>
+  {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+{# ---- Reports sent ---- #}
+  <div class="card mt-3" id="sent">
     {{ card_head('Reports sent') }}
     <div class="mb-3 flex flex-wrap gap-1.5">
       {{ chip(url_for('workreports.index', person=person or None) ~ '#sent', 'All reports', on=not chosen) }}
-      {% for f in forms %}{{ chip(url_for('workreports.index', form=f.code, person=person or None) ~ '#sent', _(f.title), on=chosen and chosen.id == f.id) }}{% endfor %}
+      {% for f in forms if not f.draft %}{{ chip(url_for('workreports.index', form=f.code, person=person or None) ~ '#sent', _(f.title), on=chosen and chosen.id == f.id) }}{% endfor %}
     </div>
     {% if people %}
     <form method="get" class="mb-2 flex items-center gap-2">
@@ -58,17 +148,201 @@
     {% else %}<p class="{{ hint }}">No reports sent yet.</p>{% endfor %}
   </div>
 
-  {# ---- The reports people fill ---- #}
-  <div class="card col-span-12 wide:col-span-4">
-    {{ card_head('Reports to fill') }}
-    {% for f in forms %}
-      <div class="{{ list_item }} {{ 'opacity-60' if not f.is_active }}">
-        <div class="{{ meta }}"><div>{{ _(f.title) }}</div>
-          <div>{{ _(f.frequency_label) }} · {{ _(f.days_label) }} · {{ _('everyone') if f.everyone else f.people|length ~ ' ' ~ _('person' if f.people|length == 1 else 'people') }}{% if not f.is_active %} · {{ _('paused') }}{% endif %}</div></div>
-        <a class="btn btn-sm" href="{{ url_for('workreports.edit', code=f.code) }}" aria-label="Edit {{ f.title }}" data-tip="Questions, days and who fills it">{{ icon('edit') }}</a>
-      </div>
-    {% else %}<p class="{{ hint }}">None yet. Make one with New report.</p>{% endfor %}
-    <p class="{{ hint }} mt-3">Everyone except administrators fills the reports chosen for them. They get an email and a notification at 10 PM in their time zone if theirs isn't sent.</p>
+<p class="{{ hint }} mt-3">{{ _('Everyone except administrators fills the reports chosen for them. They get an email and a notification at 10 PM in their time zone if theirs isn\'t sent.') }}</p>
+{# ================================================================ the step pop-ups (filled by the script below) #}
+{% set opt = "flex cursor-pointer items-center gap-2 rounded-lg border border-line px-3 py-2 text-[13px] has-[:checked]:border-brand has-[:checked]:bg-brand-soft/40" %}
+{% macro step_foot() -%}
+  <div class="m-foot">
+    <span class="mr-auto text-xs font-semibold text-muted" data-step-count></span>
+    <button type="button" class="btn" data-close>{{ _('Later') }}</button>
+    <button type="submit" class="btn btn-pri" data-step-save>{{ _('Save and continue') }}</button>
   </div>
-</div>
+{%- endmacro %}
+{% macro step_error() -%}
+  <div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert" data-step-error hidden></div>
+{%- endmacro %}
+
+{% call modal('wrStep1', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 1: Name and days', 'What the report is called, how often, and the days it is due', 'calendar', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-4">
+    {{ step_error() }}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Name') }}</span>
+      <input class="input" name="title" maxlength="120" required placeholder="{{ _('e.g. Daily report') }}"></label>
+    <div class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('How often') }}</span>
+      <div class="flex flex-wrap gap-2">
+        {% for key, label in frequencies.items() %}<label class="{{ opt }}"><input type="radio" name="frequency" value="{{ key }}" class="accent-brand"> {{ _(label) }}</label>{% endfor %}
+      </div></div>
+    <div class="flex flex-col gap-[5px]">
+      <span class="{{ label_cls }}" data-days-label data-daily="{{ _('Days it is due') }}" data-weekly="{{ _('Day it is due (the reminder comes at 10 PM that day)') }}">{{ _('Days it is due') }}</span>
+      <div class="flex flex-wrap gap-2" data-days>
+        {% for name in weekdays %}<label class="{{ opt }}"><input type="checkbox" name="days" value="{{ loop.index0 }}" class="accent-brand"> {{ _(name) }}</label>{% endfor %}
+      </div></div>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('wrStep2', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 2: Who fills it', 'Everyone except administrators, or the people you choose', 'people', '#0ea5e9') }}
+  <div class="m-body flex flex-col gap-3">
+    {{ step_error() }}
+    <div class="flex flex-wrap gap-2">
+      <label class="{{ opt }}"><input type="radio" name="who" value="everyone" class="accent-brand"> {{ _('Everyone except administrators') }}</label>
+      <label class="{{ opt }}"><input type="radio" name="who" value="chosen" class="accent-brand"> {{ _('The people I choose') }}</label>
+    </div>
+    <div class="grid max-h-64 gap-1.5 overflow-auto sm:grid-cols-2" data-people>
+      {% for u in staff %}
+        <label class="{{ opt }}"><input type="checkbox" name="people" value="{{ u.id }}" class="accent-brand">
+          <span class="min-w-0 truncate">{{ u.full_name }} <span class="text-xs text-muted">· {{ u.role_label }}</span></span></label>
+      {% else %}<p class="{{ hint }}">{{ _('No team members who can sign in yet (administrators don\'t fill reports).') }}</p>{% endfor %}
+    </div>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('wrStep3', false, size='wide', attrs='data-loading="Saving…"', stay=true) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="questions" data-questions-field>
+  {{ modal_head('Step 3: Questions', 'What people answer each time: a few words, a long answer, a number or a choice', 'note', '#0ea5e9') }}
+  <div class="m-body flex max-h-[min(70vh,720px)] flex-col gap-3 overflow-auto">
+    {{ step_error() }}
+    <div class="rounded-xl bg-hover px-4 py-3 text-xs text-muted" data-sent hidden>{{ _('Reports were already sent with these questions: they keep their answers when you change the wording.') }}</div>
+    <div class="flex flex-col gap-3" data-question-list></div>
+    <button type="button" class="btn self-start" data-add-question>{{ icon('plus') }}{{ _('Add question') }}</button>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% set kinds_tr = {} %}{% for k, l in kinds.items() %}{% set _ignored = kinds_tr.update({k: _(l)}) %}{% endfor %}
+<script type="application/json" id="wrSteps">{{ {
+  "reopen": reopen, "kinds": kinds_tr, "max": max_questions,
+  "words": {"save": _("Save and continue"), "saveOne": _("Save"), "make": _("Turn the report on"), "count": _("Step {n} of {total}"),
+            "question": _("Question"), "required": _("Must be answered"), "kind": _("Answer"), "choices": _("Choices, one per line"),
+            "up": _("Move up"), "down": _("Move down"), "remove": _("Remove"), "label": _("The question"),
+            "tooMany": _("That is the most for one report.")}
+}|tojson }}</script>
 {% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('wrSteps').textContent), W = data.words;
+  const MODAL = { details: 'wrStep1', who: 'wrStep2', questions: 'wrStep3' };
+  const ORDER = ['details', 'who', 'questions'];
+
+  /* ---------- the questions (step 3) ---------- */
+  const list = document.querySelector('[data-question-list]');
+  let qs = [];
+  const rid = () => 'q' + Math.random().toString(36).slice(2, 8);
+  const el = (tag, attrs = {}, ...kids) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, ''); else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    kids.flat().forEach(k => k != null && e.append(k));
+    return e;
+  };
+  const PATH = { up: '<path d="M6 15l6-6 6 6"/>', down: '<path d="M6 9l6 6 6-6"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>' };
+  const iconBtn = (label, path, on, extra = '') => {
+    const b = el('button', { type: 'button', class: 'btn btn-sm ' + extra, 'aria-label': label, 'data-tip': label, onclick: on });
+    b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
+    return b;
+  };
+  function render() {
+    list.replaceChildren(...qs.map((q, i) => {
+      const card = el('div', { class: 'flex flex-col gap-3 rounded-xl border border-line p-3.5' });
+      card.append(el('div', { class: 'flex items-center gap-2' },
+        el('span', { class: 'text-xs font-bold uppercase tracking-wide text-muted', text: `${W.question} ${i + 1}` }),
+        el('span', { class: 'ml-auto' }),
+        i > 0 ? iconBtn(W.up, PATH.up, () => { [qs[i - 1], qs[i]] = [qs[i], qs[i - 1]]; render(); }) : null,
+        i < qs.length - 1 ? iconBtn(W.down, PATH.down, () => { [qs[i + 1], qs[i]] = [qs[i], qs[i + 1]]; render(); }) : null,
+        qs.length > 1 ? iconBtn(W.remove, PATH.x, () => { qs.splice(i, 1); render(); }, 'text-bad') : null));
+      card.append(el('input', { class: 'input', maxlength: 200, placeholder: W.label, 'aria-label': W.label, value: q.label || '',
+                                oninput: e => { q.label = e.target.value; } }));
+      const kind = el('select', { class: 'input', onchange: e => { q.kind = e.target.value; render(); } });
+      for (const [k, label] of Object.entries(data.kinds)) kind.append(el('option', { value: k, text: label, selected: k === q.kind }));
+      card.append(el('div', { class: 'flex flex-wrap items-center gap-3' },
+        el('label', { class: 'flex min-w-[200px] flex-1 flex-col gap-[5px]' }, el('span', { class: 'text-xs font-semibold text-muted', text: W.kind }), kind),
+        el('label', { class: 'mt-5 flex cursor-pointer items-center gap-2 text-[13px]' },
+          el('input', { type: 'checkbox', class: 'size-4 accent-brand', checked: !!q.required, onchange: e => { q.required = e.target.checked; } }), W.required)));
+      if (q.kind === 'choice' || q.kind === 'choices') {
+        card.append(el('label', { class: 'flex flex-col gap-[5px]' },
+          el('span', { class: 'text-xs font-semibold text-muted', text: W.choices }),
+          el('textarea', { class: 'input h-24 resize-y py-2', oninput: e => { q.options = e.target.value.split('\n'); } }, (q.options || []).join('\n'))));
+      }
+      return card;
+    }));
+  }
+  document.querySelector('[data-add-question]').addEventListener('click', () => {
+    if (qs.length >= data.max) { if (window.Countwell) Countwell.toast(W.tooMany); return; }
+    qs.push({ id: rid(), kind: 'long', label: '', required: false, options: [] });
+    render();
+    list.lastElementChild.querySelector('input').focus();
+  });
+  document.querySelector('#wrStep3 form').addEventListener('submit', e => {
+    e.currentTarget.querySelector('[data-questions-field]').value = JSON.stringify(qs.map(q => ({
+      id: q.id, kind: q.kind, label: q.label, required: !!q.required,
+      options: (q.options || []).map(o => o.trim()).filter(Boolean),
+    })));
+  });
+
+  /* ---------- step 1: weekly has one day; step 2: the list only for "the people I choose" ---------- */
+  const one = document.querySelector('#wrStep1 form'), two = document.querySelector('#wrStep2 form');
+  function frequency() {
+    const weekly = one.querySelector('[name=frequency]:checked')?.value === 'weekly';
+    const days = [...one.querySelectorAll('[data-days] input')];
+    days.forEach(b => { b.type = weekly ? 'radio' : 'checkbox'; });
+    if (weekly && days.filter(b => b.checked).length > 1) {
+      const last = days.filter(b => b.checked).pop();
+      days.forEach(b => { b.checked = b === last; });
+    }
+    const label = one.querySelector('[data-days-label]');
+    label.textContent = weekly ? label.dataset.weekly : label.dataset.daily;
+  }
+  one.querySelectorAll('[name=frequency]').forEach(r => r.addEventListener('change', frequency));
+  const who = () => { two.querySelector('[data-people]').hidden = two.querySelector('[name=who]:checked')?.value !== 'chosen'; };
+  two.querySelectorAll('[name=who]').forEach(r => r.addEventListener('change', who));
+
+  /* ---------- opening a step ---------- */
+  function open(step, f, error) {
+    const m = document.getElementById(MODAL[step]); if (!m) return;
+    const form = m.querySelector('form');
+    form.action = f.actions[step];
+    if (step === 'details') {
+      form.title.value = f.title || '';
+      form.querySelectorAll('[name=frequency]').forEach(r => { r.checked = r.value === (f.frequency || 'daily'); });
+      form.querySelectorAll('[data-days] input').forEach(b => { b.checked = (f.days || []).includes(+b.value); });
+      frequency();
+    } else if (step === 'who') {
+      form.querySelectorAll('[name=who]').forEach(r => { r.checked = r.value === (f.everyone === false ? 'chosen' : 'everyone'); });
+      form.querySelectorAll('[name=people]').forEach(b => { b.checked = (f.people || []).includes(+b.value); });
+      who();
+    } else if (step === 'questions') {
+      qs = JSON.parse(JSON.stringify(f.questions || [])).map(q => ({ ...q, options: q.options || [] }));
+      if (!qs.length) qs.push({ id: rid(), kind: 'long', label: '', required: false, options: [] });
+      m.querySelector('[data-sent]').hidden = !f.sent;
+      render();
+    }
+    const box = form.querySelector('[data-step-error]');
+    box.textContent = error || ''; box.hidden = !error;
+    form.querySelector('[data-step-save]').textContent =
+      !f.draft ? W.saveOne : step === ORDER[ORDER.length - 1] ? W.make : W.save;
+    form.querySelector('[data-step-count]').textContent =
+      f.draft ? W.count.replace('{n}', ORDER.indexOf(step) + 1).replace('{total}', ORDER.length) : '';
+    Countwell.showModal(MODAL[step]);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-wr-step]'); if (!b || b.disabled) return;
+    const holder = b.closest('[data-wr]'); if (!holder) return;
+    e.preventDefault();
+    open(b.dataset.wrStep, JSON.parse(holder.dataset.wr));
+  });
+  if (data.reopen) open(data.reopen.step, data.reopen.form, data.reopen.error);
+  if (/[?&](next|edit)=/.test(location.search)) history.replaceState(null, '', location.pathname);
+})();
+</script>
+{% endblock %}
+

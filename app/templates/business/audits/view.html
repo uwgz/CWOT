@@ -40,6 +40,15 @@
   <a class="btn" href="{{ url_for('audits.index') }}">{{ icon('back') }}Audits</a>
   <a class="btn" href="{{ url_for('audits.download', code=audit.token, fmt='pdf') }}">{{ icon('download') }}PDF</a>
   <a class="btn" href="{{ url_for('audits.download', code=audit.token, fmt='xlsx') }}">{{ icon('download') }}Excel</a>
+  {% if audit.status == 'submitted' %}
+    <form method="post" action="{{ url_for('audits.reviewed', code=audit.token) }}" data-loading="Saving…"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      {% if audit.reviewed_at %}
+        <button type="submit" class="btn" data-tip="{{ _m('Reviewed by {name} on {date}. Click to put it back in To review.', name=audit.reviewed_by_name, date=audit.reviewed_at|short_date) }}">{{ icon('check') }}{{ _('Reviewed') }}</button>
+      {% else %}
+        <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Mark as reviewed') }}</button>
+      {% endif %}
+    </form>
+  {% endif %}
 {% endcall %}
 
 {# ---- the job: who it is for (Assign), who picked it ---- #}

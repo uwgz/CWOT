@@ -1,5 +1,5 @@
 {% extends "layout.html" %}
-{# The link of a closed survey (or of a business that is switched off). What was typed stays on the phone. #}
+{# The link of a closed survey, a draft (not open yet), or of a business that is switched off. What was typed stays on the phone. #}
 {% block title %}{{ survey.title }}{% endblock %}
 {% block head %}<meta name="robots" content="noindex">{% endblock %}
 {% block body %}
@@ -9,8 +9,13 @@
     <div class="my-auto flex flex-col gap-3 pt-6">
     <div class="card flex flex-col items-center gap-2 py-10 text-center">
       <div class="mb-2 grid size-14 place-items-center rounded-2xl bg-hover text-muted [&_svg]:size-[26px]">{{ icon('lock') }}</div>
+      {% if survey.draft %}
+      <h1 class="text-xl font-bold tracking-tight">{{ _('This survey is not open yet') }}</h1>
+      <p class="max-w-[420px] text-[14px] text-muted">{{ _m('“{title}” is still being written. Try again later, or contact {name}.', title=survey.title, name=business.name) }}</p>
+      {% else %}
       <h1 class="text-xl font-bold tracking-tight">This survey is closed</h1>
       <p class="max-w-[420px] text-[14px] text-muted">“{{ survey.title }}” no longer takes answers. If you think it should, contact {{ business.name }}.</p>
+      {% endif %}
     </div>
     </div>
   </div>

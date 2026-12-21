@@ -30,10 +30,12 @@ class StockPage:
     """The Stock page for one person: every product with where it is kept, the value of the stock, what is low,
     what is waiting in Bulk H/W, every location, the recent movements and the purchases (searched)."""
 
-    def __init__(self, user, search_text="", period=None, unseen=False):
+    def __init__(self, user, search_text="", period=None, unseen=False, type_id=""):
         self.user = user
         self.business_id = user.business_id
         self.search_text = clean_search_text(search_text)
+        # purchases of one product type only ("none": those without a type; "" = all)
+        self.type_id = type_id if (type_id == "none" or str(type_id or "").isdigit()) else ""
         # the dates of the purchases and movements listed (today, yesterday, the last 7 … 365 days, or all time; 30 days by default),
         # and, for administrators, only the purchases nobody has marked seen yet
         self.period = day_period(period)
@@ -107,10 +109,14 @@ class StockPage:
                 listing = listing.filter(StockMovement.occurred_on >= self.start, StockMovement.occurred_on < self.end)
             if self.unseen:
                 listing = listing.filter(~purchase_seen())
-            if self.search_text:
-                like = f"%{self.search_text}%"
-                listing = listing.filter(Product.name.ilike(like) | Product.sku.ilike(like)
-                                         | StockMovement.note.ilike(like) | StockMovement.txn_no.ilike(like))
+            if self.type_id:
+                listing = listing.filter(Product.type_id.is_(None) if self.type_id == "none"
+                                         else Product.type_id == int(self.type_id))
+            if self.search_text:          # every word: the item, its code, notes, number or who recorded it
+                from app.models import User
+                from app.utils.search import matching
+                listing = listing.outerjoin(User, User.id == StockMovement.user_id).filter(matching(
+                    self.search_text, Product.name, Product.sku, StockMovement.note, StockMovement.txn_no, User.full_name))
             self._listed_purchases = (listing.options(contains_eager(StockMovement.product),
                                                       joinedload(StockMovement.user), joinedload(StockMovement.location))
                                       .order_by(StockMovement.occurred_on.desc(), StockMovement.id.desc())

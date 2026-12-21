@@ -30,7 +30,7 @@ def test_an_administrator_agrees_then_the_suggestions_show(client, make_user, si
     client.post(f"{base}/ai/agree", data={"agree": "1"})
     assert db.session.get(Business, user.business_id).ai_terms_at is not None
     page = client.get(f"{base}/ai").get_data(as_text=True)
-    assert "The wording is CountWell One" in page            # AI_SUGGESTS_SEND is empty in tests
+    assert "The wording is CountWellOne" in page            # AI_SUGGESTS_SEND is empty in tests
 
 
 def test_a_manager_cannot_agree(client, make_user, sign_in):

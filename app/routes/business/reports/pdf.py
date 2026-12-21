@@ -17,7 +17,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 from app.utils import money
 from config import BASE_DIR
 
-_ASSETS = os.path.join(BASE_DIR, "app", "assets")          # fonts and the CountWell One logo (from the project root)
+_ASSETS = os.path.join(BASE_DIR, "app", "assets")          # fonts and the CountWellOne logo (from the project root)
 FONT, BOLD = "CountwellSans", "CountwellSans-Bold"
 BRAND = colors.HexColor("#0f766e")
 INK, MUTED, LINE, SOFT = colors.HexColor("#1f2328"), colors.HexColor("#5f6670"), colors.HexColor("#d9dce0"), colors.HexColor("#f3f6fa")
@@ -62,7 +62,7 @@ def contact_lines(business):
 
 
 def logo_bytes(business):
-    """The business's own logo, else CountWell One's."""
+    """The business's own logo, else CountWellOne's."""
     business = getattr(business, "company", business)        # a branch: its company's logo
     if getattr(business, "logo_version", None) and business.logo:
         return business.logo
@@ -88,7 +88,7 @@ class _NumberedCanvas(pdfcanvas.Canvas):
             self.setFont(FONT, 7.5)
             self.setFillColor(MUTED)
             self.drawRightString(self._pagesize[0] - 14 * mm, 9 * mm, f"Page {self._pageNumber} of {total}")
-            self.drawString(14 * mm, 9 * mm, "Made with CountWell One · amounts in " + self._cw_currency)
+            self.drawString(14 * mm, 9 * mm, "Made with CountWellOne · amounts in " + self._cw_currency)
             super().showPage()
         super().save()
 
@@ -142,7 +142,7 @@ def render(report):
     doc = SimpleDocTemplate(out, pagesize=pagesize, leftMargin=margin, rightMargin=margin,
                             topMargin=margin + header_h, bottomMargin=16 * mm,
                             title=f"{business.name} — {report.title} — {report.period}", author=by or business.name,
-                            creator="CountWell One")
+                            creator="CountWellOne")
     h2 = ParagraphStyle("h2", fontName=BOLD, fontSize=11.5, textColor=INK, spaceBefore=4, spaceAfter=5)
     note = ParagraphStyle("note", fontName=FONT, fontSize=7.5, textColor=MUTED, leading=10, spaceBefore=4)
     body = ParagraphStyle("cell", fontName=FONT, fontSize=8.2, leading=10, textColor=INK)

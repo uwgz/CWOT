@@ -21,17 +21,7 @@
   <button type="submit" class="text-xs font-semibold text-bad hover:underline">Remove my picture</button>
 </form>
 {% endif %}
-<form method="post" action="{{ url_for('auth.set_timezone') }}" data-loading="Saving…" class="mt-6 flex flex-col gap-2 border-t border-line pt-5" id="timezone">
-  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-  <label for="tz" class="text-[13px] font-semibold">Time zone</label>
-  <select id="tz" name="timezone" class="input">
-    <option value="" {{ 'selected' if not zone_own }}>{{ _('Same as the business') }} ({{ (current_user.business.timezone or 'Africa/Kigali')|replace('_', ' ') }})</option>
-    {% for value, label in zones %}<option value="{{ value }}" {{ 'selected' if zone_own and value == zone_now }}>{{ label }}</option>{% endfor %}
-  </select>
-  <p class="text-xs text-faint">Your work report reminder comes at 10 PM in this time zone.</p>
-  {% if tz_error %}<div class="text-xs text-bad">{{ tz_error }}</div>{% endif %}
-  <button class="btn self-start" type="submit">{{ icon('clock') }}Save time zone</button>
-</form>
+<p class="mt-6 border-t border-line pt-5 text-xs text-muted">{{ _('Time zone') }}: <b class="text-ink">{{ zone_now|replace('_', ' ') }}</b> · {{ _('the business’s, set by an administrator') }}</p>
 <div class="mt-4 text-center text-xs"><a class="{{ link_cls }}" href="{{ url_for('home') }}">← Back to {{ current_user.business.name }}</a></div>
 {% endblock %}
 {% block foot %}Your picture is stored securely with your account.{% endblock %}

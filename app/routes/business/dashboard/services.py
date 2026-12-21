@@ -1,7 +1,7 @@
 """Dashboard numbers: the last 7 … 365 days (today included) or everything, each compared with the same span just
 before. The chart groups by day (≤ 31 days), week (≤ 200) or month, in Python."""
 from collections import defaultdict
-from datetime import date, timedelta
+from datetime import timedelta
 
 from app.models import Employee, Product, SalaryPayment, Sale, StockMovement, Transaction
 from app.models.business.finance import NO_CASH_KINDS, money_in
@@ -9,6 +9,7 @@ from app.routes.business.finance.profit import profit_series
 from app.models.business.payroll import MONTHS, period_key
 from app.utils.periods import next_month_start
 from app.utils.tenant import for_business
+from app.utils.timezones import business_today
 
 ALL = 0
 YESTERDAY = -1
@@ -119,7 +120,7 @@ def squeeze_quiet(labels, chart):
 
 def dashboard_data(business_id, days=DEFAULT_RANGE, today=None, include_money=True):
     days = days if days in RANGE_KEYS else DEFAULT_RANGE
-    today = today or date.today()
+    today = today or business_today()
     start, end, prev_start, prev_end, range_label, compare_text = date_range(
         days, today, first_day(business_id) if days == ALL else None)
     group = grouping(start, end)

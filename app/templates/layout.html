@@ -3,10 +3,13 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  {# Signed in to a business: its name (and logo) in the browser tab, e.g. "Finance · One Transport LTD" #}
-  {% set tab_owner = current_business.name if current_business else "CountWell One" %}
+  {# The tab: who first, then the page — "CountWellOne - Pricing"; signed in to a business, its name:
+     "One Transport LTD - Finance" (and its logo) #}
+  {% set tab_owner = current_business.name if current_business else "CountWellOne" %}
   {% set tab_logo = logo_url(current_business) if current_business and logo_url is defined else None %}
-  <title>{% block title %}{{ _(page_title) or tab_owner }}{% endblock %} · {{ tab_owner }}</title>
+  {% set tab_page = self.title()|trim %}
+  <title>{{ tab_owner }}{% if tab_page and tab_page != tab_owner %} - {{ tab_page }}{% endif %}</title>
+  {% if false %}{% block title %}{{ _(page_title) if page_title else '' }}{% endblock %}{% endif %}
   {# Light or dark before anything is drawn: the saved choice, otherwise the device setting #}
   <script>
     (function () {   /* Light or dark: the device setting, until the moon button; that choice is shared by every tab (localStorage)
@@ -63,15 +66,15 @@
   <meta name="robots" content="noindex, nofollow">
   {% else %}
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="CountWell One">
-  <meta property="og:title" content="{% block share_title %}CountWell One{% endblock %}">
+  <meta property="og:site_name" content="CountWellOne">
+  <meta property="og:title" content="{% block share_title %}CountWellOne{% endblock %}">
   <meta property="og:description" content="{{ share_text }}">
   <meta property="og:url" content="{{ request.url_root }}">
   <meta property="og:image" content="{{ url_for('static', filename='img/share.png', _external=True) }}">
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:width" content="600">
   <meta property="og:image:height" content="600">
-  <meta property="og:image:alt" content="CountWell One">
+  <meta property="og:image:alt" content="CountWellOne">
   {% endif %}
   <meta name="twitter:card" content="summary">
   {# Business amounts in pop-ups and charts: cwMoney(12.5) -> "12.50" (USD) or "13" (RWF, no cents) #}

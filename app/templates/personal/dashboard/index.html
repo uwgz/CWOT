@@ -1,5 +1,5 @@
 {% extends "personal/_base.html" %}
-{% block title %}Dashboard - CountWell One{% endblock %}
+{% block title %}Dashboard{% endblock %}
 {% block title_short %}Dashboard{% endblock %}
 {% block body %}
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
@@ -48,7 +48,7 @@
             <div class="bg-green-600 h-3 rounded-full transition-all duration-500" style="width:{{ s.pct }}%"></div>
         </div>
         <p class="text-sm text-slate-600">
-            {% set span = _('the last day') if s.pace_days == 1 else _('the last {n} days', n=s.pace_days) %}
+            {% set span = _('this month so far') if not s.pace_months else (_('the last month') if s.pace_months == 1 else _('the last {n} months', n=s.pace_months)) %}
             {% if not s.has_goal %}
                 No goal set yet. <a href="{{ url_for('personal.goals.index') }}" class="text-green-600 hover:text-green-800 font-medium">Set one</a> to track your progress.
             {% elif s.reached %}

@@ -1,4 +1,4 @@
-{# A receipt on its own page (58 / 80 mm roll or A4); tax lines show the tax inside the total. #}
+{# A receipt on its own page (58 / 80 mm roll or A4); tax lines show the tax inside the total, or added on top. #}
 {%- set cur = business.currency -%}
 {%- set taxed = sale.taxes -%}
 <!DOCTYPE html>
@@ -94,7 +94,7 @@
     <tbody>
     {% for i in sale.items %}
       <tr><td>{{ i.product_name }}</td><td class="num">{{ '{:,}'.format(i.quantity) }}</td><td class="num">{{ i.unit_price|amount(cur) }}</td>
-        <td class="num">{{ i.line_total|amount(cur) }}</td>{% if taxed %}<td class="num">{{ i.tax_code or '' }}</td>{% endif %}</tr>
+        <td class="num">{{ (i.quantity * i.unit_price)|amount(cur) }}</td>{% if taxed %}<td class="num">{{ i.tax_code or '' }}</td>{% endif %}</tr>
     {% endfor %}
     </tbody>
   </table>
@@ -104,7 +104,7 @@
     <div class="item">
       <div><b>{{ i.product_name }}</b></div>
       <div class="row"><span class="muted">{{ '{:,}'.format(i.quantity) }} × {{ i.unit_price|amount(cur) }}</span>
-        <span>{{ i.line_total|amount(cur) }}{% if taxed %}<span class="code">{{ i.tax_code or '' }}</span>{% endif %}</span></div>
+        <span>{{ (i.quantity * i.unit_price)|amount(cur) }}{% if taxed %}<span class="code">{{ i.tax_code or '' }}</span>{% endif %}</span></div>
     </div>
     {% endfor %}
     <hr>
@@ -138,7 +138,7 @@
   <hr>
   <div class="c small">{{ company.receipt_footer or 'Thank you for your business!' }}</div>
   {% if company.vat_registered and country.not_official %}<div class="c small muted" style="margin-top:1.5mm">{{ country.not_official }}</div>{% endif %}
-  <div class="c small muted" style="margin-top:2mm">Printed {{ printed.strftime('%d/%m/%Y %H:%M') }} · CountWell One</div>
+  <div class="c small muted" style="margin-top:2mm">Printed {{ printed.strftime('%d/%m/%Y %H:%M') }} · CountWellOne</div>
 </div>
 <script>if (!{{ 'true' if copy_only else 'false' }} && /[?&]print=1/.test(location.search)) addEventListener('load', () => setTimeout(() => window.print(), 150));</script>
 </body>

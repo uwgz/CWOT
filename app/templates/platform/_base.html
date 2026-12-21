@@ -9,7 +9,7 @@
 {% set tool_btn = "relative grid size-9 place-items-center rounded-lg text-white hover:bg-white/20" %}
 {% set menu_item = "flex w-full items-center gap-2.5 rounded-lg px-2 py-[9px] text-left text-ink no-underline hover:bg-hover [&_svg]:size-[18px] [&_svg]:text-muted" %}
 {% set nav = [
-  {"key": "businesses", "endpoint": "platform.index", "icon": "office", "label": "Businesses", "detail": "Every business on CountWell One"},
+  {"key": "businesses", "endpoint": "platform.index", "icon": "office", "label": "Businesses", "detail": "Every business on CountWellOne"},
   {"key": "subscriptions", "endpoint": "platform.subscriptions", "icon": "receipt", "label": "Subscriptions", "detail": "Who paid, month by month"},
   {"key": "personal", "endpoint": "platform.personal", "icon": "person_card", "label": "Personal", "detail": "CountWell Personal accounts"},
   {"key": "downloads", "endpoint": "platform.downloads", "icon": "download", "label": "Downloads", "detail": "Codes for the Windows app"},
@@ -28,7 +28,7 @@
             class="grid size-10 flex-none place-items-center rounded-lg text-white hover:bg-white/20 md:hidden [&_svg]:size-[22px]">{{ icon('menu') }}</button>
     <a class="flex items-center gap-2.5 text-[15px] font-bold text-inherit no-underline" href="{{ url_for('platform.index') }}">
       <img class="size-[30px] rounded-lg ring-1 ring-white/40" src="{{ url_for('static', filename='img/logo.svg') }}" alt="">
-      <span class="max-md:hidden">CountWell One</span>
+      <span class="max-md:hidden">CountWellOne</span>
     </a>
     <span class="h-[22px] w-px flex-none bg-white/30 max-md:hidden"></span>
     <div class="flex min-w-0 items-center gap-2 text-sm font-semibold">
@@ -45,7 +45,7 @@
         {% if unread %}<span class="absolute top-[3px] right-px grid h-[18px] min-w-[18px] place-items-center rounded-full border-2 border-bar bg-orange-500 px-1 text-[10px] font-bold">{{ unread if unread < 100 else '99+' }}</span>{% endif %}
       </a>
       <button type="button" id="avatarBtn" aria-label="Account menu" aria-haspopup="true"
-              class="ml-1.5 flex items-center gap-2 rounded-full bg-white/10 py-[3px] pr-2.5 pl-[3px] text-white ring-1 ring-white/15 transition-colors hover:bg-white/25 hover:ring-white/30">
+              class="ml-1.5 flex items-center gap-2 rounded-full bg-white/10 py-[3px] pr-2.5 pl-[3px] text-white ring-1 ring-white/15 transition-colors hover:bg-white/25 hover:ring-white/30 max-md:pr-[3px]">
         {% if admin_photo %}<img class="size-[30px] rounded-full object-cover" src="{{ admin_photo }}" alt="">
         {% else %}<span class="grid size-[30px] place-items-center rounded-full bg-[#c8d6e5] text-xs font-bold text-[#0b4a85] uppercase">{{ who|initials }}</span>{% endif %}
         <span class="max-w-[160px] truncate text-[13px] font-semibold max-md:hidden">{{ who }}</span>

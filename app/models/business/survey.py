@@ -51,6 +51,7 @@ class Survey(TenantMixin, TimestampMixin, db.Model):
     intro = db.Column(db.String(600))                         # shown above the questions
     token = db.Column(db.String(16), nullable=False, unique=True, index=True)
     is_open = db.Column(db.Boolean, nullable=False, default=True)
+    draft = db.Column(db.Boolean, nullable=False, default=False)    # made in steps; True until step 3 opens it
     questions = db.Column(db.JSON, nullable=False, default=list)
     created_by_name = db.Column(db.String(160))
 

@@ -1,5 +1,6 @@
 """The page classes (sales/page.py, finance/page.py, stock/page.py, manufacture/page.py): each page's figures are
 worked out once, and the website and the Windows app show exactly the same numbers."""
+from tests.conftest import general
 from contextlib import contextmanager
 from datetime import date
 
@@ -101,7 +102,7 @@ def test_the_stock_page_is_the_same_on_the_website_and_in_the_app(app, client, m
     user = make_user()
     add_product(user, qty=5, min_level=10, cost=38000)                    # low
     token = api_sign_in(client)
-    res = post(client, "/stock/buy", token, {"mode": "new", "name": "Cement 50kg", "quantity": 20, "unit_cost": 9000,
+    res = post(client, "/stock/buy", token, {"mode": "new", "product_type": general(), "name": "Cement 50kg", "quantity": 20, "unit_cost": 9000,
                                             "date": TODAY, "notes": "Bought from One Transport LTD"})
     assert res.status_code == 200, res.get_json()
     with signed_in_as(app, user):

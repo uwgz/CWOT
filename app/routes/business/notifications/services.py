@@ -1,7 +1,6 @@
 """Notifications, and an email for the important ones: low stock, return on investment, salaries to pay, salary
 paid, account emails, business switched off or on, "has seen your sale", the quote of the day. Every email to an
 account holder is also a notification (passwords and links only by email). Deleted ones are hidden, not removed."""
-from datetime import date
 
 from app.extensions import db
 from app.models import Business, Employee, Notification, Product, Role, StockMovement, Transaction, User
@@ -11,6 +10,7 @@ from app.utils.mail import send_email
 from app.utils.tenant import for_business
 from app.utils.money import fmt
 from config import BUSINESS_PREFIX
+from app.utils.timezones import business_today
 
 PAYROLL_REMINDER_DAY = 25    # from this day of the month, remind admins about unpaid salaries
 ROI_MILESTONES = (25, 50, 75, 100)   # % of the owner's investment earned back as profit
@@ -46,11 +46,11 @@ def notify(business_id, users, *, kind, key, title, body=None, link=None, email=
                 business = db.session.get(Business, business_id)
             content.setdefault("business", business.company if business is not None else None)   # its name and logo
             subject = content.pop("subject", None) or content["title"]
-            if content["business"] is None:                   # CountWell One's own email (billing): its name
-                subject = subject if subject.startswith("CountWell One") else f"CountWell One: {subject}"
+            if content["business"] is None:                   # CountWellOne's own email (billing): its name
+                subject = subject if subject.startswith("CountWellOne") else f"CountWellOne: {subject}"
             else:
-                if subject.startswith("CountWell One: "):    # the business's name in its place
-                    subject = subject[len("CountWell One: "):]
+                if subject.startswith("CountWellOne: "):    # the business's name in its place
+                    subject = subject[len("CountWellOne: "):]
                 subject = subject if subject.startswith(business.name) else f"{business.name}: {subject}"
             send_email(user.email, subject, **content)       # content may hold wait=True
     if created:
@@ -215,7 +215,7 @@ def roi_status(business_id):
 def sync_alerts(business_id, today=None):
     """Alerts that need attention now (low stock, unpaid salaries, return on investment). Each has a key, so it is
     created once; called after every sale, purchase and money entry."""
-    today = today or date.today()
+    today = today or business_today()
     business = db.session.get(Business, business_id)
     currency = business.currency if business else "RWF"
     managers = people_with_role(business_id, Role.MANAGER)
@@ -272,7 +272,7 @@ def daily_quote_alerts(today=None):
     (notification + email; the key holds the date, so once a day). Returns how many got it."""
     from app.utils import quotes
 
-    today = today or date.today()
+    today = today or business_today()
     key = f"quote:{today.isoformat()}"
     sent = 0
     for business in Business.query.filter(Business.is_active.is_(True)).all():

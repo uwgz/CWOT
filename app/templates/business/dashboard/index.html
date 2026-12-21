@@ -65,6 +65,7 @@
 </div>
 
 <div class="{{ grid }}">
+  {% if show_money %}{% include "business/dashboard/_goal.html" %}{% endif %}
   <div class="card {{ span.s8 if show_money else span.s12 }}">
     {% call card_head(('Money in vs money out ' if show_money else 'Orders ') ~ per) %}
       <div class="{{ legend }}">

@@ -39,9 +39,9 @@
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">The business</span>
       <input name="business_name" class="input" maxlength="120" value="{{ v.business_name or (post.business_name if post) or '' }}" placeholder="e.g. One Transport LTD"></label>
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Written by</span>
-      <input name="author_name" class="input" maxlength="80" value="{{ v.author_name or (post.author_name if post) or 'CountWell One' }}"></label>
+      <input name="author_name" class="input" maxlength="80" value="{{ v.author_name or (post.author_name if post) or 'CountWellOne' }}"></label>
     <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Their role</span>
-      <input name="author_role" class="input" maxlength="80" value="{{ v.author_role or (post.author_role if post) or '' }}" placeholder="e.g. CountWell One team"></label>
+      <input name="author_role" class="input" maxlength="80" value="{{ v.author_role or (post.author_role if post) or '' }}" placeholder="e.g. CountWellOne team"></label>
     <div class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Cover photo</span>
       {% if post and post.cover_version %}<img class="rounded-xl" src="{{ url_for('site.blog_cover', slug=post.slug, v=post.cover_version) }}" alt="" onerror="this.remove()">
         <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="remove_cover" value="1" class="size-4 accent-brand">Remove it</label>{% endif %}

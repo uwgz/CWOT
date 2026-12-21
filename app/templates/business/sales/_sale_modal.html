@@ -6,14 +6,19 @@
   {{ modal_head('Create order', 'Items leave stock', 'cart', '#3b82f6') }}
   <div class="m-body">
     <div class="{{ fgrid }}">
-      {# Walk-in customer (pays in full now), or a saved partner (pays later, from the order's ⋮ menu; gets steps) #}
+      {# Walk-in customer by default (pays in full now); "This is our special customer" picks a known customer
+         (may leave part to pay later, Paid now beside the notes; gets steps); "Walk-in customer" switches back #}
       <div class="flex min-w-0 flex-col gap-[5px]" data-field>
         <label for="partnerId" class="{{ label_cls }}">{{ _('Customer') }}</label>
-        <select name="partner_id" id="partnerId" class="input">
-          <option value="">{{ _('Walk-in customer') }}</option>
+        <div class="input flex items-center text-ink" id="walkinShown">{{ _('Walk-in customer') }}</div>
+        <select name="partner_id" id="partnerId" class="input" hidden>
+          <option value="">{{ _('Choose a known customer…') }}</option>
           {% for p in partners_json %}<option value="{{ p.id }}" {{ 'selected' if form.partner_id.data|string == p.id|string }}>{{ p.name }}</option>{% endfor %}
         </select>
-        <span id="partnerInfo" class="text-[11px] text-faint">{{ _('Pays in full now.') }}</span>
+        <span class="text-[11px] text-faint"><span id="partnerInfo">{{ _('Pays in full now.') }}</span>
+          <button type="button" id="customerSwitch" class="ml-1 font-semibold text-[#2563eb] hover:underline"
+                  data-known="{{ _('This is our special customer') }}" data-walkin="{{ _('Walk-in customer') }}">{{ _('This is our special customer') }}</button></span>
+        <span class="{{ error_cls }}" id="partnerErr" hidden>{{ _('Choose the customer, or switch back to Walk-in customer.') if partners_json else _('No known customers yet: add them on the Customers page.') }}</span>
       </div>
       {{ field(form.sold_on) }}
 
@@ -24,6 +29,14 @@
       </div>
 
       {{ field(form.notes, full=true, placeholder="e.g. MoMo, call before coming", required=true) }}
+      {# a known customer: what they pay now (empty = all); the rest within Settings → Known customers #}
+      <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if form.paid_now.errors }}" id="paidNowBox" data-field hidden>
+        <label for="paid_now" class="{{ label_cls }}">{{ _('Paid now') }} ({{ cur }})</label>
+        <input class="input" id="paid_now" name="paid_now" inputmode="decimal" autocomplete="off" placeholder="{{ _('All of it') }}"
+               value="{{ form.paid_now.raw_data[0] if form.paid_now.raw_data else '' }}">
+        <span id="paidNowHint" class="text-[11px] text-faint"></span>
+        {% for e in form.paid_now.errors %}<span class="{{ error_cls }}" data-error>{{ e }}</span>{% endfor %}
+      </div>
     </div>
   </div>
   <div class="m-foot">
@@ -53,23 +66,23 @@
   let held = {};
   const avail = p => p.qty + (held[String(p.id)] || 0);
   const label = p => `${p.name} · ${p.sku} (${fmt(avail(p))} left)`;
-  // Row layout: product · qty · price · total · remove (total hidden on phones)
-  const ROW = 'relative grid grid-cols-[1fr_56px_86px_30px] items-center gap-2 border-b border-line px-2.5 py-2 sm:grid-cols-[1fr_70px_120px_100px_32px]';
+  // Row layout: product · qty · price · total · remove (phones: the product on its own line, the rest below)
+  const ROW = 'relative grid grid-cols-[64px_1fr_88px_30px] items-center gap-2 border-b border-line px-2.5 py-2 sm:grid-cols-[1fr_70px_120px_100px_32px]';
   const CTRL = 'input h-[34px]!';
 
   /* ---------- Rows ---------- */
   function rowHtml(l) {
     const p = byId[String(l.product_id || '')];
     return `<div class="${ROW}" data-line>
-      <div class="combo relative">
+      <div class="combo relative max-sm:col-span-full">
         <input class="line-search ${CTRL}" type="text" value="${p ? esc(label(p)) : ''}" placeholder="{{ _('Type a name or SKU…') }}"
                autocomplete="off" role="combobox" aria-expanded="false" aria-label="{{ _('Product') }}">
         <input type="hidden" name="item_product" value="${p ? p.id : ''}">
         <div class="combo-list min-w-[320px]" role="listbox" hidden></div>
       </div>
       <input class="${CTRL}" name="item_qty" type="number" min="1" step="1" value="${esc(l.quantity || 1)}" aria-label="{{ _('Quantity') }}">
-      <input class="${CTRL}" name="item_price" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" value="${esc(l.unit_price || '')}" aria-label="{{ _('Unit price') }}">
-      <span class="lt hidden text-right text-[13px] font-semibold tabular-nums sm:block"></span>
+      <input class="${CTRL}" name="item_price" type="number" min="0" step="{{ cur_step }}" inputmode="decimal" value="${esc(l.unit_price || '')}" placeholder="{{ _('Unit price') }}" aria-label="{{ _('Unit price') }}">
+      <span class="lt text-right text-[13px] font-semibold tabular-nums"></span>
       <button type="button" class="grid size-[30px] place-items-center rounded-md text-muted hover:bg-hover hover:text-ink disabled:opacity-35 [&_svg]:size-4" data-remove aria-label="Remove item">{{ icon('x') }}</button>
       <div class="stock-warn col-span-full -mt-0.5 text-xs text-bad empty:hidden"></div></div>`;
   }
@@ -80,30 +93,62 @@
   }
   function update() {
     const rows = [...box.querySelectorAll('[data-line]')];
-    let total = 0;
+    let total = 0, tax = 0;
     rows.forEach(r => {
       const id = r.querySelector('[name=item_product]').value, p = byId[id];
       const q = +r.querySelector('[name=item_qty]').value || 0, price = +r.querySelector('[name=item_price]').value || 0;
-      const line = id ? q * price : 0;
-      total += line;
+      const line = id ? q * price : 0, added = p && p.tax_bp ? line * p.tax_bp / 10000 : 0;
+      total += line + added; tax += added;
       r.querySelector('.lt').textContent = id ? money(line) : '—';
       r.querySelector('.stock-warn').textContent = p && q > avail(p) ? `Only ${fmt(avail(p))} in stock` : '';
       r.querySelector('[data-remove]').disabled = rows.length === 1;
     });
-    totalEl.innerHTML = {{ _('Total')|tojson }} + '<b>' + money(total) + ' ' + cur + '</b>';
+    totalEl.innerHTML = (tax ? {{ _('Total with tax')|tojson }} : {{ _('Total')|tojson }}) + '<b>' + money(total) + ' ' + cur + '</b>';
     lastTotal = total;
+    customerUpdate();
   }
 
-  /* ---------- Customer: Walk-in customer or a saved partner ---------- */
+  /* ---------- Customer: walk-in (pays in full) or a known customer (may leave part to pay later) ---------- */
   const partners = JSON.parse(document.getElementById('salePartners').textContent);
+  const credit = {{ credit|tojson }};
   const pidBox = document.getElementById('partnerId'), info = document.getElementById('partnerInfo');
-  const WORDS = {{ {"walkin": _("Pays in full now."), "partner": _("Remember to receive and record payments")}|tojson }};
+  const paidBox = document.getElementById('paidNowBox'), paidIn = document.getElementById('paid_now');
+  const paidHint = document.getElementById('paidNowHint');
+  const walkinShown = document.getElementById('walkinShown'), switcher = document.getElementById('customerSwitch');
+  const partnerErr = document.getElementById('partnerErr');
+  const notesBox = document.getElementById('notes').closest('[data-field]');
+  let known = pidBox.value !== '';                          // walk-in by default; a known customer when one is chosen
+  function setKnown(on) {
+    known = on;
+    walkinShown.hidden = on; pidBox.hidden = !on;
+    switcher.textContent = on ? switcher.dataset.walkin : switcher.dataset.known;
+    if (!on) pidBox.value = '';
+    partnerErr.hidden = true;
+    customerUpdate();
+    if (on) pidBox.focus();
+  }
+  switcher.addEventListener('click', () => { paidIn.value = ''; setKnown(!known); });
+  form.addEventListener('submit', e => {                    // a special customer must be picked
+    if (known && !pidBox.value) { e.preventDefault(); e.stopImmediatePropagation(); partnerErr.hidden = false; pidBox.focus(); }
+  }, true);
+  walkinShown.hidden = known; pidBox.hidden = !known;       // (opened again after a mistake: as it was)
+  switcher.textContent = known ? switcher.dataset.walkin : switcher.dataset.known;
+  const WORDS = {{ {"walkin": _("Pays in full now."), "known": _("A known customer: can pay part later."),
+                   "room": _("Empty = paid in full. At most {x} {cur} can be left to pay later ({share}% of the order, and at most {most} {cur} owed in all)."),
+                   "owes": _("Already owes {owes} {cur}."), "none": _("This order must be paid in full.")}|tojson }};
+  const fill = (s, v) => s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
   function customerUpdate() {
     const p = partners.find(x => String(x.id) === pidBox.value);
-    info.textContent = p ? WORDS.partner : WORDS.walkin;
-    info.classList.toggle('text-bad', !!p); info.classList.toggle('font-semibold', !!p); info.classList.toggle('text-faint', !p);
+    info.textContent = known ? WORDS.known : WORDS.walkin;
+    paidBox.hidden = !p;
+    notesBox.classList.toggle('sm:col-span-2', !p);         // Paid now sits to the right of the notes
+    if (p) partnerErr.hidden = true;
+    if (!p) { paidIn.value = ''; return; }
+    const room = Math.max(0, Math.min(Math.floor(lastTotal * credit.share) / 100, credit.most - p.owes));
+    paidHint.textContent = (p.owes ? fill(WORDS.owes, {owes: money(p.owes), cur}) + ' ' : '')
+      + (room > 0 ? fill(WORDS.room, {x: money(room), cur, share: credit.share, most: money(credit.most)}) : WORDS.none);
   }
-  pidBox.addEventListener('change', customerUpdate);
+  pidBox.addEventListener('change', () => { paidIn.value = ''; customerUpdate(); });
   let laterPaid = 0, lastTotal = 0;                        // (kept for the edit window)
 
   /* ---------- Search inside each row ---------- */
@@ -148,7 +193,7 @@
     qty.focus(); qty.select();
   }
 
-  box.innerHTML = `<div class="${ROW} rounded-t-[10px] bg-subtle py-[7px]! text-[11px] font-semibold tracking-wide text-muted uppercase"><span>{{ _('Product') }}</span><span>{{ _('Qty') }}</span><span>{{ _('Unit price') }} (${cur})</span><span class="hidden text-right sm:block">{{ _('Total') }}</span><span></span></div>` +
+  box.innerHTML = `<div class="${ROW} max-sm:hidden! rounded-t-[10px] bg-subtle py-[7px]! text-[11px] font-semibold tracking-wide text-muted uppercase"><span>{{ _('Product') }}</span><span>{{ _('Qty') }}</span><span>{{ _('Unit price') }} (${cur})</span><span class="hidden text-right sm:block">{{ _('Total') }}</span><span></span></div>` +
     `<button type="button" class="flex w-full items-center gap-1.5 rounded-b-[10px] px-3 py-2.5 text-[13px] font-semibold text-brand hover:bg-hover [&_svg]:size-4" data-add>{{ icon('plus') }} {{ _('Add another item') }}</button>`;
   function setRows(lines) {
     box.querySelectorAll('[data-line]').forEach(r => r.remove());
@@ -169,12 +214,15 @@
     if (del) { del.hidden = !data; if (data) del.formAction = data.delete; }
     if (!keepFields && (data || mode === 'edit')) {          // switching: fill (or clear) the boxes
       pidBox.value = data ? String(data.partner_id || '') : '';
+      setKnown(pidBox.value !== '');
+      paidIn.value = data && data.partner_id && data.pending ? data.paid_now : '';
       document.getElementById('sold_on').value = data ? data.date : new Date().toLocaleDateString('en-CA');
       document.getElementById('notes').value = data ? data.notes : '';
       form.querySelectorAll('[data-error]').forEach(el => el.remove());
       lineErr.textContent = '';
       setRows(data ? data.lines : []);
     }
+    if (!keepFields && !data) { paidIn.value = ''; setKnown(false); }    // a new order starts as a walk-in
     laterPaid = data ? (data.later || 0) : 0;
     mode = data ? 'edit' : 'new';
     customerUpdate();
@@ -188,6 +236,23 @@
   setRows(initial);
   const editing = JSON.parse(document.getElementById('saleEdit').textContent);
   if (editing) setMode(editing, true);
+
+  // Stock › ⋮ › Sell: ?sell=<product id> opens a new order with that item on its first line; how many is typed here
+  const sellId = new URLSearchParams(location.search).get('sell');
+  const selling = sellId && products.find(x => String(x.id) === sellId);
+  if (selling && !editing) {
+    history.replaceState(null, '', location.pathname + location.hash);    // (a reload doesn't start it again)
+    const start = () => {                    // (once app.js, loaded after this, can open pop-ups)
+      const opener = document.querySelector('[data-sale-new]');
+      if (!opener || opener.disabled) return;
+      opener.click();
+      setTimeout(() => {
+        const row = box.querySelector('[data-line]'); choose(row, selling);
+        const qty = row.querySelector('[name=item_qty]'); qty.value = ''; update(); qty.focus();
+      }, 0);
+    };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  }
 
   box.addEventListener('input', e => {
     if (e.target.classList.contains('line-search')) {

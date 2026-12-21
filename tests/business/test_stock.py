@@ -1,3 +1,4 @@
+from tests.conftest import general
 import re
 from datetime import date
 
@@ -7,7 +8,7 @@ from app.routes.business.stock.services import generate_sku
 
 
 def purchase(**overrides):
-    data = {"mode": "new", "product_id": "", "name": "Rice 50kg", "quantity": "100", "unit_cost": "38000",
+    data = {"mode": "new", "product_type": general(), "product_id": "", "name": "Rice 50kg", "quantity": "100", "unit_cost": "38000",
             "purchased_on": date.today().isoformat(), "notes": "Paid cash"}
     data.update(overrides)
     return data

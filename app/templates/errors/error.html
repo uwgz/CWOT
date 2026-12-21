@@ -19,7 +19,7 @@
     <button type="button" class="btn" onclick="history.length > 1 ? history.back() : location.assign('{{ url_for('home') }}')">{{ icon('back') }}Go back</button>
   </div>
   {% if code >= 500 %}
-    <p class="mt-5 text-[11px] text-faint">If you contact the CountWell One team, tell them what you were doing and when ({{ None|pretty_date }}).</p>
+    <p class="mt-5 text-[11px] text-faint">If you contact the CountWellOne team, tell them what you were doing and when ({{ None|pretty_date }}).</p>
   {% endif %}
 {%- endmacro %}
 

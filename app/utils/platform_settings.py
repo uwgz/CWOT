@@ -39,8 +39,8 @@ SETTINGS = (
             "Empty: the page says “ask us”, and a payment can still be recorded.", "2"),
     Setting("BRANCH_MONTHLY_FEE", "Each extra branch, a month", "prices", "optional_fee",
             "Empty: the pricing page says “ask us”.", "2"),
-    Setting("ABOUT_COMPANY", "About CountWell One", "flora", "long",
-            "Who made CountWell One, when and where: what Flora says when visitors ask. Only what you want said "
+    Setting("ABOUT_COMPANY", "About CountWellOne", "flora", "long",
+            "Who made CountWellOne, when and where: what Flora says when visitors ask. Only what you want said "
             "publicly. Empty: she passes those questions to you.",
             "Made by Jean Habimana in Kigali, throughout 2026, for the shops and businesses he knew."),
     Setting("SOCIAL_FACEBOOK", "Facebook", "social", "url", "", "https://facebook.com/…"),
@@ -50,15 +50,15 @@ SETTINGS = (
     Setting("SOCIAL_YOUTUBE", "YouTube", "social", "url", "", "https://youtube.com/@…"),
     Setting("SOCIAL_TIKTOK", "TikTok", "social", "url", "", "https://tiktok.com/@…"),
     Setting("AI_SUGGESTS_GEMINI", "Gemini writes the wording", "ai", "switch",
-            "Off: the AI suggests pages use CountWell One's own sentences and nothing is sent to Gemini. On: Gemini words "
+            "Off: the AI suggests pages use CountWellOne's own sentences and nothing is sent to Gemini. On: Gemini words "
             "them too, when AI_SUGGESTS_SEND and GEMINI_API_KEY are set on the server."),
 )
 BY_KEY = {s.key: s for s in SETTINGS}
-GROUPS = (("contact", "Contact", "How people reach CountWell One (the Contact page, Flora, the footer)."),
+GROUPS = (("contact", "Contact", "How people reach CountWellOne (the Contact page, Flora, the footer)."),
           ("prices", "Prices", "What the pricing page shows and what is charged."),
           ("social", "Social media", "Links in the footer and on the Contact page. Empty: not shown."),
-          ("flora", "Flora", "What Flora, the assistant on the website, may say about CountWell One the company."),
-          ("ai", "AI suggests", "Every number on the AI suggests pages is worked out by CountWell One. Gemini can only "
+          ("flora", "Flora", "What Flora, the assistant on the website, may say about CountWellOne the company."),
+          ("ai", "AI suggests", "Every number on the AI suggests pages is worked out by CountWellOne. Gemini can only "
                                 "word the suggestions."))
 
 def _state(app):

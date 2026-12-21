@@ -71,11 +71,17 @@ def salary_and_spending(days, salary=4000, every=30, daily_spend=60, category="G
     return out
 
 
-def test_the_pace_is_the_dashboards_and_starts_at_the_first_transaction():
+def test_the_pace_is_the_dashboards_and_never_less_than_a_month():
+    """8 days of history: what was saved counts as one month's (1,500), never × 30 ÷ 8 (5,708 a month)."""
     txns = [Txn(ago(7), 2000, "Salary"), Txn(ago(3), -400, "Groceries"), Txn(ago(0), -100, "Food & Dining")]
     r = analyse(PersonalData(TODAY, "CAD", txns))
-    assert r.facts["pace_days"].value == 8
-    assert r.facts["pace"].value == pytest.approx(1500 / 8 * 30.44)
+    assert r.facts["pace_days"].value == 30
+    assert r.facts["pace"].value == pytest.approx(1500 / 30 * 30.44)
+
+
+def test_one_salary_today_is_not_a_salary_every_day():
+    r = analyse(PersonalData(TODAY, "CAD", [Txn(ago(0), 800, "Salary"), Txn(ago(0), -20, "Transport")]))
+    assert r.facts["pace"].value == pytest.approx(780 / 30 * 30.44)          # ≈ 791 a month, not 23,743
     assert r.level == "starting"
     assert any(a.kind == "keep_recording" for a in r.actions)
 

@@ -7,6 +7,7 @@ from wtforms.validators import DataRequired, InputRequired, Length, NumberRange,
 from app.models.business.finance import EXPENSE_CATEGORIES, INCOME_CATEGORIES
 from app.models.business.payroll import period_key, period_label, shift_period
 from app.utils.forms import MoneyField
+from app.utils.timezones import business_today
 
 
 def _strip(value):
@@ -14,7 +15,7 @@ def _strip(value):
 
 
 def _not_future(form, field):
-    if field.data and field.data > date.today():
+    if field.data and field.data > business_today():
         raise ValidationError("The date can't be in the future")
 
 
@@ -70,7 +71,7 @@ class SalaryForm(FlaskForm):
 def salary_form(employees, fresh=False):
     form = SalaryForm(formdata=None) if fresh else SalaryForm()
     form.employee_id.choices = [(e.id, f"{e.full_name} — {e.job_title}") for e in employees]
-    this = period_key(date.today())
+    this = period_key(business_today())
     form.period.choices = [(key, period_label(key)) for key in (this, shift_period(this, -1), shift_period(this, 1))]
     if fresh:
         form.period.data = this

@@ -8,6 +8,7 @@ from app.models.business.finance import EXPENSE_CATEGORIES, INCOME_CATEGORIES, k
 from app.models.business.payroll import period_key, period_label, shift_period
 from app.utils.money import fmt
 from app.utils.tenant import for_business
+from app.utils.timezones import business_today
 
 
 class FinanceError(ValueError):
@@ -26,7 +27,7 @@ def record_money(user, kind, *, amount, category, description, party=None, occur
     kind = kind_for(kind, category)
     months, first = _paid_ahead(covers_months, covers_from) if kind == "expense" else (None, None)
     tx = Transaction(business_id=user.business_id, kind=kind, category=category, description=description, amount=amount,
-                     party=party or None, occurred_on=occurred_on or date.today(), source="manual",
+                     party=party or None, occurred_on=occurred_on or business_today(), source="manual",
                      created_by_id=user.id, useful_months=months, covers_from=first)
     db.session.add(tx)
     db.session.flush()
@@ -181,7 +182,7 @@ def salary_modal_context(business_id, form=None, open_modal=False):
     """Everything the Pay salary pop-up needs (used by both Finance and Employees pages)."""
     employees = payable_employees(business_id)
     form = form or salary_form(employees, fresh=True)
-    this = period_key(date.today())
+    this = period_key(business_today())
     periods = [this, shift_period(this, -1), shift_period(this, 1)]
     from app.models import Business as _B
     from app.utils.money import major_number as _major

@@ -71,7 +71,7 @@ def photo(user_id):
 
 
 def logo_url(business):
-    """The business's logo address, or None (then CountWell One's is shown)."""
+    """The business's logo address, or None (then CountWellOne's is shown)."""
     from flask import url_for
 
     business = getattr(business, "company", business)        # a branch shows its company's logo

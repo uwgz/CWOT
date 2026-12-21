@@ -1,0 +1,52 @@
+{# Weekly reports (administrators): prepared by CountWellOne after each Saturday (app/routes/business/reports/weekly.py) #}
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, empty_state %}
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{{ page_head('Weekly reports', 'Every week, as soon as Saturday is over, CountWellOne prepares the week’s report by itself. Review it, then email it to the people of the company you choose.') }}
+
+{% macro report_card(r) %}
+    {% set n = r.numbers %}
+    {% set sent = sent_list(r) %}
+    <a href="{{ url_for('reports.weekly_view', code=r.code) }}" class="card flex flex-col gap-3 no-underline text-ink transition hover:border-brand/40 hover:shadow-pop">
+        <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0">
+                <b class="block text-[15px]">{{ week_label(r.week_start, r.week_end) }}</b>
+                <span class="text-xs text-muted">{{ r.week_start.strftime('%A') }} → {{ r.week_end.strftime('%A') }}</span>
+            </div>
+            {% if sent %}
+            <span class="whitespace-nowrap rounded-full bg-good-soft px-2 py-0.5 text-[11px] font-semibold text-good">{% set k = sent|map(attribute='email')|unique|list|length %}{{ _('Emailed to 1 person') if k == 1 else _m('Emailed to {n} people', n=k) }}</span>
+            {% elif r.reviewed_at %}
+            <span class="whitespace-nowrap rounded-full bg-subtle px-2 py-0.5 text-[11px] font-semibold text-muted">{{ _('Reviewed') }}</span>
+            {% else %}
+            <span class="whitespace-nowrap rounded-full bg-brand-soft px-2 py-0.5 text-[11px] font-semibold text-brand">{{ _('To review') }}</span>
+            {% endif %}
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-[13px]">
+            <div><span class="block text-xs text-muted">{{ _('Orders') }}</span><b class="tabular-nums">{{ n.orders.total|amount(n.currency) }}</b></div>
+            <div><span class="block text-xs text-muted">{{ _('Purchases') }}</span><b class="tabular-nums">{{ n.purchases.total|amount(n.currency) }}</b></div>
+            <div><span class="block text-xs text-muted">{{ _('Net profit') if n.profit.net >= 0 else _('Net loss') }}</span>
+                <b class="tabular-nums {{ 'text-good' if n.profit.net > 0 else ('text-bad' if n.profit.net < 0) }}">{{ n.profit.net|amount(n.currency) }}</b></div>
+        </div>
+    </a>
+{% endmacro %}
+
+{% set waiting = reports|rejectattr('reviewed_at')|list %}
+{% set done = reports|selectattr('reviewed_at')|list %}
+{% if not reports %}
+    {{ empty_state('calendar', 'No weekly report yet', _m('The first one is prepared after Saturday {day}: orders, purchases, profit or loss, who did what and who owes.', day=next_end.strftime('%d %b'))) }}
+{% endif %}
+{% for title, items, text in [('To review', waiting, 'Prepared and waiting for an administrator to look at them.'),
+                              ('Reviewed', done, 'Looked at by an administrator; emailed to people of the company or not.')] if items %}
+<section class="{{ 'mt-6' if not loop.first }}">
+    <div class="mb-3 flex flex-wrap items-baseline gap-x-2">
+        <h3 class="text-[15px] font-semibold">{{ _(title) }}</h3>
+        <span class="rounded-full bg-subtle px-2 py-px text-xs font-semibold text-muted">{{ items|length }}</span>
+        <span class="text-[13px] text-muted max-sm:basis-full">{{ _(text) }}</span>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2 wide:grid-cols-3">
+        {% for r in items %}{{ report_card(r) }}{% endfor %}
+    </div>
+</section>
+{% endfor %}
+{% endblock %}

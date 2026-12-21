@@ -12,6 +12,7 @@ from app.utils.confirm_code import ConfirmError
 from app.utils.owners import OwnerError
 from app.utils.permissions import personal_login_required
 from app.utils.money import round_to_cents   # 2 decimals, halves up (round() gives 2.675 → 2.67)
+from app.utils.timezones import personal_today
 
 KIND = "plink"
 
@@ -40,7 +41,7 @@ def _account(name):
 
 def _day():
     try:
-        return date.fromisoformat(request.form.get("date") or date.today().isoformat())
+        return date.fromisoformat(request.form.get("date") or personal_today().isoformat())
     except ValueError:
         raise OwnerError("Choose the day it arrived.")
 
@@ -67,7 +68,7 @@ def businesses_context(user):
     from app.utils.currency import RATES
     from app.utils.money import NO_CENTS
 
-    return {"biz_rows": rows, "stake_ids": stake_ids, "out_kinds": owners.OUT_KINDS, "today_iso": date.today().isoformat(),
+    return {"biz_rows": rows, "stake_ids": stake_ids, "out_kinds": owners.OUT_KINDS, "today_iso": personal_today().isoformat(),
             "rates_cad": RATES, "no_cents": sorted(NO_CENTS), "can_undo": owners.can_undo, "undo_days": owners.UNDO_DAYS}
 
 

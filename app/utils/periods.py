@@ -1,5 +1,6 @@
 """Date ranges used by the Sales, Finance and Reports pages."""
 from datetime import date, timedelta
+from app.utils.timezones import local_today
 
 PERIODS = [("this_month", "This month"), ("last_month", "Last month"), ("this_year", "This year"), ("all", "All time")]
 
@@ -24,7 +25,7 @@ def same_days_last_month(today):
 
 def period_range(key, today=None):
     """Returns (start, end_exclusive, label). (None, None, ...) means no date limit."""
-    today = today or date.today()
+    today = today or local_today()
     if key == "last_month":
         start = prev_month_start(today)
         return start, month_start(today), f"{start:%B %Y}"
@@ -50,7 +51,7 @@ def day_period(key, default=DEFAULT_DAYS):
 
 def day_range(key, today=None, default=DEFAULT_DAYS):
     """(start, end_exclusive, label) for the last N days, today included; (None, None, "All time") for all."""
-    today = today or date.today()
+    today = today or local_today()
     key = day_period(key, default)
     if key == "all":
         return None, None, "All time"

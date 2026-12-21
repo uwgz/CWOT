@@ -9,6 +9,7 @@ from app.models import PersonalAccount as Account, PersonalLoan as Loan, Persona
 from app.models import PersonalTransaction as Transaction
 from app.models.personal.finance import OTHER_EXPENSE, OTHER_INCOME, AccountType, LoanDirection, LoanStatus, TransactionType
 from app.utils.currency import to_base
+from app.utils.timezones import personal_today
 
 
 def summary(user):
@@ -53,7 +54,7 @@ def summary(user):
         by_cur[a["currency"]] = by_cur.get(a["currency"], 0) + a["balance"]
 
     # --- last 6 months ---
-    today = date.today()
+    today = personal_today(user)
     keys, y, m = [], today.year, today.month
     for _ in range(6):
         keys.append(f"{y}-{m:02d}")
@@ -68,8 +69,6 @@ def summary(user):
                     Transaction.type != TransactionType.LOAN,
                     Transaction.date >= date.fromisoformat(keys[0] + "-01"),
                     Transaction.date <= today).all())          # (scheduled ones count once their day has come)
-    # the last 90 days, today included (the same as AI suggests' PACE_DAYS)
-    net, first, cut = 0.0, None, today - timedelta(days=89)
     for r_date, amount, category, currency in rows:
         v = to_base(amount, currency)
         k = r_date.isoformat()[:7]
@@ -83,9 +82,6 @@ def summary(user):
                 exp[k] -= v
                 c = category or OTHER_EXPENSE
                 cats[c] = cats.get(c, 0) - v
-        if r_date >= cut:
-            net += v
-            first = min(first, r_date) if first else r_date
 
     # average per month over full months, from the first month with activity (so new users are not diluted)
     start = next((i for i, k in enumerate(keys) if inc[k] or exp[k]), None)
@@ -97,9 +93,12 @@ def summary(user):
         avg_income = sum(inc[k] for k in full) / len(full)
         avg_expense = sum(exp[k] for k in full) / len(full)
 
-    # --- goal projection: the pace from the first transaction of the last 90 days to today ---
-    pace_days = 90 if not first else min(90, (today - first).days + 1)
-    monthly = net / pace_days * 30.44
+    # --- goal projection: the pace is what is put aside a month over the last full months (the goal plan's:
+    # goals/plan.py) — whole months, so a salary paid once a month counts once a month ---
+    from app.routes.personal.goals.plan import monthly_with_span
+
+    pace_income, pace_spend, pace_months = monthly_with_span(user)
+    monthly = pace_income - sum(pace_spend.values())
     remaining = goal - progress
     eta, years = None, None
     if remaining > 0 and monthly > 0:
@@ -117,7 +116,7 @@ def summary(user):
         pct=max(0, min(100, progress / goal * 100)) if goal else 0,
         # shown as a whole number rounded down: 99.6% reads 99%, never 100% before the goal is really reached
         pct_text=(100 if goal > 0 and remaining <= 0 else int(max(0, min(100, progress / goal * 100)))) if goal else 0,
-        monthly=monthly, pace_days=pace_days, eta=eta, years=years, months=keys, inc=inc, exp=exp,
+        monthly=monthly, pace_months=pace_months, eta=eta, years=years, months=keys, inc=inc, exp=exp,
         cats=cats, incats=incats, points=sorted(points),
         avg_income=avg_income, avg_expense=avg_expense,
     )

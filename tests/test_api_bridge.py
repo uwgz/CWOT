@@ -226,10 +226,11 @@ def test_employees_and_org_chart_in_the_app(client, make_user):
         "edit-access": Role.STAFF})
     assert res.get_json()["ok"], res.get_json()
 
-    assert post(client, "/web/partners/save", token, {"name": "Nyabugogo Wholesalers", "kind": "Supplier",
-                                                               "note": "Delivers on Mondays"}).get_json()["ok"]
+    assert post(client, "/web/partners/save", token, {"name": "Nyabugogo Wholesalers",
+                                                               "note": "Orders on Mondays"}).get_json()["ok"]
+    assert get(client, "/partners", token).get_json()["partners"][0]["name"] == "Nyabugogo Wholesalers"
     org = get(client, "/org", token).get_json()
-    assert org["partners"][0]["name"] == "Nyabugogo Wholesalers" and org["roots"] == [marie.id]
+    assert "partners" not in org and org["roots"] == [marie.id]                       # customers aren't on the chart
     partner = Partner.query.one()
     assert post(client, f"/web/partners/{partner.id}/delete", token, {}).get_json()["ok"]
 

@@ -20,7 +20,7 @@ def as_utc(value):
     """SQLite returns naive datetimes; treat them as UTC so comparisons work everywhere."""
     if value is not None and value.tzinfo is None:
         return value.replace(tzinfo=timezone.utc)
-    return value
+    return value.astimezone(timezone.utc) if value is not None else None     # (PostgreSQL: in the session's zone)
 
 
 class TimestampMixin:

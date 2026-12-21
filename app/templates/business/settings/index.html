@@ -12,20 +12,20 @@
   {# ---- Logo ---- #}
   <section class="card col-span-12 wide:col-span-5" id="logo">
     {% call card_head('Logo') %}
-      {% if business.logo_version %}<span class="badge badge-good">Your own</span>{% else %}<span class="badge">CountWell One's</span>{% endif %}
+      {% if business.logo_version %}<span class="badge badge-good">Your own</span>{% else %}<span class="badge">CountWellOne's</span>{% endif %}
     {% endcall %}
     <div class="flex items-center gap-4">
       {# the whole logo always fits in the box (sizes in style: they don't depend on the built CSS) #}
       <div class="flex h-24 w-40 flex-none items-center justify-center overflow-hidden rounded-xl border border-line bg-[repeating-conic-gradient(var(--c-subtle)_0_25%,var(--c-surface)_0_50%)] bg-[length:16px_16px] p-2">
         {% if business.logo_version %}<img style="display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain" src="{{ logo_url(business) }}" alt="{{ business.name }} logo">
-        {% else %}<img class="size-14 rounded-xl" src="{{ url_for('static', filename='img/logo.svg') }}" alt="CountWell One logo">{% endif %}
+        {% else %}<img class="size-14 rounded-xl" src="{{ url_for('static', filename='img/logo.svg') }}" alt="CountWellOne logo">{% endif %}
       </div>
-      <p class="text-[13px] text-muted">Your logo replaces CountWell One's in the title bar, on your team's sign-in page and at the top of every report.</p>
+      <p class="text-[13px] text-muted">Your logo replaces CountWellOne's in the title bar, on your team's sign-in page and at the top of every report.</p>
     </div>
     <div class="mt-4 flex flex-wrap gap-2">
       <button type="button" class="btn btn-pri" data-open-modal="logoModal">{{ icon('upload') }}{{ _('Change logo' if business.logo_version else 'Upload logo') }}</button>
       {% if business.logo_version %}
-      <form method="post" action="{{ url_for('settings.delete_logo') }}" {{ asks_first('Remove your logo?', 'Remove', explain="CountWell One's logo is shown again.") }}>
+      <form method="post" action="{{ url_for('settings.delete_logo') }}" {{ asks_first('Remove your logo?', 'Remove', explain="CountWellOne's logo is shown again.") }}>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="btn text-bad">{{ icon('trash') }}Remove logo</button>
       </form>
@@ -55,12 +55,12 @@
     <div class="{{ stat_row }}"><span>Name</span><b>{{ business.name }}</b></div>
     <div class="{{ stat_row }}"><span>Business username</span><b class="font-mono text-[12px]">{{ business.username }}</b></div>
     <div class="{{ stat_row }}"><span>Your pages</span><b class="truncate pl-3 font-mono text-[12px]">{{ request.host }}/{{ business.username }}/</b></div>
-    <div class="{{ stat_row }}"><span>On CountWell One since</span><b>{{ business.created_at|pretty_date }}</b></div>
+    <div class="{{ stat_row }}"><span>On CountWellOne since</span><b>{{ business.created_at|pretty_date }}</b></div>
     <div class="{{ stat_row }}"><span>{{ _('Phone') }}</span><b>{{ business.contact_phone|phone or '—' }}</b></div>
     <div class="{{ stat_row }}"><span>{{ _('Email') }}</span><b>{{ business.contact_email or '—' }}</b></div>
     <div class="{{ stat_row }}"><span>{{ _('Address') }}</span><b>{{ business.contact_address or '—' }}</b></div>
     <div class="{{ stat_row }}"><span>{{ _('Tax ID') }}</span><b>{{ business.tax_id or '—' }}</b></div>
-    <p class="{{ hint }} mt-2">Printed at the top of your reports. To change the name or username, contact the CountWell One team.</p>
+    <p class="{{ hint }} mt-2">Printed at the top of your reports. To change the name or username, contact the CountWellOne team.</p>
   </section>
   {% call modal('detailsModal', details.errors|length > 0, action=url_for('settings.details'), attrs='data-loading="Saving…"') %}
     {{ details.hidden_tag() }}
@@ -99,7 +99,7 @@
     {% if branch_can_add %}
     <button type="button" class="btn btn-pri mt-4" data-open-modal="branchModal">{{ icon('plus') }}{{ _('Create branch') }}</button>
     {% else %}
-    <p class="mt-3 rounded-lg bg-subtle px-3 py-2.5 text-[13px] text-muted">{{ _('You have all the branches you may have now. To add more, contact CountWell One.') }}</p>
+    <p class="mt-3 rounded-lg bg-subtle px-3 py-2.5 text-[13px] text-muted">{{ _('You have all the branches you may have now. To add more, contact CountWellOne.') }}</p>
     {% endif %}
   </section>
   {% endif %}
@@ -110,10 +110,11 @@
       {% if business.vat_registered %}<span class="badge badge-good">{{ _('Tax on receipts') }}</span>{% else %}<span class="badge">{{ _('No tax on receipts') }}</span>{% endif %}
       {% if can_currency %}<button type="button" class="{{ change_btn }}" data-open-modal="receiptsModal">{{ icon('edit') }}{{ _('Change') }}</button>{% endif %}
     {% endcall %}
-    <p class="mb-3 text-[13px] text-muted">After every order, a receipt is ready to print. Your prices already include the tax: an item sold at 11,800 with 18% VAT has 1,800 of tax inside it, and the receipt shows it.</p>
+    <p class="mb-3 text-[13px] text-muted">{% if business.vat_registered and business.tax_added %}{{ _('After every order, a receipt is ready to print. The tax is added on top of your prices: an item at 10,000 with 13% tax costs the customer 11,300, and the receipt shows it.') }}{% else %}{{ _('After every order, a receipt is ready to print. Your prices already include the tax: an item sold at 11,800 with 18% VAT has 1,800 of tax inside it, and the receipt shows it.') }}{% endif %}</p>
     <div class="{{ stat_row }}"><span>Country</span><b>{{ _(business.country_info.name) }}</b></div>
     <div class="{{ stat_row }}"><span>{{ _('Line at the bottom of receipts') }}</span><b class="truncate pl-3">{{ business.receipt_footer or '—' }}</b></div>
     <div class="{{ stat_row }}"><span>Registered for VAT</span><b>{{ _('Yes') if business.vat_registered else _('No') }}</b></div>
+    {% if business.vat_registered %}<div class="{{ stat_row }}"><span>{{ _('Prices') }}</span><b>{{ _('Tax added on top') if business.tax_added else _('Tax included') }}</b></div>{% endif %}
 
     {% if business.vat_registered or tax_rates %}
     <div class="mt-5 mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
@@ -148,18 +149,82 @@
     <p class="{{ hint }} mt-2">{{ _('Leave the rate empty for goods that are exempt. A change applies to new orders; receipts already made keep the tax they had.') }}</p>
     {% if business.country_info.not_official %}
     <div class="mt-3 flex items-start gap-2 rounded-lg bg-subtle px-3 py-2.5 text-xs text-muted [&_svg]:mt-px [&_svg]:size-4 [&_svg]:flex-none">
-      {{ icon('warn') }}<span>{{ _("A business registered for VAT must also give its official tax invoice (in Rwanda, from RRA's EBM). CountWell One receipts say they are not that invoice.") }}</span>
+      {{ icon('warn') }}<span>{{ _("A business registered for VAT must also give its official tax invoice (in Rwanda, from RRA's EBM). CountWellOne receipts say they are not that invoice.") }}</span>
     </div>
+    {% endif %}
+    {% endif %}
+
+    {# ---- Product types: every product has one; a tax-exempt type sells without VAT (stock/types.py) ---- #}
+    <div class="mt-6 mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1" id="product-types">
+      <b class="text-[14px] whitespace-nowrap">{{ _('Product types') }}</b>
+      <span class="{{ hint }} flex-1">{{ _('Every product has one, chosen when it is first bought. A tax-exempt type sells without VAT; the others with the default rate, inside the price.') }}</span>
+    </div>
+    {% if untyped_products %}
+      <p class="mb-2 rounded-lg bg-warn-soft px-3 py-2 text-xs">{{ icon('warn') }} {{ _('Products without a type:') }} <b>{{ untyped_products }}</b> · {{ _('give each one a type in Stock → Price.') }}</p>
+    {% endif %}
+    <div class="flex flex-col divide-y divide-line rounded-xl border border-line">
+      {% for t in product_types %}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+        <span class="min-w-0 flex-1 text-[13px]"><b>{{ t.name }}</b>
+          <span class="text-muted">· {{ type_counts.get(t.id, 0) }} {{ _('products') if type_counts.get(t.id, 0) != 1 else _('product') }}</span>
+          {% if t.note %}<span class="block text-[11px] text-faint">{{ t.note }}</span>{% endif %}</span>
+        <form method="post" action="{{ url_for('settings.product_types') }}" class="flex items-center">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ t.id }}">
+          <input type="hidden" name="action" value="exempt">
+          <label class="flex cursor-pointer items-center gap-2 text-[13px] {{ 'pointer-events-none opacity-70' if not can_currency }}">
+            <input type="checkbox" name="tax_exempt" value="1" class="size-4 accent-brand" {{ 'checked' if t.tax_exempt }}
+                   {% if can_currency %}onchange="this.form.requestSubmit()"{% else %}disabled{% endif %}> {{ _('Tax exempt') }}</label>
+        </form>
+        {% if can_currency %}
+        <div class="row-actions flex items-center gap-2">
+          <button type="button" class="btn btn-sm" data-open-modal="typeModal" data-menu-label="{{ _('Rename') }}" data-menu-main
+                  data-type='{{ {"id": t.id, "name": t.name}|tojson }}'>{{ icon('edit') }}</button>
+          <form method="post" action="{{ url_for('settings.product_types') }}" {{ asks_first('Remove ' ~ t.name ~ '?', 'Remove', explain="Only a type no product has can be removed.") }}>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="id" value="{{ t.id }}">
+            <button type="submit" name="action" value="delete" class="icon-btn text-bad danger" aria-label="Remove {{ t.name }}" data-menu-label="{{ _('Remove') }}">{{ icon('trash') }}</button></form>
+        </div>
+        {% endif %}
+      </div>
+      {% else %}
+      <p class="px-3 py-3 text-[13px] text-muted">{{ _('No product types yet. Add your own below: stock can only be bought with a type.') }}</p>
+      {% endfor %}
+    </div>
+    {% if can_currency %}
+    <form method="post" action="{{ url_for('settings.product_types') }}" class="mt-2 flex flex-wrap items-center gap-2">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input name="name" class="input min-w-0 flex-1" maxlength="60" required placeholder="{{ _('e.g. Fresh vegetables') }}" aria-label="{{ _('New product type') }}">
+      <label class="flex items-center gap-2 text-[13px]"><input type="checkbox" name="tax_exempt" value="1" class="size-4 accent-brand"> {{ _('Tax exempt') }}</label>
+      <button type="submit" class="btn btn-sm">{{ icon('plus') }}{{ _('Add type') }}</button>
+    </form>
+    {% if starter_types %}
+    <form method="post" action="{{ url_for('settings.product_types') }}" class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-subtle px-3 py-2.5 text-xs text-muted">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <span class="min-w-0 flex-1">{{ _('Start from %(country)s’s list: %(n)s common types, with the exempt ones ticked from the VAT law (as amended in May 2025). Check them against RRA’s current list.', country=_(business.country_info.name), n=starter_types|length) }}</span>
+      <button type="submit" name="action" value="starter" class="btn btn-sm">{{ icon('plus') }}{{ _('Add %(country)s’s list', country=_(business.country_info.name)) }}</button>
+    </form>
     {% endif %}
     {% endif %}
   </section>
   {% if can_currency %}
+  {% call modal('typeModal', false, action=url_for('settings.product_types'), size='narrow', attrs='data-loading="Saving…" id="typeForm"') %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="id" value="" data-type-id>
+    {{ modal_head('Product type', 'Rename it', 'box', '#0f766e') }}
+    <div class="m-body">
+      <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Name') }}</span>
+        <input name="name" maxlength="60" class="input" required data-type-name></label>
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+      <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save') }}</button>
+    </div>
+  {% endcall %}
   {% call modal('receiptsModal', false, action=url_for('settings.receipts'), attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     {{ modal_head('Receipts and tax', 'Country, receipt line and VAT', 'file', '#0f766e') }}
     <div class="m-body grid gap-3 sm:grid-cols-2">
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Country</span>
-        <select name="country" class="input" aria-label="Country">
+        <select name="country" class="input" aria-label="Country" data-tax-country>
           {% for code, name in countries %}<option value="{{ code }}" {{ 'selected' if code == business.country_code }}>{{ _(name) }}</option>{% endfor %}
         </select></label>
       <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">Line at the bottom of receipts</span>
@@ -167,9 +232,28 @@
       <label class="sm:col-span-2 {{ choice }}">
         <input type="checkbox" name="vat_registered" value="1" class="mt-0.5 size-4 accent-brand" {{ 'checked' if business.vat_registered }}>
         <span><b class="block text-[14px]">{{ _('Registered for VAT') }}</b>
-          <span class="text-[13px] text-muted">{{ _('Receipts show the tax inside each price. Leave it off if you are not registered: receipts then show no tax.') }}</span></span>
+          <span class="text-[13px] text-muted">{{ _('Receipts show the tax on every order. Leave it off if you are not registered: receipts then show no tax.') }}</span></span>
       </label>
+      {% set on_top = business.tax_added if business.vat_registered else business.country_code in added_countries %}
+      <fieldset class="sm:col-span-2 grid gap-2 sm:grid-cols-2" data-tax-how {{ 'hidden' if not business.vat_registered }}>
+        <legend class="{{ label_cls }} mb-1.5">{{ _('Your prices') }}</legend>
+        <label class="{{ choice }}"><input type="radio" name="tax_added" value="" class="mt-0.5 size-4 accent-brand" {{ 'checked' if not on_top }}>
+          <span><b class="block text-[14px]">{{ _('Include the tax') }}</b>
+            <span class="text-[13px] text-muted">{{ _('11,800 with 18% VAT: the customer pays 11,800, 1,800 of it is tax. Usual with VAT.') }}</span></span></label>
+        <label class="{{ choice }}"><input type="radio" name="tax_added" value="1" class="mt-0.5 size-4 accent-brand" {{ 'checked' if on_top }}>
+          <span><b class="block text-[14px]">{{ _('Have the tax added on top') }}</b>
+            <span class="text-[13px] text-muted">{{ _('10,000 with 13% tax: the customer pays 11,300. Usual with sales tax (US) and GST/HST (Canada).') }}</span></span></label>
+      </fieldset>
     </div>
+    <script>
+      (() => {
+        const form = document.getElementById('receiptsModal'), added = {{ added_countries|tojson }};
+        const vat = form.querySelector('[name=vat_registered]'), how = form.querySelector('[data-tax-how]');
+        vat.addEventListener('change', () => { how.hidden = !vat.checked; });
+        form.querySelector('[data-tax-country]').addEventListener('change', e =>
+          form.querySelector(`[name=tax_added][value="${added.includes(e.target.value) ? '1' : ''}"]`).checked = true);
+      })();
+    </script>
     <div class="m-foot">
       <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
       <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save') }}</button>
@@ -244,14 +328,14 @@
     {% call card_head('Business colours') %}
       <button type="button" class="{{ change_btn }}" data-open-modal="colorsModal">{{ icon('edit') }}{{ _('Change') }}</button>
     {% endcall %}
-    <p class="mb-4 text-[13px] text-muted">Make CountWell One look like your business: choose the top bar and the three colours of your logo. Everyone in the business sees them.</p>
+    <p class="mb-4 text-[13px] text-muted">Make CountWellOne look like your business: choose the top bar and the three colours of your logo. Everyone in the business sees them.</p>
     <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {% for key, attr, label, help, suggested in rows %}
         {% set value = business[attr] %}
         <div class="flex items-center gap-3 rounded-xl border border-line px-3 py-2.5">
           <span class="size-8 flex-none rounded-lg border border-line" style="background: {{ value or color_defaults[key] }}"></span>
           <span class="min-w-0"><b class="block text-[13px]">{{ _(label) }}</b>
-            <span class="font-mono text-xs text-muted">{{ (value or color_defaults[key])|upper }}{% if not value %} · {{ _("CountWell One's") }}{% endif %}</span></span>
+            <span class="font-mono text-xs text-muted">{{ (value or color_defaults[key])|upper }}{% if not value %} · {{ _("CountWellOne's") }}{% endif %}</span></span>
         </div>
       {% endfor %}
     </div>
@@ -320,7 +404,7 @@
     </div>
     <div class="m-foot">
       {% if business.bar_color or business.color_primary or business.color_second or business.color_third %}
-        <button type="submit" name="reset" value="1" class="btn mr-auto">Back to CountWell One's colours</button>
+        <button type="submit" name="reset" value="1" class="btn mr-auto">Back to CountWellOne's colours</button>
       {% endif %}
       <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
       <button type="submit" class="btn btn-pri">{{ icon('check') }}Save colours</button>
@@ -333,17 +417,19 @@
     {% call card_head('Time zone') %}
       {% if can_currency %}<button type="button" class="{{ change_btn }}" data-open-modal="timezoneModal">{{ icon('edit') }}{{ _('Change') }}</button>{% endif %}
     {% endcall %}
-    <p class="mb-3 text-[13px] text-muted">For everyone who hasn't chosen their own (in their Profile, or on the Team page). Work reports are counted by day in it, and their reminder comes at 10 PM.</p>
-    <div class="{{ stat_row }}"><span>Time zone</span><b>{{ zone|replace('_', ' ') }}</b></div>
+    <p class="mb-3 text-[13px] text-muted">{{ _('One for everyone, set by an administrator: every sale, purchase, payment and report is dated in it, and the work-report reminder comes at 10 PM in it.') }}</p>
+    <div class="{{ stat_row }}"><span>Time zone</span>{% if zone_set %}<b>{{ zone|replace('_', ' ') }}</b>{% else %}<b class="text-warn">{{ _('Not set: this computer’s is used') }} ({{ zone|replace('_', ' ') }})</b>{% endif %}</div>
   </section>
   {% if can_currency %}
   {% call modal('timezoneModal', false, action=url_for('settings.timezone'), size='narrow', attrs='data-loading="Saving…"') %}
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    {{ modal_head('Time zone', 'For everyone by default', 'clock', '#0f766e') }}
+    {{ modal_head('Time zone', 'For the whole business', 'clock', '#0f766e') }}
     <div class="m-body">
-      <select name="timezone" class="input" aria-label="Time zone">
+      <select name="timezone" class="input" aria-label="Time zone" required data-zone-select>
         {% for value, label in zones %}<option value="{{ value }}" {{ 'selected' if value == zone }}>{{ label }}</option>{% endfor %}
       </select>
+      {% if not zone_set %}<script>try { const z = Intl.DateTimeFormat().resolvedOptions().timeZone, s = document.querySelector('[data-zone-select]');
+        if (z && [...s.options].some(o => o.value === z)) s.value = z; } catch (e) {}</script>{% endif %}
     </div>
     <div class="m-foot">
       <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
@@ -372,6 +458,33 @@
         <span><b class="block text-[14px]">{{ _(title) }}</b><span class="text-[13px] text-muted">{{ _(text) }}</span></span>
       </label>
       {% endfor %}
+    </div>
+    <div class="m-foot">
+      <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+      <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save') }}</button>
+    </div>
+  {% endcall %}
+  {% endif %}
+
+  {# ---- Known customers (the company's, for all its branches): what they may leave to pay later (sales/orders.py) ---- #}
+  <section class="card col-span-12" id="knowncustomers">
+    {% call card_head('Known customers') %}
+      {% if can_currency %}<button type="button" class="{{ change_btn }}" data-open-modal="knownModal">{{ icon('edit') }}{{ _('Change') }}</button>{% endif %}
+    {% endcall %}
+    <p class="mb-3 text-[13px] text-muted">{{ _('A walk-in customer pays in full. A known customer (added on the Customers page) may pay part of an order later, within these limits.') }}</p>
+    <div class="{{ stat_row }}"><span>{{ _('Left to pay later, at most') }}</span><b>{{ credit.share }}% {{ _('of the order') }}</b></div>
+    <div class="{{ stat_row }}"><span>{{ _('Owed in all, at most') }}</span><b>{{ credit.most|amount }} {{ business.currency }}</b></div>
+  </section>
+  {% if can_currency %}
+  {% call modal('knownModal', false, action=url_for('settings.known_customers'), size='narrow', attrs='data-loading="Saving…"') %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ modal_head('Known customers', 'What they may pay later', 'user', '#0f766e') }}
+    <div class="m-body grid gap-3">
+      <label class="flex min-w-0 flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Left to pay later, at most (% of the order)') }}</span>
+        <input class="input" name="share" type="number" inputmode="numeric" min="0" max="100" step="1" value="{{ credit.share }}" required></label>
+      <label class="flex min-w-0 flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Owed in all, at most') }} ({{ business.currency }})</span>
+        <input class="input" name="most" inputmode="decimal" value="{{ credit.most_text }}" required></label>
+      <p class="text-xs text-faint">{{ _('Both must hold: an order of 10,000 with 25 % leaves at most 2,500 to pay later, and less when the customer already owes on other orders. 0 = every order is paid in full.') }}</p>
     </div>
     <div class="m-foot">
       <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
@@ -410,19 +523,19 @@
 
   {# ---- Paid features (app/utils/features.py): each on its own dates, from the day it was bought ---- #}
   <section class="card col-span-12" id="features">
-    {% call card_head('CountWell One features') %}<span class="{{ hint }}">{{ _('Added to your subscription, paid by the month') }}</span>{% endcall %}
+    {% call card_head('CountWellOne features') %}<span class="{{ hint }}">{{ _('Added to your subscription, paid by the month') }}</span>{% endcall %}
     <div class="grid gap-2 sm:grid-cols-2">
       {% for f in features_list %}
       <div class="flex items-start gap-3 rounded-xl border px-3.5 py-3 {{ 'border-good bg-good-soft' if f.on else 'border-line' }} [&_svg]:size-5">
         <span class="{{ 'text-good' if f.on else 'text-faint' }}">{{ icon(f.icon) }}</span>
         <div class="min-w-0 flex-1 text-[13px] leading-snug">
-          <b>{{ _(f.name) }}</b> <span class="text-xs text-muted">· {{ f.fee|fee_text(fee_cur, ' ' ~ _('a month'), _('ask CountWell One for the price')) }}</span>
+          <b>{{ _(f.name) }}</b> <span class="text-xs text-muted">· {{ f.fee|fee_text(fee_cur, ' ' ~ _('a month'), _('ask CountWellOne for the price')) }}</span>
           <span class="block text-xs text-muted">{{ _(f.what) }}</span>
           <span class="mt-1 block text-xs {{ 'text-good' if f.on else 'text-warn' if f.blocked else 'text-muted' }}">
             {%- if f.on -%}{{ _('On until {date}', date=f.until|short_date) }}{% if f.free_now %} · {{ _('free month') }}{% endif %}
             {%- elif f.blocked -%}{{ _('Paid until {date}, but it needs the {other}', date=f.until|short_date, other=_(f.needs_name)) }}
-            {%- elif f.ended -%}{{ _('Off since {date}. To turn it back on, pay CountWell One.', date=f.ended|short_date) }}
-            {%- else -%}{{ _('Not on. To add it, contact CountWell One.') }}{% if f.free_left %} {{ _('Your first month is free.') }}{% endif %}{%- endif -%}
+            {%- elif f.ended -%}{{ _('Off since {date}. To turn it back on, pay CountWellOne.', date=f.ended|short_date) }}
+            {%- else -%}{{ _('Not on. To add it, contact CountWellOne.') }}{% if f.free_left %} {{ _('Your first month is free.') }}{% endif %}{%- endif -%}
           </span>
         </div>
       </div>
@@ -438,7 +551,7 @@
       <span class="badge {{ 'badge-good' if desktop.left == 0 else '' }}">{{ _('{n} of {total} given', n=desktop.given|length, total=desktop.count) }}</span>
       {% if desktop.next and business.desktop_on %}<button type="button" class="{{ change_btn }} btn-pri" data-open-modal="desktopModal">{{ icon('plus') }}{{ _('Give a code') }}</button>{% endif %}
     {% endcall %}
-    <p class="text-[13px] text-muted">{{ _('One code per computer, agreed with CountWell One. Give each code to the person who will use the desktop app: they then find Download for Windows in their account menu, and may sign in to the app. A given code can\'t be taken back, and administrators need one too.') }}</p>
+    <p class="text-[13px] text-muted">{{ _('One code per computer, agreed with CountWellOne. Give each code to the person who will use the desktop app: they then find Download for Windows in their account menu, and may sign in to the app. A given code can\'t be taken back, and administrators need one too.') }}</p>
     {% if desktop.next %}
       {% if business.desktop_on %}
       <p class="mt-3 text-[13px] text-muted">{{ _('{n} codes left', n=desktop.left) if desktop.left > 1 else _('One code left.') }}</p>
@@ -446,9 +559,9 @@
       <p class="mt-3 text-[13px] text-warn">{{ _('The desktop app is off (not paid), so codes can\'t be given now.') }}</p>
       {% endif %}
     {% elif desktop.count == 0 %}
-      <p class="mt-3 text-[13px] text-muted">{{ _('CountWell One hasn\'t set your number of computers yet. Contact them.') }}</p>
+      <p class="mt-3 text-[13px] text-muted">{{ _('CountWellOne hasn\'t set your number of computers yet. Contact them.') }}</p>
     {% else %}
-      <p class="mt-3 text-[13px] text-muted">{{ _('All codes are given. For more computers, contact CountWell One.') }}</p>
+      <p class="mt-3 text-[13px] text-muted">{{ _('All codes are given. For more computers, contact CountWellOne.') }}</p>
     {% endif %}
     {% if desktop.given %}
     <div class="mt-4 text-xs font-semibold uppercase tracking-wide text-muted">{{ _('Who has the desktop app') }}</div>
@@ -494,7 +607,7 @@
       {% if business.offline_mode and current_user.has_role('admin') %}<button type="button" class="{{ change_btn }}" data-open-modal="offlineModal">{{ icon('edit') }}{{ _('Change') }}</button>{% endif %}
     {% endcall %}
     {% if not business.offline_mode and not offline_lock %}
-      <p class="text-[13px] text-muted">{{ _('This business works online only: nobody can work without internet. Working offline (one person at a time, in the desktop app) is the Offline work feature: see CountWell One features above.') }}</p>
+      <p class="text-[13px] text-muted">{{ _('This business works online only: nobody can work without internet. Working offline (one person at a time, in the desktop app) is the Offline work feature: see CountWellOne features above.') }}</p>
     {% else %}
       <p class="text-[13px] text-muted">{{ _('One person at a time can work without internet in the desktop app. Meanwhile everyone else, administrators included, can only view the business; messages, clock in and their own profile still work. In the desktop app: the account menu → Work offline.') }}</p>
       {% if current_user.has_role('admin') and business.offline_enabled %}
@@ -568,7 +681,7 @@
       <div class="mt-4 flex items-start gap-2 rounded-lg bg-subtle px-3 py-2.5 text-xs text-muted [&_svg]:mt-px [&_svg]:size-4 [&_svg]:flex-none">
         {{ icon('lock') }}
         <span>The currency can't be changed any more: your sales, stock, money and salaries are all recorded in it.
-          If it is wrong, contact the CountWell One team.</span>
+          If it is wrong, contact the CountWellOne team.</span>
       </div>
     {% else %}
       <div class="mt-4 flex items-start gap-2.5 rounded-lg border border-warn/40 bg-warn-soft/60 px-3.5 py-3 text-[13px] [&_svg]:mt-0.5 [&_svg]:size-[18px] [&_svg]:flex-none [&_svg]:text-warn">
@@ -642,6 +755,13 @@
     f.querySelector('[data-rate-code]').value = r.code;
     f.querySelector('[data-rate-name]').value = r.name;
     f.querySelector('[data-rate-rate]').value = r.rate;
+  }, true);
+})();
+(() => {               // Product type: Rename (filled from the row's data-type)
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-open-modal="typeModal"]'); if (!b) return;
+    const t = JSON.parse(b.dataset.type), f = document.getElementById('typeForm');
+    f.querySelector('[data-type-id]').value = t.id; f.querySelector('[data-type-name]').value = t.name;
   }, true);
 })();
 (() => {               // the link preview text, as typed

@@ -23,46 +23,22 @@
 </li>
 {%- endmacro %}
 
-{# A business partner above the business. Administrators click it to edit. #}
-{% macro partner_card(pt) -%}
-{% set inner %}
-  <span class="mx-auto mb-1.5 grid size-9 place-items-center rounded-[10px] [&_svg]:size-[18px]" style="background:{{ pt.color }}1f;color:{{ pt.color }}">{{ icon(pt.icon) }}</span>
-  <b class="block truncate text-[13px]">{{ pt.name }}</b>
-  <span class="block truncate text-xs text-muted">{{ pt.kind }}</span>
-  {% if pt.reach %}<span class="mt-0.5 block truncate text-[11px] text-faint">{{ pt.reach }}</span>{% endif %}
-{% endset %}
-{% set cls = "block w-[160px] rounded-xl border border-dashed border-line bg-surface px-3 py-3 text-center" %}
-{% set tip = pt.name ~ ' · ' ~ pt.kind ~ (' · ' ~ pt.note if pt.note else '') %}
-{% if can_edit_partners %}
-  <button type="button" class="{{ cls }} cursor-pointer transition hover:-translate-y-0.5 hover:border-solid hover:shadow-pop" data-tip="{{ tip }} · click to edit"
-          data-open-modal="partnerModal" data-partner='{{ partner_json(pt)|tojson }}'>{{ inner }}</button>
-{% else %}
-  <div class="{{ cls }}" data-tip="{{ tip }}">{{ inner }}</div>
-{% endif %}
-{%- endmacro %}
-
 {% block content %}
-{% call page_head('Org chart', current_business.name ~ ' · partners, and who reports to whom') %}
+{% call page_head('Org chart', current_business.name ~ ' · who reports to whom') %}
   {% if can_edit %}<a class="btn" href="{{ url_for('employees.index') }}">{{ icon('people') }}Team</a>{% endif %}
-  {% if can_edit_partners %}<button type="button" class="btn btn-pri" data-open-modal="partnerModal" data-partner-new>{{ icon('handshake') }}Add partner</button>{% endif %}
 {% endcall %}
 
-{% if people or partners %}
+{% if people %}
 <div class="{{ kpis }}">
   {{ kpi('People', 'people', people|length, '', 'Current staff') }}
   {{ kpi('Managers', 'org', managers, '', 'People with a team', tip='Team members who have at least one person reporting to them') }}
   {{ kpi('Largest team', 'chart', biggest, ' people', 'Reporting to one person') }}
-  {{ kpi('Partners', 'handshake', partners|length, '', 'Outside the business') }}
 </div>
 
 <div class="card overflow-x-auto py-6">
   <div class="mx-auto flex w-fit min-w-fit flex-col items-center">
-    {% if partners %}
-      <ul class="org-up">{% for pt in partners %}<li>{{ partner_card(pt) }}</li>{% endfor %}</ul>
-      <div class="h-5 border-l-2 border-line"></div>
-    {% endif %}
     <div class="org-tree min-w-fit"><ul><li>
-      <div class="w-[200px] rounded-xl bg-brand px-3 py-3 text-center text-white shadow-card" data-tip="{{ current_business.name }} · {{ people|length }} people · {{ partners|length }} partners">
+      <div class="w-[200px] rounded-xl bg-brand px-3 py-3 text-center text-white shadow-card" data-tip="{{ current_business.name }} · {{ people|length }} people">
         <span class="mx-auto mb-1.5 grid size-10 place-items-center rounded-full bg-white/20">{{ icon('building') }}</span>
         <b class="block truncate text-sm">{{ current_business.name }}</b>
         <span class="block text-xs opacity-80">This business</span>
@@ -71,7 +47,7 @@
     </li></ul></div>
   </div>
 </div>
-<p class="mt-2 text-[11px] text-faint">{% if can_edit %}Click “Reports to” under a person to move them. {% endif %}{% if can_edit_partners %}Click a partner to edit or remove it. {% endif %}New team members start at the top until you set who they report to. <a class="{{ link }}" href="{{ url_for('notes.index') }}#org-chart">How the org chart works</a></p>
+<p class="mt-2 text-[11px] text-faint">{% if can_edit %}Click “Reports to” under a person to move them. {% endif %}New team members start at the top until you set who they report to. <a class="{{ link }}" href="{{ url_for('notes.index') }}#org-chart">How the org chart works</a></p>
 
 {% if can_edit %}
 {% call modal('managerModal', false, action='', size='narrow', attrs='data-loading="Saving…" id="managerForm"') %}
@@ -112,5 +88,4 @@ document.addEventListener('click', e => {
   {% endcall %}
 {% endif %}
 
-{% if can_edit_partners %}{% set back = "org" %}{% include "business/partners/_modal.html" %}{% endif %}
 {% endblock %}

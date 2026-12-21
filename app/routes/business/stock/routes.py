@@ -10,6 +10,7 @@ from app.routes.business.seen.services import marks
 from app.utils.periods import DAY_PERIODS
 from app.routes.business.stock.page import LOCATIONS_SHOWN, StockPage
 from app.routes.business.stock.forms import BuyStockForm, LocationForm, MinimumForm, MoveForm, PriceForm, PurchaseEditForm
+from app.routes.business.stock.types import all_types
 from app.routes.business.stock.services import (StockError, buy_stock, delete_product, delete_purchase, products_with_history,
                                        update_purchase)
 from app.routes.business.notifications.services import sync_alerts
@@ -62,6 +63,16 @@ def _tax_rates():
     return for_business(TaxRate, company.id).order_by(TaxRate.position, TaxRate.id).all()
 
 
+def _default_vat_bp():
+    """The default VAT (hundredths of a %) a taxable type's products carry: 0 when not registered."""
+    company = current_user.business.company
+    if not company.vat_registered or company.tax_added:
+        return 0
+    rates = _tax_rates()
+    rate = next((r for r in rates if r.is_default), None) or next((r for r in rates if r.rate_bp), None)
+    return (rate.rate_bp or 0) if rate else 0
+
+
 def _returns(purchases, error=None, movement=None):
     """Returns on the Purchases list: what went back of each purchase and who may send it back (stock/returns.py)."""
     from app.routes.business.stock.returns import may_return, purchase_returned
@@ -82,9 +93,9 @@ def _returns(purchases, error=None, movement=None):
 
 def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit_product=None, status=200,
             purchase_form=None, edit_purchase=None, move_form=None, location_form=None, rental_form=None,
-            return_error=None, return_purchase=None):
+            return_error=None, return_purchase=None, buy_type_error=None):
     page = StockPage(current_user, search_text=request.args.get("q"), period=request.args.get("period"),
-                     unseen=request.args.get("seen") == "no")
+                     unseen=request.args.get("seen") == "no", type_id=request.args.get("type") or "")
     products, places, purchases = page.products, page.locations, page.listed_purchases
     buy_form = buy_form or BuyStockForm(formdata=None)
     rentals, rental_stats = overview(current_user.business_id)
@@ -113,6 +124,13 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         last_purchase=page.last_purchase_date,
         low=page.low_products,
         form=buy_form,
+        # Buy → New product: its type (required; it decides the tax), or a new one
+        product_types=all_types(current_user.business.company.id),
+        type_chosen=page.type_id,
+        buy_type_chosen=request.form.get("product_type", "") if request.method == "POST" else "",
+        buy_type_error=buy_type_error,
+        vat_registered=current_user.business.company.vat_registered,
+        default_vat_bp=_default_vat_bp(),
         price_form=price_form or PriceForm(formdata=None),
         min_form=min_form or MinimumForm(formdata=None),
         open_modal=open_modal,
@@ -145,16 +163,27 @@ def index():
     return _render()
 
 
+@bp.route("/shelves")
+@require_role(Role.STAFF)
+def shelves():
+    """The 3D view's data (≡ → 3D view): locations, what each holds, and the products to look up."""
+    return locations.shelf_map(current_user.business_id)
+
+
 @bp.route("/buy", methods=["POST"])
 @require_role(MANAGE_ROLE)
 def buy():
     form = BuyStockForm()
-    if form.validate_on_submit():
+    ptype, type_error = None, None
+    if form.mode.data == "new":            # a new product's type: required, it decides its tax (stock/types.py)
+        from app.routes.business.stock import types
+        ptype, type_error = types.choose(current_user.business.company, request.form.get("product_type"))
+    if form.validate_on_submit() and not type_error:
         try:
             product, movement, is_new = buy_stock(
                 current_user, mode=form.mode.data, product_id=form.product_id.data, name=form.name.data,
                 quantity=form.quantity.data, unit_cost=form.unit_cost.data, purchased_on=form.purchased_on.data,
-                notes=form.notes.data,
+                notes=form.notes.data, ptype=ptype,
             )
         except StockError as exc:
             db.session.rollback()
@@ -170,7 +199,7 @@ def buy():
             flash(f"The {movement.quantity:,} just bought are in {movement.location.name}. "
                   "Press Move to put them where they belong.", "info")
             return redirect(url_for("stock.index"))
-    return _render(buy_form=form, open_modal="buyModal", status=422)
+    return _render(buy_form=form, open_modal="buyModal", status=422, buy_type_error=type_error)
 
 
 @bp.route("/<ref>/price", methods=["POST"])
@@ -183,9 +212,12 @@ def set_price(ref):
     form = PriceForm()
     if form.validate_on_submit():
         product.selling_price = form.selling_price.data
-        if "tax_rate" in request.form and current_user.business.company.vat_registered:     # Settings → Receipts and tax
-            chosen = request.form.get("tax_rate") or ""
-            product.tax_rate_id = next((r.id for r in _tax_rates() if str(r.id) == chosen), None)
+        if request.form.get("product_type"):               # its type (it decides the tax: Settings → Receipts and tax)
+            from app.routes.business.stock import types
+            company = current_user.business.company
+            ptype, _err = types.choose(company, request.form.get("product_type"))
+            if ptype is not None:
+                types.apply(product, company, ptype)
         business = current_user.business
         if form.transport_pct.data is not None:            # remembered for the next price and for new products
             business.price_transport_pct = float(form.transport_pct.data)
@@ -446,6 +478,44 @@ def save_location():
             flash(message, "success")
             return redirect(url_for("stock.index"))
     return _render(location_form=form, open_modal="locationModal", status=422)
+
+
+@bp.route("/locations/upload", methods=["POST"])
+@require_role(PLACES_ROLE)
+def upload_locations():
+    """Add many locations from a JSON file (or, from the Windows app, its text in "list")."""
+    file = request.files.get("file")
+    raw = file.read(locations.MAX_FILE_BYTES + 1) if file and file.filename else (request.form.get("list") or "").encode()
+    try:
+        names = locations.names_from_json(raw)
+        created, existing = locations.create_many(current_user.business_id, names)
+    except locations.LocationError as exc:
+        db.session.rollback()
+        flash(str(exc), "error")
+        return redirect(url_for("stock.index"))
+    if created:
+        audit("locations_uploaded", f"{len(created)} added, {len(existing)} already there")
+        db.session.commit()
+    skipped = f" {len(existing):,} were already there." if existing else ""
+    if created:
+        flash(f"{len(created):,} location{'' if len(created) == 1 else 's'} added.{skipped}", "success")
+    else:
+        flash(f"Nothing to add: all {len(existing):,} locations in the file are already there.", "info")
+    return redirect(url_for("stock.index"))
+
+
+@bp.route("/locations/example.json")
+@require_role(PLACES_ROLE)
+def locations_example():
+    """An example file to start from."""
+    import json
+    from io import BytesIO
+
+    from flask import send_file
+
+    body = json.dumps(locations.EXAMPLE, indent=2, ensure_ascii=False) + "\n"
+    return send_file(BytesIO(body.encode()), mimetype="application/json", as_attachment=True,
+                     download_name="locations-example.json", max_age=0)
 
 
 @bp.route("/locations/labels.pdf")

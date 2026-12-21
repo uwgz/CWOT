@@ -1,5 +1,5 @@
 """What the public pages say: the products (/product/<key>) and the Products menu. Every word describes something
-that exists, and every picture is CountWell One itself (sample business One Transport LTD; -dark twins in
+that exists, and every picture is CountWellOne itself (sample business One Transport LTD; -dark twins in
 DARK_PICTURES)."""
 
 PRODUCTS = [
@@ -29,7 +29,7 @@ PRODUCTS = [
           "ticks": [("Any line of any list:", "orders, products, manufacturing runs, expenses."),
                     ("To one person or to everyone", "in the business.")]}],
      "tiles": [("print", "A receipt after every order", "On a receipt printer's roll (58 or 80 mm) or an A4 page."),
-               ("handshake", "Partners", "Customers and suppliers with their phone and email, picked when you create an order."),
+               ("user", "Customers", "Known customers with their phone and email: they may pay part later, and you see what they owe."),
                ("return", "Returns", "Items back in stock, money back to the customer, each return with its own number."),
                ("proof", "Proof", "Photos and PDFs of payments and deliveries, kept with the order."),
                ("cash", "Tax inside the price", "VAT and other rates shown on the receipt, per product."),
@@ -121,7 +121,7 @@ PRODUCTS = [
           "alt": "The Team page: the team, their salaries, access and when they were last seen",
           "text": "Administrators, managers and staff each see what their job needs. Staff record orders and see stock — never your profit.",
           "ticks": [("Clock in and out", "from the phone, with the hours added up for you."),
-                    ("Org chart:", "who reports to whom, and the suppliers, banks and partners around you."),
+                    ("Org chart:", "who reports to whom."),
                     ("Salaries, bonuses and payslips", "for each person, month by month.")]},
          {"eyebrow": "Messages", "title": "Talk to the team where the work is", "shot": "d-messages", "phone": "p-messages",
           "alt": "Messages: a conversation with the whole team, with replies and who has seen each message",
@@ -163,11 +163,11 @@ PRODUCTS = [
                ("settings", "Same brand everywhere", "Your logo, colours and tax rates for every branch, each with its own address.")]},
     {"key": "desktop", "label": "Windows app", "menu": "Its own window, and work without internet.",
      "icon": "monitor", "color": "#6d4ad6", "tab": "purple", "group": "devices",
-     "eyebrow": "CountWell One for Windows", "title": "The whole business in its own window — even without internet",
+     "eyebrow": "CountWellOne for Windows", "title": "The whole business in its own window — even without internet",
      "intro": "An app for Windows computers, added to your subscription. It opens straight on your business, keeps your pages ready, and updates itself.",
      "splits": [
-         {"eyebrow": "CountWell One for Windows", "title": "The whole business in its own window — even without internet",
-          "shot": "d-offline", "device": "windows", "alt": "The CountWell One app for Windows, working offline",
+         {"eyebrow": "CountWellOne for Windows", "title": "The whole business in its own window — even without internet",
+          "shot": "d-offline", "device": "windows", "alt": "The CountWellOne app for Windows, working offline",
           "text": "An app for Windows computers, added to your subscription. It opens straight on your business, keeps your pages ready, and updates itself.",
           "ticks": [("Offline work:", "one person keeps taking orders and recording while the internet is down; everyone else can still see everything."),
                     ("Sent when you are back,", "checked by the same rules as the website."),
@@ -176,10 +176,10 @@ PRODUCTS = [
     {"key": "phone", "label": "Phone & web", "menu": "Any phone or computer, in the browser.",
      "icon": "phone", "color": "#0f6cbd", "tab": "blue", "group": "devices",
      "eyebrow": "Every screen", "title": "On every screen you have",
-     "intro": "The same CountWell One everywhere: start an order on the phone, finish the books on the computer.",
+     "intro": "The same CountWellOne everywhere: start an order on the phone, finish the books on the computer.",
      "splits": [
          {"eyebrow": "Phone", "title": "Your team, on their phones", "shot": "d-dashboard", "phone": "p-dashboard", "device": "mac",
-          "alt": "The CountWell One dashboard on a computer and a phone",
+          "alt": "The CountWellOne dashboard on a computer and a phone",
           "text": "Clock in and out, team messages and daily reports — from any phone, in English or French.",
           "ticks": []}],
      "tiles": [("phone", "Phone", "Any Android or iPhone, in the browser. Add it to your home screen like an app."),
@@ -219,13 +219,13 @@ GROUPS = [("business", "CountWell Business"), ("devices", "On every screen"), ("
 # Good to know (the pricing page, and what the chat assistant answers: app/chatbot.py)
 FAQ = [
     ('Do I need to install anything?',
-     'No. CountWell One opens in the browser on any phone, tablet or computer, and you can add it to your home screen like an app. For Windows there is also an app, which you can add to your subscription.'),
+     'No. CountWellOne opens in the browser on any phone, tablet or computer, and you can add it to your home screen like an app. For Windows there is also an app, which you can add to your subscription.'),
     ('Why a code by email?',
-     'CountWell One is about money, so a password alone is not enough. Without the code nobody can sign in — not even with your password.'),
+     'CountWellOne is about money, so a password alone is not enough. Without the code nobody can sign in — not even with your password.'),
     ('Can my staff see my profit?',
      'No. Staff record orders and see stock. Managers also see finance and record expenses, but cannot add income or change records. Only administrators see everything.'),
     ('Does it work without internet?',
-     'Only in the Windows app, with Offline work: one person keeps working fully without internet, and everything is sent when it is back, while everyone else can still see everything. On the website (phone or computer), CountWell One needs the internet.'),
+     'Only in the Windows app, with Offline work: one person keeps working fully without internet, and everything is sent when it is back, while everyone else can still see everything. On the website (phone or computer), CountWellOne needs the internet.'),
     ('What happens if I stop paying?',
      'Your data is kept. If a month is not paid by the 5th, the business is paused until you pay, then everything comes back. The Windows app and Offline work simply switch off on their day — nothing is owed.'),
     ('Can it look like my business?',

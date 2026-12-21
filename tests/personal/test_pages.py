@@ -120,7 +120,7 @@ def test_cannot_create_the_same_personal_account_twice(client):
 
 
 def test_there_is_no_self_sign_up(app, client):
-    """"Sign up" only explains how to ask CountWell One for an account: nothing there creates one."""
+    """"Sign up" only explains how to ask CountWellOne for an account: nothing there creates one."""
     rules = [r for r in app.url_map.iter_rules() if r.rule.endswith("/signup")]
     assert [r.rule for r in rules] == ["/signup"] and all("POST" not in r.methods for r in rules)
     assert client.post("/signup").status_code == 405
@@ -323,10 +323,17 @@ def test_a_loan_can_be_closed_for_less(client, signed_in, person):
 
 
 def test_goal_must_be_positive(client, signed_in, person):
-    client.post(signed_in("/private/goals/set"), data={"amount": "-5"})
+    later = (date.today() + timedelta(days=365)).isoformat()
+    client.post(signed_in("/private/goals/set"), data={"amount": "-5", "target_date": later})
     assert PersonalGoal.query.count() == 0
-    client.post(signed_in("/private/goals/set"), data={"amount": "1000000"})
-    assert PersonalGoal.query.one().amount == 1000000
+    client.post(signed_in("/private/goals/set"), data={"amount": "1000000"})                 # every goal has a date
+    assert PersonalGoal.query.count() == 0
+    client.post(signed_in("/private/goals/set"), data={"amount": "1000000",
+                                                        "target_date": (date.today() + timedelta(days=5)).isoformat()})
+    assert PersonalGoal.query.count() == 0                                                     # at least a month away
+    client.post(signed_in("/private/goals/set"), data={"amount": "1000000", "target_date": later})
+    g = PersonalGoal.query.one()
+    assert g.amount == 1000000 and g.target_date.isoformat() == later
 
 
 def test_changing_the_base_currency_converts_the_goal(client, signed_in, person):
@@ -450,3 +457,95 @@ def test_french_side_menu_and_category_hint(client, signed_in):
     page = client.get(signed_in("/private/transactions")).get_data(as_text=True)
     assert "Tableau de bord" in page and "Biens" in page and "Prêts" in page
     assert "Choisissez d'abord le type" in page or "Choisissez d\\u0027abord le type" in page
+
+
+def test_settings_show_what_is_saved_and_change_in_a_pop_up(client, person, signed_in):
+    from flask import url_for
+
+    with client.application.test_request_context():
+        url = url_for("personal.settings.index")
+    page = client.get(url).get_data(as_text=True)
+    for modal in ("photo-modal", "name-modal", "currency-modal", "heir-modal", "password-modal", "email-modal", "flags-modal"):
+        assert f'data-open="{modal}"' in page and f'<dialog id="{modal}"' in page, modal
+    shown = page.split('<dialog id="photo-modal"')[0]
+    assert 'name="name"' not in shown and 'name="email"' not in shown      # nothing to type until Change is pressed
+    assert person.email in shown                                            # what is saved: shown
+
+
+def test_one_good_day_is_not_the_monthly_pace_of_the_goal(app, person):
+    """A salary today: the goal's pace is that salary over a month (≈ 780), not 30 × it (≈ 23,700 a month)."""
+    from app.models import PersonalTransaction
+    from app.models.personal.finance import TransactionType
+    from app.routes.personal.dashboard.services import summary
+
+    acct = cash(person)
+    db.session.add(PersonalTransaction(user_id=person.id, account_id=acct.id, date=date.today(), amount=800,
+                                       type=TransactionType.INCOME, category="Salary", note="Pay"))
+    db.session.add(PersonalTransaction(user_id=person.id, account_id=acct.id, date=date.today(), amount=-20,
+                                       type=TransactionType.EXPENSE, category="Transport", note="Ticket"))
+    db.session.commit()
+    from app.utils.currency import to_base
+    s = summary(person)
+    assert s["pace_months"] == 0 and s["monthly"] == pytest.approx(to_base(780, acct.currency) / 30 * 30.44)
+
+
+def test_today_is_the_persons_own_day(app, person):
+    """8:15 PM on 19 Dec in Edmonton is already 20 Dec in UTC: an entry dated 20 Dec is still tomorrow (upcoming)."""
+    from datetime import datetime, timezone
+
+    from app.utils.timezones import personal_today
+
+    late = datetime(2026, 12, 20, 3, 15, tzinfo=timezone.utc)
+    person.timezone = "America/Edmonton"
+    assert personal_today(person, now=late) == date(2026, 12, 19)
+    person.timezone = "Africa/Kigali"
+    assert personal_today(person, now=late) == date(2026, 12, 20)
+    person.timezone_chosen = "Europe/London"                                    # one they chose wins
+    assert personal_today(person, now=late) == date(2026, 12, 20)
+    person.timezone_chosen, person.timezone = None, "Nowhere/Atlantis"
+    assert personal_today(person, now=late) == late.astimezone().date()        # unknown: the server's own day
+
+
+def test_the_browser_tells_the_time_zone(app, client, person, signed_in):
+    client.set_cookie("cw_tz", "America/Edmonton")
+    client.get(f"/{person.username}/dashboard")
+    assert db.session.get(type(person), person.id).timezone == "America/Edmonton"
+    client.set_cookie("cw_tz", "<script>")                                        # never anything but a real zone
+    client.get(f"/{person.username}/dashboard")
+    assert db.session.get(type(person), person.id).timezone == "America/Edmonton"
+
+
+def test_a_person_may_choose_a_time_zone_or_follow_the_browser(app, client, person, signed_in):
+    client.set_cookie("cw_tz", "America/Edmonton")
+    page = client.get(f"/{person.username}/settings").get_data(as_text=True)
+    assert 'data-open="timezone-modal"' in page and "America/Edmonton" in page
+    client.post(f"/{person.username}/settings/timezone", data={"timezone": "Europe/Paris"})
+    me = db.session.get(type(person), person.id)
+    assert (me.timezone_chosen, me.zone) == ("Europe/Paris", "Europe/Paris")
+    client.post(f"/{person.username}/settings/timezone", data={"timezone": ""})               # back to automatic
+    me = db.session.get(type(person), person.id)
+    assert (me.timezone_chosen, me.zone) == (None, "America/Edmonton")
+
+
+def test_the_pace_counts_a_monthly_salary_once_a_month(app, person):
+    """Three months of a 2,000 salary and 1,500 of spending: 500 a month (whole months, never 3 paydays in 63 days)."""
+    from app.models import PersonalTransaction
+    from app.models.personal.finance import TransactionType
+    from app.routes.personal.goals.plan import monthly_with_span
+    from app.utils.currency import to_base
+
+    acct = cash(person)
+    today = date.today()
+    for back in (1, 2, 3):                                   # the 15th of each of the last 3 months
+        y, m = today.year, today.month - back
+        while m < 1:
+            y, m = y - 1, m + 12
+        day = date(y, m, 15)
+        db.session.add(PersonalTransaction(user_id=person.id, account_id=acct.id, date=day, amount=2000,
+                                           type=TransactionType.INCOME, category="Salary", note="Pay"))
+        db.session.add(PersonalTransaction(user_id=person.id, account_id=acct.id, date=day, amount=-1500,
+                                           type=TransactionType.EXPENSE, category="Food & Dining", note="Food"))
+    db.session.commit()
+    income, spend, months = monthly_with_span(person)
+    assert months == 3 and income == pytest.approx(to_base(2000, acct.currency))
+    assert spend == {"Food & Dining": pytest.approx(to_base(1500, acct.currency))}

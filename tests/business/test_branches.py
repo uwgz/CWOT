@@ -31,7 +31,7 @@ def test_two_branches_free_main_included_and_a_new_one_starts_empty(client, make
 
     # the free ones are used: a third needs the platform
     res = client.post(B + "/settings/branches", data={"name": "Kigali"}, follow_redirects=True)
-    assert b"contact CountWell One" in res.data and branches.used(company()) == 2
+    assert b"contact CountWellOne" in res.data and branches.used(company()) == 2
 
 
 def test_a_branch_has_no_sign_in_address_of_its_own(client, make_user, sign_in):

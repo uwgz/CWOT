@@ -9,6 +9,7 @@ from app.models import OrderStep, Partner
 from app.models.business.sales import STATUS_LABELS, STATUSES
 from app.models.mixins import utcnow
 from app.routes.business.sales.services import SaleError, is_walk_in
+from app.utils.locks import locked
 from app.utils.money import fmt
 from app.utils.tenant import scoped
 
@@ -56,45 +57,75 @@ def set_status(user, sale, status, first=False):
     return step
 
 
-# A partner pays in parts, but after each payment at least this share of the order is paid ...
-MIN_PAID_SHARE = 75
-# ... and what all their part-paid orders still owe together stays at or below this (in the business's currency)
-MOST_OWED = 5000
+# A walk-in customer pays in full. A known customer (Customers) may leave part to pay later: at most CREDIT_SHARE % of
+# the order, and at most CREDIT_MOST owed on all their orders together. Settings → Known customers changes both.
+CREDIT_SHARE = 25
+CREDIT_MOST = 5000          # in the business's currency
 
 
-def most_owed(currency):
-    """MOST_OWED in the currency's smallest units (5,000 RWF, or 5,000.00 CAD)."""
+def credit_terms(business):
+    """(% of an order that may be left to pay, most a customer may owe in all, in smallest units): the company's, for
+    all its branches."""
     from app.utils.money import decimals
-    return MOST_OWED * 10 ** decimals(currency)
+    company = business.company
+    share = CREDIT_SHARE if company.credit_share is None else company.credit_share
+    most = CREDIT_MOST * 10 ** decimals(business.currency) if company.credit_most is None else company.credit_most
+    return share, most
 
 
-def owed_elsewhere(sale):
-    """What this order's partner still owes on their other orders that are already part paid."""
+def owed_by(partner_id, but=None):
+    """What a customer still owes on their orders (but: leave this order out)."""
     from app.models import Sale
-    if not sale.partner_id:
+    if not partner_id:
         return 0
-    others = scoped(Sale).filter(Sale.partner_id == sale.partner_id, Sale.id != sale.id,
-                                 Sale.paid_amount > 0, Sale.paid_amount < Sale.total)
-    return sum(o.total - o.paid_amount for o in others)
+    q = scoped(Sale).filter(Sale.partner_id == partner_id, Sale.paid_amount < Sale.total)
+    if but is not None:
+        q = q.filter(Sale.id != but.id)
+    return sum(o.total - o.paid_amount for o in q)
 
 
-def check_pay(sale, amount, currency):
-    """A payment from a partner: after it, at least 75% of the order is paid, and what they still owe (this order and
-    their other part-paid ones) is at most 5,000. Raises SaleError with what would be enough."""
-    if amount <= 0:
-        raise SaleError("Enter how much they paid.", "amount")
-    left = sale.pending - amount
+def owed_by_all(business_id):
+    """{customer id: what they still owe on their orders}, in one question."""
+    from app.models import Sale
+    rows = (db.session.query(Sale.partner_id, func.sum(Sale.total - Sale.paid_amount))
+            .filter(Sale.business_id == business_id, Sale.partner_id.isnot(None), Sale.paid_amount < Sale.total)
+            .group_by(Sale.partner_id))
+    return {pid: int(owed or 0) for pid, owed in rows}
+
+
+def check_credit(sale, business, now=0, field="paid_now"):
+    """sale as it will be (now: what is being received at this step, already counted in it). Raises SaleError with
+    what would be enough when too much is left to pay."""
+    left = sale.pending
     if left <= 0:
         return
-    need_share = -(-sale.total * MIN_PAID_SHARE // 100) - sale.paid          # to reach 75% (rounded up)
-    room = most_owed(currency) - owed_elsewhere(sale)                         # what can still be owed
-    need_limit = sale.pending - max(0, room)
-    need = max(need_share, need_limit, 0)
-    if amount < need:
-        why = (f"at least {MIN_PAID_SHARE}% of the order must be paid" if need == need_share
-               else f"{sale.customer_name} can owe at most {fmt(most_owed(currency), currency, True)}")
-        raise SaleError(f"Too little: {why}. Receive at least {fmt(need, currency, True)} now "
-                        f"(or all {fmt(sale.pending, currency, True)}).", "amount")
+    if not sale.partner_id:
+        raise SaleError("A walk-in customer pays in full. To pay later, choose a known customer.", field)
+    customer = db.session.get(Partner, sale.partner_id)
+    if customer is None or locked(customer) is None:          # two orders for them at once: one waits for the other
+        raise SaleError("This customer was just removed. Choose another one.", "customer")
+    share, most = credit_terms(business)
+    room = max(0, min(sale.total * share // 100, most - owed_by(sale.partner_id, but=sale)))
+    if left <= room:
+        return
+    cur = business.currency
+    why = (f"at most {share}% of the order can be paid later" if room == sale.total * share // 100
+           else f"{sale.customer_name} can owe at most {fmt(most, cur, True)} in all")
+    raise SaleError(f"Too little: {why}. Receive at least {fmt(now + left - room, cur, True)} now "
+                    f"(or all {fmt(now + left, cur, True)}).", field)
+
+
+def check_pay(sale, amount, business):
+    """A payment from a customer on an order: after it, the order keeps to the known-customer limits."""
+    if amount <= 0:
+        raise SaleError("Enter how much they paid.", "amount")
+    if amount >= sale.pending:
+        return
+    sale.paid_amount += amount
+    try:
+        check_credit(sale, business, now=amount, field="amount")
+    finally:
+        sale.paid_amount -= amount
 
 
 # ---------------------------------------------------------------- the emails

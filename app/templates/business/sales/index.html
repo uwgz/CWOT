@@ -7,7 +7,7 @@
   {% set pick = namespace(c=[]) %}
   {% for key, label in periods %}{% set pick.c = pick.c + [(key, label, url_for('sales.index', period=key, q=query_text or none, step=step_filter, price=price_filter, seen='no' if unseen else none))] %}{% endfor %}
   {{ period_menu(pick.c, period, period_text) }}
-  {% if is_admin %}<a class="btn" href="{{ url_for('partners.index') }}">{{ icon('handshake') }}{{ _('Partners') }}</a>{% endif %}
+  <a class="btn" href="{{ url_for('partners.index') }}">{{ icon('user') }}{{ _('Customers') }}</a>
   <button type="button" class="btn btn-pri" data-open-modal="saleModal" data-sale-new {% if not products %}disabled data-tip="Add products in Stock first"{% endif %}>{{ icon('plus') }}{{ _('Create order') }}</button>
 {% endcall %}
 
@@ -56,7 +56,7 @@
           <td>{{ s.sold_on|short_date }}</td>
           <td class="text-muted">{{ s.invoice_no }}</td>
           <td><span class="flex items-center gap-2.5">{{ avatar(s.customer_name) }}<span class="min-w-0">{{ s.customer_name }}
-            {% if s.partner %}<span class="block text-[11px] text-faint">{{ s.partner.phone or s.partner.email or _('Partner') }}</span>{% endif %}</span></span></td>
+            {% if s.partner %}<span class="block text-[11px] text-faint">{{ s.partner.phone or s.partner.email or _('Known customer') }}</span>{% endif %}</span></span></td>
           <td><span class="inline-block max-w-[170px] truncate align-middle">{{ s.items_summary }}</span></td>
           <td>{% if s.status %}<span class="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold {{ step_tone[s.step] }}"
                     data-tip="{% for st in s.steps %}{{ _(st.label) }}: {{ st.at|local_time }}{% if st.user %} · {{ st.user.first_name }}{% endif %}{% if st.emailed_to %} · ✉{% endif %}{{ '\n' if not loop.last }}{% endfor %}">{{ _(s.step_label) }}</span>

@@ -1,0 +1,85 @@
+{# The plan to reach the goal by its date (goals/plan.py, app/utils/goal_plan.py): what to put aside each month, what
+   is put aside now, which spending can give way (wants first, a little from needs with room, never the essentials)
+   and the income still missing — with the honest alternatives. #}
+{% set card = 'bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm mb-8' %}
+{% if not plan %}
+<section class="{{ card }} flex flex-wrap items-center justify-between gap-3">
+    <div><h3 class="text-lg font-semibold text-slate-900">{{ _('Your plan') }}</h3>
+        <p class="text-sm text-slate-500">{{ _('Add the date you want to reach your goal by: the plan shows what to put aside each month, what to cut and how much more to earn.') }}</p></div>
+    <button class="bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-lg text-sm font-medium shadow-sm" data-open="goal-modal">{{ _('Add a date') }}</button>
+</section>
+{% elif plan.status != 'reached' %}
+{% set tone = {'on_track': ('bg-emerald-50 text-emerald-800 border-emerald-200', _('On track')),
+               'cuts': ('bg-amber-50 text-amber-800 border-amber-200', _('Reachable with a few cuts')),
+               'income': ('bg-rose-50 text-rose-800 border-rose-200', _('Needs more income'))}[plan.status] %}
+<section class="{{ card }}" id="plan">
+    <div class="flex flex-wrap items-start justify-between gap-3 mb-5">
+        <div class="min-w-0">
+            <h3 class="text-lg font-semibold text-slate-900">{{ _('Your plan') }}</h3>
+            <p class="text-sm text-slate-600 mt-1">{{ _('To reach it by') }} <b>{{ plan.deadline.strftime('%d %B %Y') }}</b>
+                ({{ '%.0f'|format(plan.months_left) if plan.months_left >= 1 else '<1' }} {{ _('months') }}),
+                {{ _('put aside') }} <b>{{ plan.needed|compact(base, true) }}</b> {{ _('a month') }} — {{ _('about') }} <b>{{ plan.weekly|compact(base, true) }}</b> {{ _('a week') }}.</p>
+        </div>
+        <span class="shrink-0 rounded-full border px-3 py-1 text-xs font-semibold {{ tone[0] }}">{{ tone[1] }}</span>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+        <div class="rounded-xl bg-slate-50 p-4"><div class="text-xs font-semibold text-slate-500">{{ _('Needed a month') }}</div>
+            <div class="text-xl font-bold text-slate-900 mt-1">{{ plan.needed|compact(base, true) }}</div>
+            {% if plan.share_of_income %}<div class="text-xs text-slate-500 mt-1">{{ '%.0f'|format(plan.share_of_income * 100) }}% {{ _('of your income') }}</div>{% endif %}</div>
+        <div class="rounded-xl bg-slate-50 p-4"><div class="text-xs font-semibold text-slate-500">{{ _('You put aside now') }}</div>
+            <div class="text-xl font-bold {{ 'text-rose-600' if plan.pace < 0 else 'text-slate-900' }} mt-1">{{ plan.pace|compact(base, true) }}</div>
+            <div class="text-xs text-slate-500 mt-1">{{ _('income') }} {{ plan.income|compact(base, true) }} − {{ _('spending') }} {{ (plan.income - plan.pace)|compact(base, true) }}</div></div>
+        <div class="rounded-xl p-4 {{ 'bg-emerald-50' if plan.gap <= 0 else 'bg-amber-50' }}"><div class="text-xs font-semibold text-slate-500">{{ _('Extra to the month' if plan.gap <= 0 else 'Missing a month') }}</div>
+            <div class="text-xl font-bold {{ 'text-emerald-700' if plan.gap <= 0 else 'text-amber-800' }} mt-1">{{ (-plan.gap if plan.gap <= 0 else plan.gap)|compact(base, true) }}</div>
+            <div class="text-xs text-slate-500 mt-1">{% if plan.eta %}{{ _('At this pace:') }} {{ plan.eta.strftime('%B %Y') }}{% else %}{{ _('At this pace: never') }}{% endif %}</div></div>
+    </div>
+
+    {% if plan.status == 'on_track' %}
+        <p class="text-sm text-emerald-800"><i class="fa-solid fa-circle-check mr-1"></i>{{ _('Keep going: you put aside more than the goal needs. Moving the extra to a savings account each month keeps it from being spent.') }}</p>
+    {% else %}
+        <h4 class="text-sm font-semibold text-slate-900 mb-2">{{ _('Where it can come from') }}</h4>
+        {% if plan.cuts %}
+        <div class="overflow-x-auto rounded-xl border border-slate-200 mb-4">
+            <table class="w-full text-left text-sm">
+                <thead><tr class="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th class="px-4 py-2.5">{{ _('Spending') }}</th><th class="px-4 py-2.5 text-right">{{ _('A month now') }}</th>
+                    <th class="px-4 py-2.5 text-right">{{ _('Spend instead') }}</th><th class="px-4 py-2.5 text-right">{{ _('Saves') }}</th></tr></thead>
+                <tbody class="divide-y divide-slate-100">
+                {% for x in plan.cuts %}
+                    <tr><td class="px-4 py-2.5"><b class="text-slate-900">{{ _(x.name) }}</b>
+                            <span class="block text-xs {{ 'text-amber-700' if x.kind == 'want' else 'text-slate-500' }}">{{ _('a want: you choose it' if x.kind == 'want' else 'a need with some room') }}</span></td>
+                        <td class="px-4 py-2.5 text-right text-slate-600">{{ x.monthly|compact(base, true) }}</td>
+                        <td class="px-4 py-2.5 text-right font-semibold text-slate-900">{{ x.keep|compact(base, true) }}</td>
+                        <td class="px-4 py-2.5 text-right font-semibold text-emerald-700">−{{ x.cut|compact(base, true) }} <span class="text-xs font-normal text-slate-400">({{ '%.0f'|format(x.cut / x.monthly * 100) }}%)</span></td></tr>
+                {% endfor %}
+                </tbody>
+                <tfoot><tr class="border-t-2 border-slate-200 font-semibold"><td class="px-4 py-2.5" colspan="3">{{ _('Saved a month') }}</td>
+                    <td class="px-4 py-2.5 text-right text-emerald-700">−{{ plan.cut_total|compact(base, true) }}</td></tr></tfoot>
+            </table>
+        </div>
+        {% else %}
+            <p class="text-sm text-slate-500 mb-4">{{ _('Your spending is all essentials (rent, health, school, taxes …): nothing there to cut.') }}</p>
+        {% endif %}
+        {% set essentials = plan.lines|selectattr('kind', 'equalto', 'need')|list %}
+        {% if essentials %}<p class="text-xs text-slate-400 mb-4">{{ _('Kept as they are, because they are essential:') }} {% for x in essentials %}{{ _(x.name) }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+
+        {% if plan.status == 'income' %}
+        <div class="rounded-xl border border-rose-200 bg-rose-50 p-4 mb-4">
+            <p class="text-sm text-rose-900"><b>{{ _('Even with these cuts,') }} {{ plan.extra_income|compact(base, true) }} {{ _('a month is still missing.') }}</b>
+                {{ _('That has to come from more income:') }}</p>
+            <ul class="mt-2 list-disc pl-5 text-sm text-rose-900 space-y-1">{% for idea in plan.ideas %}<li>{{ _(idea) }}</li>{% endfor %}</ul>
+        </div>
+        <div class="rounded-xl bg-slate-50 p-4 text-sm text-slate-700">
+            <b>{{ _('Or adjust the goal:') }}</b>
+            {% if plan.eta_with_cuts %}{{ _('with the cuts alone you reach it around') }} <b>{{ plan.eta_with_cuts.strftime('%B %Y') }}</b>;{% endif %}
+            {{ _('by') }} {{ plan.deadline.strftime('%B %Y') }} {{ _('you can reach about') }} <b>{{ plan.reachable_by_deadline|compact(base, true) }}</b>.
+            <button type="button" class="ml-1 font-semibold text-teal-700 hover:underline" data-open="goal-modal">{{ _('Change the goal') }}</button>
+        </div>
+        {% else %}
+        <p class="text-sm text-amber-900">{{ _('With these cuts you reach it on time. Tip: on payday, move the amount to a savings account first, then spend what is left.') }}</p>
+        {% endif %}
+    {% endif %}
+    <p class="mt-4 text-xs text-slate-400">{{ _('From your last 3 months of income and spending (at least one month). A guide, not financial advice.') }}</p>
+</section>
+{% endif %}

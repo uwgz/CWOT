@@ -21,7 +21,6 @@ from app.utils.security import generate_temp_password
 from app.utils.tenant import scoped
 from app.utils.money import fmt
 from app.utils.money import major_number
-from app.utils.timezones import DEFAULT, choices, valid
 
 ACCESS_DESCRIPTIONS = {
     Role.STAFF: "Staff — records orders, sees stock",
@@ -165,8 +164,6 @@ def _render(form=None, open_modal=None, credentials=None, status=200, salary_ctx
         edit_form=edit_form or _edit_form(fresh=True),
         editing=editing,
         recent_payments=recent_payments,
-        zones=choices(),
-        zone_default=current_user.business.timezone or DEFAULT,
         **salary,
     ), status
 
@@ -306,24 +303,6 @@ def reset_password(ref):
         "access": user.role_label,
         "mail": (mail_results() or [None])[-1],
     })
-
-
-@bp.route("/<ref>/timezone", methods=["POST"])
-@require_role(Role.MANAGER)
-def change_timezone(ref):
-    """The time zone their day and their 10 PM work-report reminder are counted in (empty = the business's)."""
-    employee = employee_or_404(ref)
-    if not _can_manage(employee):
-        abort(403)
-    name = (request.form.get("timezone") or "").strip()
-    if name and not valid(name):
-        flash("Choose a time zone from the list.", "error")
-        return redirect(url_for("employees.index"))
-    employee.user.timezone = name or None
-    audit("timezone_changed", f"{employee.full_name}: {name or 'business time zone'}")
-    db.session.commit()
-    flash(f"{employee.full_name}'s time zone is saved.", "success")
-    return redirect(url_for("employees.index"))
 
 
 @bp.route("/<ref>/offline", methods=["POST"])

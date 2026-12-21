@@ -5,7 +5,6 @@ The money first comes off what the customer still owes (StockReturn.credited); t
 Purchase return (R-P-04): the items leave at what was paid for them; the supplier's money back is a "refund_in".
 
 Only the person who recorded it, or an administrator, returns; a sale or purchase with a return can't be edited."""
-from datetime import date
 
 from sqlalchemy.orm import selectinload
 
@@ -16,6 +15,7 @@ from app.routes.business.stock.costing import cost_new
 from app.utils.money import next_slice_of_total, share_of_total
 from app.utils.tenant import for_business
 from app.utils.txno import new_no
+from app.utils.timezones import business_today
 
 SALES_RETURNS = "Sales returns"          # Finance category: money paid back to customers
 PURCHASE_RETURNS = "Purchase returns"    # Finance category: money back from suppliers
@@ -39,7 +39,7 @@ REASONS = ("Damaged", "Wrong item", "Expired", "Not wanted")
 def _check(occurred_on, since, reason):
     if occurred_on is None:
         raise ReturnError("Pick the date of the return.", "occurred_on")
-    if occurred_on > date.today():
+    if occurred_on > business_today():
         raise ReturnError("The date can't be in the future.", "occurred_on")
     if occurred_on < since:
         raise ReturnError("A return can't be before what it returns.", "occurred_on")
@@ -118,7 +118,7 @@ def return_sale(user, sale, wanted, *, occurred_on, reason):
     db.session.add(ret)
     db.session.flush()
     products = {p.id: p for p in for_business(Product, bid).filter(Product.id.in_({items[i].product_id for i in wanted}))
-                .order_by(Product.id).with_for_update()}
+                .order_by(Product.id).with_for_update().populate_existing()}
     hallway = locations.bulk(bid)
     sold = {}            # product id: (items sold, what they cost) on this sale
     for m in (for_business(StockMovement, bid)
@@ -144,7 +144,7 @@ def return_sale(user, sale, wanted, *, occurred_on, reason):
         cost_new(product, [move])
         ret.lines.append(ReturnLine(business_id=bid, sale_item_id=item.id, product_id=product.id,
                                     product_name=item.product_name, quantity=qty, unit_price=item.unit_price, cost=cost))
-        refund += qty * item.unit_price
+        refund += share_of_total(item.line_total, qty, item.quantity)          # with its tax, inside or on top
     ret.refund = refund
     # part unpaid: the return comes off what is owed first, the rest is paid back
     owed = max(0, sale.pending)
@@ -168,7 +168,7 @@ def return_purchase(user, movement, *, quantity, occurred_on, reason):
     if movement.kind not in ("purchase", "opening"):
         raise ReturnError("Only a purchase can be sent back.")
     bid = movement.business_id
-    product = for_business(Product, bid).filter(Product.id == movement.product_id).with_for_update().first()
+    product = for_business(Product, bid).filter(Product.id == movement.product_id).with_for_update().populate_existing().first()
     done = purchase_returned([movement.id]).get(movement.id, {}).get("quantity", 0)
     left = movement.quantity - done
     if not quantity or quantity < 1:
@@ -211,7 +211,9 @@ def return_purchase(user, movement, *, quantity, occurred_on, reason):
 
 
 def sale_lines_for_return(sale, returned=None):
-    """The Return pop-up's rows: each item of the sale, how many were sold, already came back, and its price."""
+    """The Return pop-up's rows: each item of the sale, how many were sold, already came back, and what one cost the
+    customer (its tax included when it was added on top)."""
     returned = sale_returned([sale.id]) if returned is None else returned
     return [{"id": i.id, "name": i.product_name, "sold": i.quantity, "returned": returned.get(i.id, 0),
-             "price": i.unit_price, "in_stock_list": i.product_id is not None} for i in sale.items]
+             "price": share_of_total(i.line_total, 1, i.quantity), "in_stock_list": i.product_id is not None}
+            for i in sale.items]

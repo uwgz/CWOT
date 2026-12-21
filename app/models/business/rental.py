@@ -4,10 +4,10 @@ Buying one is a Finance entry of kind "property", spread over its useful life (f
     source="rental", source_id=item.id            rent received and the item's expenses
     source="rental_purchase", source_id=item.id   buying the item
 Break-even: rent minus expenses reaches its cost."""
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin
+from app.utils.timezones import business_today
 
 KINDS = {"rental": "Rental property", "equipment": "Business equipment"}
 
@@ -26,7 +26,7 @@ class RentalItem(TenantMixin, TimestampMixin, db.Model):
     rate = db.Column(db.BigInteger, nullable=False, default=0)        # per unit per hour/day/month, or per rental
     rate_unit = db.Column(db.String(8), nullable=False, default="day")
     cost = db.Column(db.BigInteger, nullable=False, default=0)        # what all of them cost you: the money to win back
-    acquired_on = db.Column(db.Date, nullable=False, default=date.today)
+    acquired_on = db.Column(db.Date, nullable=False, default=lambda: business_today())
     note = db.Column(db.String(200))
     is_active = db.Column(db.Boolean, nullable=False, default=True)    # False: not rented out any more (kept with its history)
     breakeven_on = db.Column(db.Date)                                  # the day it had paid for itself

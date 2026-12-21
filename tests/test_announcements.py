@@ -1,4 +1,4 @@
-"""Announcements from CountWell One: written on the platform, read while signing in (businesses before the password, CountWell Personal before the code)."""
+"""Announcements from CountWellOne: written on the platform, read while signing in (businesses before the password, CountWell Personal before the code)."""
 from datetime import date
 
 from app.extensions import db

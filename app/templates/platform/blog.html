@@ -2,7 +2,7 @@
 {% from "_ui.html" import page_head, empty_state %}
 {% block title %}Blog · Platform{% endblock %}
 {% block page %}
-{% call page_head('Blog', 'Stories of businesses using CountWell One, on /blog · ' ~ subscribers ~ (' subscriber' if subscribers == 1 else ' subscribers') ~ ' by email') %}
+{% call page_head('Blog', 'Stories of businesses using CountWellOne, on /blog · ' ~ subscribers ~ (' subscriber' if subscribers == 1 else ' subscribers') ~ ' by email') %}
   <a class="btn" href="{{ url_for('site.blog') }}" target="_blank" rel="noopener">{{ icon('arrow') }}Open /blog</a>
   <a class="btn btn-pri" href="{{ url_for('platform.blog_new') }}">{{ icon('plus') }}New story</a>
 {% endcall %}
@@ -27,7 +27,7 @@
     </tbody>
   </table></div>
   {% else %}
-    {{ empty_state('note', 'No stories yet', 'Ask a business that uses CountWell One if you may tell its story: what changed, in its own words, with a photo they agree to.', card=false, compact=true) }}
+    {{ empty_state('note', 'No stories yet', 'Ask a business that uses CountWellOne if you may tell its story: what changed, in its own words, with a photo they agree to.', card=false, compact=true) }}
   {% endif %}
 </div>
 {% endblock %}

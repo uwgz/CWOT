@@ -1,0 +1,209 @@
+{% extends "business/base.html" %}
+{# Reports → Financial goal (administrators): the profit goal, the plan to reach it and the numbers behind it
+   (reports/goal.py, app/utils/goal_plan.py). #}
+{% from "_ui.html" import page_head, card_head, hint, grid, span %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{% from "business/reports/_goal_summary.html" import summary, m as money %}
+{% block content %}
+{% set cur = current_business.currency %}
+{% macro m(v) -%}{{ money(v, cur) }}{%- endmacro %}
+{% set th = 'px-3 py-2 text-xs font-semibold text-muted' %}
+{% set td = 'px-3 py-2' %}
+{% include "business/reports/_tabs.html" %}
+{% call page_head('Financial goal', 'A net profit to make by a date, and the plan to get there: what you make now, what can give way and how much more to sell.') %}
+  <button type="button" class="btn {{ '' if goal else 'btn-pri' }}" data-open-modal="goalModal">{{ icon('edit' if goal else 'plus') }}{{ _('Change the goal') if goal else _('Set a goal') }}</button>
+{% endcall %}
+
+{% if not goal %}
+<section class="card mb-4">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p class="{{ hint }} max-w-2xl">{{ _('Set the profit you want to make and the date to make it by. The plan shows what you make a month now, which costs can give way and how much more you need to sell.') }}</p>
+    <button type="button" class="btn btn-pri" data-open-modal="goalModal">{{ icon('plus') }}{{ _('Set a goal') }}</button>
+  </div>
+</section>
+{% else %}
+<section class="card mb-4">
+  {{ card_head('Where you are') }}
+  {{ summary(plan, cur) }}
+  {% if plan.status == 'reached' %}
+  <form method="post" action="{{ url_for('reports.end_goal') }}" class="mt-2 flex flex-wrap items-center gap-3">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p class="text-[13px] text-emerald-700">{{ icon('check') }} {{ _('Goal reached. Mark it done and set the next one.') }}</p>
+    <button class="btn btn-pri" name="action" value="done">{{ _('Mark as reached') }}</button>
+  </form>
+  {% elif plan.status == 'on_track' %}
+  <p class="mt-3 text-[13px] text-emerald-700">{{ _('Keep going: you make more than the goal needs each month. Keep the profit in the business account rather than drawing it.') }}</p>
+  {% endif %}
+</section>
+{% endif %}
+
+<div class="{{ grid }}">
+  {# ---- the average month: where the profit comes from ---- #}
+  {% set mo = plan.month if plan else none %}
+  <section class="card {{ span.s6 }}">
+    {% call card_head('Your average month') %}<span class="text-xs text-muted">{% if plan and plan.months_counted %}{{ _m('the last {n} full months', n=plan.months_counted) }}{% elif plan %}{{ _('this month so far') }}{% endif %}</span>{% endcall %}
+    {% if mo and (mo.sales or mo.other or mo.running or mo.salaries) %}
+    <table class="w-full text-[13px]">
+      <tbody class="divide-y divide-line">
+        <tr><td class="{{ td }}">{{ _('Sales') }}</td><td class="{{ td }} text-right font-semibold">{{ m(mo.sales) }}</td></tr>
+        <tr><td class="{{ td }} text-muted">− {{ _('Cost of goods sold') }}</td><td class="{{ td }} text-right text-muted">{{ m(mo.cogs) }}</td></tr>
+        <tr class="bg-hover/40"><td class="{{ td }} font-semibold">= {{ _('Gross profit') }}{% if mo.margin %} <span class="text-xs font-normal text-muted">({{ '%.0f'|format(mo.margin * 100) }}% {{ _('of sales') }})</span>{% endif %}</td>
+          <td class="{{ td }} text-right font-semibold">{{ m(mo.gross) }}</td></tr>
+        {% if mo.other %}<tr><td class="{{ td }}">+ {{ _('Other income') }}</td><td class="{{ td }} text-right">{{ m(mo.other) }}</td></tr>{% endif %}
+        {% for name, amount in mo.running if amount %}
+        <tr><td class="{{ td }} text-muted">− {{ _(name) }}</td><td class="{{ td }} text-right text-muted">{{ m(amount) }}</td></tr>
+        {% endfor %}
+        {% if mo.salaries %}<tr><td class="{{ td }} text-muted">− {{ _('Salaries') }}</td><td class="{{ td }} text-right text-muted">{{ m(mo.salaries) }}</td></tr>{% endif %}
+        <tr class="border-t-2 border-line"><td class="{{ td }} font-bold">= {{ _('Net profit a month') }}</td>
+          <td class="{{ td }} text-right font-bold {{ 'text-rose-600' if mo.net < 0 else 'text-ink' }}">{{ m(mo.net) }}</td></tr>
+        {% if plan.status not in ('reached',) %}
+        <tr><td class="{{ td }} text-muted">{{ _('The goal needs a month') }}</td><td class="{{ td }} text-right font-semibold">{{ m(plan.needed) }}</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="{{ hint }}">{{ _('No sales or Finance entries in the last months yet. Record them and this shows where your profit comes from.') }}</p>
+    {% endif %}
+  </section>
+
+  {# ---- the plan: costs that can give way, then sales or prices ---- #}
+  <section class="card {{ span.s6 }}">
+    {{ card_head('Where it can come from') }}
+    {% if not plan %}
+      <p class="{{ hint }}">{{ _('Set a goal first.') }}</p>
+    {% elif plan.status in ('reached', 'on_track') %}
+      <p class="text-[13px] text-emerald-700">{{ _('Nothing to change: at today’s pace you reach the goal on time.') }}</p>
+    {% else %}
+      {% if plan.cuts %}
+      <p class="mb-2 text-xs text-muted">{{ _('First, costs that can give way, the most flexible first:') }}</p>
+      <div class="mb-3 overflow-x-auto rounded-xl border border-line">
+        <table class="w-full text-left text-[13px]">
+          <thead><tr class="bg-hover/60"><th class="{{ th }}">{{ _('Running cost') }}</th><th class="{{ th }} text-right max-sm:hidden">{{ _('A month now') }}</th>
+            <th class="{{ th }} text-right">{{ _('Spend instead') }}</th><th class="{{ th }} text-right">{{ _('Saves') }}</th></tr></thead>
+          <tbody class="divide-y divide-line">
+          {% for x in plan.cuts %}
+            <tr><td class="{{ td }}"><b class="text-ink">{{ _(x.name) }}</b>
+                <span class="block text-xs text-muted">{{ _('can give way' if x.kind == 'want' else 'a little room') }} · {{ _m('at most {pct}%', pct='%.0f'|format(x.max_cut * 100)) }}</span></td>
+              <td class="{{ td }} text-right text-muted max-sm:hidden">{{ m(x.monthly) }}</td>
+              <td class="{{ td }} text-right font-semibold text-ink">{{ m(x.keep) }}</td>
+              <td class="{{ td }} text-right font-semibold text-emerald-700">−{{ m(x.cut) }}</td></tr>
+          {% endfor %}
+          </tbody>
+          <tfoot><tr class="border-t border-line font-semibold"><td class="{{ td }}" colspan="2">{{ _('Saved a month') }}</td>
+            <td class="{{ td }} text-right text-emerald-700 sm:hidden">−{{ m(plan.cut_total) }}</td>
+            <td class="{{ td }} text-right text-emerald-700 max-sm:hidden" colspan="2">−{{ m(plan.cut_total) }}</td></tr></tfoot>
+        </table>
+      </div>
+      {% else %}
+        <p class="mb-3 text-[13px] text-muted">{{ _('No running costs with room to cut: all of it has to come from sales.') }}</p>
+      {% endif %}
+      {% set kept = plan.lines|selectattr('kind', 'equalto', 'need')|list %}
+      {% if kept %}<p class="mb-3 text-xs text-muted">{{ _('Kept as they are (they keep the business running or bring the sales):') }} {% for x in kept %}{{ _(x.name) }}{% if not loop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+
+      {% if plan.status == 'income' %}
+      <div class="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-[13px] text-ink">
+        <p><b>{% if plan.cuts %}{{ _('Even with these cuts,') }} {{ m(plan.extra_income) }} {{ _('of profit a month is still missing.') }}{% else %}{{ m(plan.extra_income) }} {{ _('more profit a month is needed.') }}{% endif %}</b></p>
+        <ul class="mt-2 list-disc space-y-1 pl-5">
+          {% if plan.extra_sales %}<li>{{ _('Sell') }} <b>{{ m(plan.extra_sales) }}</b> {{ _('more a month') }}{% if plan.sales_rise %} (+{{ '%.0f'|format(plan.sales_rise * 100) }}%){% endif %}, {{ _('at your gross margin of') }} {{ '%.0f'|format(plan.month.margin * 100) }}%.</li>{% endif %}
+          {% if plan.price_rise %}<li>{{ _('Or raise prices by about') }} <b>{{ '%.1f'|format(plan.price_rise * 100) }}%</b>, {{ _('if customers keep buying as much.') }}</li>{% endif %}
+          {% if not plan.extra_sales %}<li>{{ _('Record your sales and their costs: the plan then shows how much more to sell.') }}</li>{% endif %}
+          <li>{{ _('Sell more of what earns the most: check the margins in Stock and push those items first.') }}</li>
+          <li>{{ _('Collect what customers owe: unpaid orders are profit you made but cannot use yet.') }}</li>
+        </ul>
+      </div>
+      <p class="text-[13px] text-muted"><b class="text-ink">{{ _('Or adjust the goal:') }}</b>
+        {% if plan.eta_with_cuts %}{{ _('with the cuts alone you reach it around') }} <b>{{ plan.eta_with_cuts.strftime('%b %Y') }}</b>;{% endif %}
+        {{ _('by') }} {{ goal.target_date|short_date }} {{ _('you can reach about') }} <b>{{ m(plan.reachable_by_deadline) }}</b>.</p>
+      {% else %}
+        <p class="text-[13px] text-amber-700">{{ _('With these cuts you reach it on time.') }}</p>
+      {% endif %}
+    {% endif %}
+  </section>
+
+  {# ---- month by month: on plan or behind ---- #}
+  {% if checks %}
+  <section class="card {{ span.s12 }}">
+    {% call card_head('Month by month') %}<span class="text-xs text-muted">{{ _('On plan = a straight line from 0 on the day you set it to the goal on its date') }}</span>{% endcall %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-[13px]">
+        <thead><tr class="border-b border-line"><th class="{{ th }}">{{ _('Month') }}</th><th class="{{ th }} text-right">{{ _('Profit made') }}</th>
+          <th class="{{ th }} text-right">{{ _('Total so far') }}</th><th class="{{ th }} text-right">{{ _('On plan') }}</th><th class="{{ th }}"></th></tr></thead>
+        <tbody class="divide-y divide-line">
+        {% for r in checks %}
+          <tr class="{{ 'bg-brand-soft/40' if r.current }}">
+            <td class="{{ td }} font-semibold">{{ r.month.strftime('%b %Y') }}{% if r.current %} <span class="text-xs font-normal text-muted">· {{ _('so far') }}</span>{% endif %}</td>
+            <td class="{{ td }} text-right">{{ m(r.made) if r.made is not none else '—' }}</td>
+            <td class="{{ td }} text-right font-semibold">{{ m(r.total) if r.total is not none else '—' }}</td>
+            <td class="{{ td }} text-right text-muted">{{ m(r.on_plan) }}</td>
+            <td class="{{ td }} text-xs">{% if r.total is not none %}<span class="{{ 'text-rose-600' if r.behind else 'text-emerald-700' }}">{{ _('Behind') if r.behind else _('On plan') }}</span>{% elif r.last %}{{ _('The date') }}{% endif %}</td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+
+  {# ---- the last months as they were ---- #}
+  <section class="card {{ span.s12 }}">
+    {{ card_head('The last months') }}
+    <div class="overflow-x-auto">
+      <table class="w-full text-left text-[13px]">
+        <thead><tr class="border-b border-line"><th class="{{ th }}">{{ _('Month') }}</th><th class="{{ th }} text-right">{{ _('Sales') }}</th>
+          <th class="{{ th }} text-right">{{ _('Gross profit') }}</th><th class="{{ th }} text-right max-sm:hidden">{{ _('Other income') }}</th>
+          <th class="{{ th }} text-right max-sm:hidden">{{ _('Running costs') }}</th><th class="{{ th }} text-right max-sm:hidden">{{ _('Salaries') }}</th>
+          <th class="{{ th }} text-right">{{ _('Net profit') }}</th></tr></thead>
+        <tbody class="divide-y divide-line">
+        {% for r in recent %}
+          <tr><td class="{{ td }} font-semibold">{{ r.month.strftime('%b %Y') }}{% if r.partial %} <span class="text-xs font-normal text-muted">· {{ _('so far') }}</span>{% endif %}</td>
+            <td class="{{ td }} text-right">{{ m(r.sales) }}</td>
+            <td class="{{ td }} text-right">{{ m(r.gross) }}{% if r.margin is not none %} <span class="text-xs text-muted">{{ '%.0f'|format(r.margin) }}%</span>{% endif %}</td>
+            <td class="{{ td }} text-right max-sm:hidden">{{ m(r.other) }}</td>
+            <td class="{{ td }} text-right text-muted max-sm:hidden">{{ m(r.running) }}</td>
+            <td class="{{ td }} text-right text-muted max-sm:hidden">{{ m(r.salaries) }}</td>
+            <td class="{{ td }} text-right font-semibold {{ 'text-rose-600' if r.net < 0 }}">{{ m(r.net) }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  {# ---- how the plan is made ---- #}
+  <section class="card {{ span.s12 }}">
+    {{ card_head('How the plan works') }}
+    <ul class="list-disc space-y-1.5 pl-5 text-[13px] text-muted">
+      <li>{{ _('Net profit = sales − cost of goods sold + other income − running costs − salaries, the same as Finance → Profit. Money from owners and loans is not profit.') }}</li>
+      <li>{{ _('Progress counts the net profit made from the day you set the goal. “You make a month now” is the average of the last 3 full months (a new business: this month so far).') }}</li>
+      <li>{{ _('Needed a month = what is left to make ÷ the months left. If you make less, the plan looks for the difference.') }}</li>
+      <li>{{ _('Costs first, the most flexible first: office supplies and other costs (up to 30%), then small trims to rent, transport and repairs (10–15%).') }}</li>
+      <li>{{ _('Never cut: salaries, taxes, insurance, loan interest and marketing. Cutting them puts the business or its sales at risk.') }}</li>
+      <li>{{ _('What is still missing has to come from sales: the extra profit ÷ your gross margin is the extra sales needed; ÷ your sales is the price rise that would bring it.') }}</li>
+      <li>{{ _('A guide, not financial advice. Check it each month: the plan follows your real numbers.') }}</li>
+    </ul>
+  </section>
+
+  {% if reached %}
+  <section class="card {{ span.s12 }}">
+    {{ card_head('Goals reached') }}
+    {% for g in reached %}<div class="flex justify-between border-b border-line py-2 text-[13px] last:border-0"><span>{{ m(g.amount) }} · {{ _('set') }} {{ g.started_on|short_date }}</span><b class="text-emerald-700">{{ _('reached') }} {{ g.completed_on|short_date }}</b></div>{% endfor %}
+  </section>
+  {% endif %}
+</div>
+
+{% call modal('goalModal', false, action=url_for('reports.save_goal'), size='narrow', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Financial goal', 'The net profit to make, and by when', 'chart', '#0d9488') }}
+  <div class="m-body flex flex-col gap-2">
+    <label for="goalAmount" class="{{ label_cls }}">{{ _('Net profit to make') }} ({{ cur }})</label>
+    <input class="input" id="goalAmount" name="amount" inputmode="decimal" required value="{{ goal.amount|plain_amount if goal else '' }}">
+    <label for="goalDate" class="{{ label_cls }} mt-1">{{ _('By') }}</label>
+    <input class="input" type="date" id="goalDate" name="target_date" required min="{{ goal_dates[0] }}" max="{{ goal_dates[1] }}" value="{{ goal.target_date.isoformat() if goal else '' }}">
+    <p class="text-xs text-muted">{{ _('Counted from the day you set it. Between one month and 30 years.') }}</p>
+  </div>
+  <div class="m-foot">
+    {% if goal %}<button type="submit" class="btn btn-danger mr-auto" formaction="{{ url_for('reports.end_goal') }}" formnovalidate name="action" value="remove">{{ _('Remove') }}</button>{% endif %}
+    <button type="button" class="btn" data-close>Cancel</button>
+    <button type="submit" class="btn btn-pri">Save</button>
+  </div>
+{% endcall %}
+{% endblock %}

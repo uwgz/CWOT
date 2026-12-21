@@ -97,7 +97,7 @@ def closing(audit):
                 if audit.auditor_detail:
                     c.drawString(x0, base - 9 * mm, audit.auditor_detail)
                 c.drawString(x0, base - (13 if audit.auditor_detail else 9) * mm, f"Signed {when}")
-                # CountWell One's seal, on the right
+                # CountWellOne's seal, on the right
                 R = 16 * mm
                 cx, cy = width - R - 2 * mm, self.height / 2
                 c.setStrokeColor(BRAND)
@@ -106,7 +106,7 @@ def closing(audit):
                 c.setLineWidth(0.6)
                 c.circle(cx, cy, R - 2.1 * mm)
                 c.circle(cx, cy, R - 7.2 * mm)
-                text = "COUNTWELL ONE · BUSINESS AUDIT · "
+                text = "COUNTWELLONE · BUSINESS AUDIT · "
                 c.setFillColor(BRAND)
                 c.setFont(BOLD, 6.2)
                 radius = R - 5.5 * mm

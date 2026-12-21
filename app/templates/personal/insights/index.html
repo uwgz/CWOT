@@ -1,5 +1,5 @@
 {% extends "personal/_base.html" %}
-{% block title %}AI suggests - CountWell One{% endblock %}
+{% block title %}AI suggests{% endblock %}
 {% block title_short %}AI suggests{% endblock %}
 {% block body %}
     {# Three states: the feature is off (what it is, its price) · on but its terms not agreed yet · the suggestions #}
@@ -20,10 +20,10 @@
                 </div>
             </div>
             <p class="text-sm text-slate-600 leading-relaxed mb-3">What to do to reach your goal, or, with no goal, to be on solid ground: how big a cash cushion you need, which loan to repay first, where cutting spending moves your goal date the most.</p>
-            <p class="text-sm text-slate-600 leading-relaxed mb-5">Every number is worked out by CountWell One from your own transactions. The AI only puts it into words, and it never sees your name, your accounts or your transactions.</p>
+            <p class="text-sm text-slate-600 leading-relaxed mb-5">Every number is worked out by CountWellOne from your own transactions. The AI only puts it into words, and it never sees your name, your accounts or your transactions.</p>
             {% if state.ended %}<p class="text-sm text-amber-700 mb-4">It switched off on {{ state.ended|short_date }}.</p>{% endif %}
             <div class="flex flex-wrap items-center gap-3">
-                <span class="text-sm font-medium text-slate-700">To switch it on, ask CountWell One (WhatsApp, phone or the Contact page).</span>
+                <span class="text-sm font-medium text-slate-700">To switch it on, ask CountWellOne (WhatsApp, phone or the Contact page).</span>
                 <a href="{{ url_for('site.ai_terms') }}" class="text-sm text-teal-700 hover:text-teal-800 font-medium" target="_blank" rel="noopener">Read the terms</a>
             </div>
         </section>
@@ -32,7 +32,7 @@
         <section class="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm max-w-3xl">
             <h2 class="text-lg font-bold text-slate-900 mb-3">Before you start</h2>
             <ul class="text-sm text-slate-600 leading-relaxed space-y-2 mb-5 list-disc pl-5">
-                <li>CountWell One works out every number from your own data, on our servers.</li>
+                <li>CountWellOne works out every number from your own data, on our servers.</li>
                 <li>To word the suggestions, we may send those worked-out numbers (never your name, accounts, transactions or the names of people) to Google Gemini.</li>
                 <li>These are suggestions, not financial, tax or legal advice. You decide what to do.</li>
                 <li>You can stop at any time: ask us to switch the feature off.</li>
@@ -123,8 +123,8 @@
         {% endif %}
 
         <p class="text-xs text-slate-400 mt-8 max-w-3xl leading-relaxed">
-            Every number on this page is worked out by CountWell One from your own transactions, each time you open it.
-            {% if p.ai_words %}The wording was written by Google Gemini, from those numbers only.{% else %}The wording is CountWell One's own.{% endif %}
+            Every number on this page is worked out by CountWellOne from your own transactions, each time you open it.
+            {% if p.ai_words %}The wording was written by Google Gemini, from those numbers only.{% else %}The wording is CountWellOne's own.{% endif %}
             Suggestions, not financial advice. <a href="{{ url_for('site.ai_terms') }}" class="underline hover:text-slate-600" target="_blank" rel="noopener">AI suggests terms</a>
         </p>
     {% endif %}

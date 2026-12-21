@@ -1,4 +1,5 @@
 """The desktop app's Sales, Stock and Finance pages: the website's figures and rules, as JSON."""
+from tests.conftest import general
 from datetime import date
 
 from flask import g
@@ -47,12 +48,15 @@ def test_the_sale_rules_are_the_websites(client, make_user):
     assert Sale.query.count() == 0
 
     huye = partner(user)
-    res = post(client, "/sales", token, dict(base, partner_id=str(huye.id)))              # a partner pays later
+    res = post(client, "/sales", token, dict(base, partner_id=str(huye.id), paid_now=30000))   # 16,000 left: too much
+    assert res.status_code == 422 and "41,000" in res.get_json()["fields"]["paid_now"]
+    res = post(client, "/sales", token, dict(base, partner_id=str(huye.id), paid_now=41000))   # a known customer: 5,000 later
     assert res.status_code == 200
     data = get(client, "/sales", token).get_json()
-    assert data["pending"][0]["pending"] == 46000
+    assert data["pending"][0]["pending"] == 5000
+    assert data["partners"][0]["owes"] == 5000 and data["credit"] == {"share": 25, "most": 5000}
     ref = data["pending"][0]["ref"]
-    res = post(client, f"/sales/{ref}/payment", token, {"amount": 46000, "date": date.today().isoformat(), "note": "MoMo"})
+    res = post(client, f"/sales/{ref}/payment", token, {"amount": 5000, "date": date.today().isoformat(), "note": "MoMo"})
     assert res.status_code == 200 and "paid in full" in res.get_json()["message"]
     assert get(client, "/sales", token).get_json()["pending"] == []
 
@@ -64,7 +68,7 @@ def test_stock_page_and_buying(client, make_user):
     token = api_sign_in(client)
     data = get(client, "/stock", token).get_json()
     assert data["kpis"]["items"] == 1 and data["kpis"]["low"] == 1 and data["products"][0]["low"] is True
-    res = post(client, "/stock/buy", token, {"mode": "new", "name": "Cement 50kg", "quantity": 20, "unit_cost": 9000,
+    res = post(client, "/stock/buy", token, {"mode": "new", "product_type": general(), "name": "Cement 50kg", "quantity": 20, "unit_cost": 9000,
                                             "date": date.today().isoformat(), "notes": "Bought from Cimerwa"})
     assert res.status_code == 200, res.get_json()
     data = get(client, "/stock", token).get_json()
@@ -72,13 +76,13 @@ def test_stock_page_and_buying(client, make_user):
     assert any(w["name"] == "Cement 50kg" and w["quantity"] == 20 for w in data["waiting"])     # waiting in Bulk H/W
     assert data["purchases"][0]["name"] == "Cement 50kg" and data["purchases"][0]["total"] == 180000
     assert StockMovement.query.filter_by(kind="purchase").count() == 1
-    res = post(client, "/stock/buy", token, {"mode": "new", "name": "Sand", "quantity": 1, "unit_cost": 100,
+    res = post(client, "/stock/buy", token, {"mode": "new", "product_type": general(), "name": "Sand", "quantity": 1, "unit_cost": 100,
                                             "date": date.today().isoformat(), "notes": ""})
     assert res.status_code == 422 and "notes" in res.get_json()["fields"]
 
     staff = api_sign_in(client, "kevin.n")
     assert get(client, "/stock", staff).status_code == 200                                  # staff can look …
-    assert post(client, "/stock/buy", staff, {"mode": "new", "name": "X", "quantity": 1, "unit_cost": 1,
+    assert post(client, "/stock/buy", staff, {"mode": "new", "product_type": general(), "name": "X", "quantity": 1, "unit_cost": 1,
                                               "date": date.today().isoformat(), "notes": "x"}).status_code == 403   # … not buy
 
 

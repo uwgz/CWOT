@@ -9,6 +9,7 @@ from app.models import PersonalAccount as Account, PersonalTransaction as Transa
 from app.models.personal.finance import OTHER_EXPENSE, OTHER_INCOME, AccountType, TransactionType
 from app.utils.currency import base_of, to_base
 from app.utils.money import round_to_cents   # 2 decimals, halves up (round() gives 2.675 → 2.67)
+from app.utils.timezones import personal_today
 
 CASH_ACCOUNT_NAME = "Cash in hand"
 
@@ -45,11 +46,10 @@ def create_default_account(user):
 def get_accounts(user):
     """[{id, name, last_four, type, currency, opening, balance, base}] oldest first; base = balance in the base currency.
     The balance is today's: a transaction dated later (scheduled) counts once its day has come."""
-    from datetime import date
 
     total = func.coalesce(func.sum(Transaction.amount), 0)
     rows = (db.session.query(Account, total)
-            .outerjoin(Transaction, (Transaction.account_id == Account.id) & (Transaction.date <= date.today()))
+            .outerjoin(Transaction, (Transaction.account_id == Account.id) & (Transaction.date <= personal_today(user)))
             .filter(Account.user_id == user.id)
             .group_by(Account.id).order_by(Account.id).all())
     out = []

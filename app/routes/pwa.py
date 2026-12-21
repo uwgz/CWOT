@@ -1,4 +1,4 @@
-"""CountWell One on the phone's home screen (the web always needs the internet).
+"""CountWellOne on the phone's home screen (the web always needs the internet).
 
     /media/manifest/<business>.webmanifest   a business: its name and logo, opens /<business>/
     /media/manifest/personal.webmanifest     CountWell Personal (starts at /private/)
@@ -34,14 +34,14 @@ def _manifest(name, short_name, start, icons, description, scope=None):
 @bp.route("/media/manifest/personal.webmanifest")
 def personal_manifest():
     # starts at /private/; the scope is the whole site, as pages live under each username
-    return _manifest("CountWell Personal", "CountWell One", PERSONAL_PREFIX + "/", _countwell_icons(),
+    return _manifest("CountWell Personal", "CountWellOne", PERSONAL_PREFIX + "/", _countwell_icons(),
                      "Your own money: accounts, spending, loans and goals.", scope="/")
 
 
 @bp.route("/media/manifest/platform.webmanifest")
 def platform_manifest():
     return _manifest("CountWell Platform", "Platform", PLATFORM_PREFIX + "/", _countwell_icons(),
-                     "Running CountWell One: businesses and subscriptions.")
+                     "Running CountWellOne: businesses and subscriptions.")
 
 
 def _business(username):
@@ -62,7 +62,7 @@ def business_manifest(username):
     else:
         icons = _countwell_icons()
     return _manifest(business.name, business.name, f"/{business.username}/", icons,
-                     f"{business.name} on CountWell One: orders, stock and money.")
+                     f"{business.name} on CountWellOne: orders, stock and money.")
 
 
 @bp.route("/media/icon/<username>-<int:size>.png")

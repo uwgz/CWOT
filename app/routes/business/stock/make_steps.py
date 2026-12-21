@@ -12,7 +12,6 @@ what they really cost, and pays the extra costs out in Finance. The price chosen
 a later run at another price makes its twin ("Bread [D]", its own SKU); at the same price, the same product.
 A recipe that made something is locked: Make takes its materials as they are (only the batches change).
 The caller commits."""
-from datetime import date
 
 from app.extensions import db
 from app.models import ProductionDraft, TaxRate
@@ -20,6 +19,7 @@ from app.routes.business.stock import making, pricing
 from app.routes.business.stock.making import MakeError
 from app.utils.money import divide_rounding_half_up, fmt, round_to_whole_units
 from app.utils.tenant import for_business
+from app.utils.timezones import business_today
 
 STEPS = ("Materials", "Extra costs", "Results", "Selling price", "Notes")
 COST_KINDS = ("Labour", "Electricity", "Fuel", "Transport", "Packaging", "Tax", "Other")
@@ -121,7 +121,7 @@ def save_results(draft, *, made, spoiled, occurred_on):
     spoiled = spoiled or 0
     if spoiled < 0 or spoiled >= made:
         raise MakeError(f"Spoiled must be less than the {made:,} made: at least one must be good.", "spoiled")
-    if occurred_on > date.today():
+    if occurred_on > business_today():
         raise MakeError("The date can't be in the future.", "occurred_on")
     draft.made, draft.spoiled, draft.occurred_on, draft.done = made, spoiled, occurred_on, 3
 
@@ -197,6 +197,7 @@ def output_for(draft, price=None):
     name = f"{product.name} [D]" if not twins else f"{product.name} [D{len(twins) + 1}]"
     twin = create_product(draft.business_id, name, 0, 0, unit=product.unit, made=True)
     twin.copy_of_id, twin.selling_price, twin.min_level, twin.tax_rate_id = product.id, price, product.min_level, product.tax_rate_id
+    twin.type_id = product.type_id                     # (the same kind of product: the same tax)
     return twin, True
 
 

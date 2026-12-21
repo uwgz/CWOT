@@ -1,6 +1,7 @@
 """Audits (Surveys → Audits): an administrator makes an audit job (for one auditor or any); auditors sign in, see only
 Audit jobs, pick one (theirs until they send it), count and sign; the owner sees the differences, downloads the report
 and can correct stock."""
+from tests.conftest import general
 import base64
 from datetime import date
 from io import BytesIO
@@ -18,23 +19,37 @@ AJAX = {"X-Audit": "1"}
 
 
 def buy(client, name="Oil filter", quantity="20", cost="11500"):
-    client.post("/kigaliretail/stock/buy", data={"mode": "new", "product_id": "", "name": name, "quantity": quantity,
+    client.post("/kigaliretail/stock/buy", data={"mode": "new", "product_type": general(), "product_id": "", "name": name, "quantity": quantity,
                                                   "unit_cost": cost, "purchased_on": date.today().isoformat(),
                                                   "notes": "Paid cash"})                     # a note is required
     return Product.query.filter_by(name=name).one()
 
 
 def make_audit(client, **extra):
-    data = {"title": "Garage audit", "note": "Start with the store", "sections": ["stock", "cash", "checklist"],
-            "locations": [], "blind": "1", "checklist": "Receipts given?\nCash banked daily?"}
-    page = client.get(URL + "new").get_data(as_text=True)
+    """A job made in its steps (pop-ups on the Audits page): 1 details (a draft), 2 what to check, 3 the stock
+    count, 4 the questions; the last step needed makes it."""
     import re
+    data = {"title": "Garage audit", "note": "Start with the store", "sections": ["stock", "cash", "checklist"],
+            "blind": "1", "checklist": "Receipts given?\nCash banked daily?"}
+    page = client.get(URL).get_data(as_text=True)
     data["locations"] = re.findall(r'name="locations" value="(\d+)"', page)
-    data["assigned"] = (re.findall(r'<option value="(\d+)"[^>]*>Jean Habimana', page) or [""])[0]   # Jean, by default
+    data["assigned"] = (re.findall(r'<option value="(\d+)">Jean Habimana', page) or [""])[0]   # Jean, by default
     data.update(extra)
-    res = client.post(URL + "new", data=data)
-    assert res.status_code == 302, res.get_data(as_text=True)[:400]
-    return BusinessAudit.query.order_by(BusinessAudit.id.desc()).first()
+    res = client.post(URL + "new", data={k: data[k] for k in ("title", "note", "assigned")})
+    assert res.status_code == 302 and "next=" in res.headers["Location"], res.get_data(as_text=True)[:400]
+    a = BusinessAudit.query.order_by(BusinessAudit.id.desc()).first()
+    assert a.status == "draft"
+    steps = [("check", {"sections": data["sections"]}),
+             ("stock", {"locations": data["locations"], "blind": data["blind"]}),
+             ("questions", {"checklist": data["checklist"]})]
+    for step, fields in steps:
+        if step == "stock" and "stock" not in data["sections"] or step == "questions" and "checklist" not in data["sections"]:
+            continue
+        res = client.post(URL + f"{a.token}/step/{step}", data=fields)
+        assert res.status_code == 302, res.get_data(as_text=True)[:400]
+    db.session.refresh(a)
+    assert a.status == "open"
+    return a
 
 
 class As:
@@ -115,12 +130,27 @@ def test_the_audit_needs_instructions(app, client, make_user, sign_in):
     make_user()
     sign_in()
     buy(client)
-    page = client.get(URL + "new").get_data(as_text=True)
-    import re
-    res = client.post(URL + "new", data={"title": "Garage audit", "note": "  ", "sections": ["stock"], "blind": "1",
-                                        "locations": re.findall(r'name="locations" value="(\d+)"', page)})
+    res = client.post(URL + "new", data={"title": "Garage audit", "note": "  ", "assigned": "later"})
     assert res.status_code == 422 and "instructions" in res.get_data(as_text=True)
     assert BusinessAudit.query.count() == 0
+
+
+def test_an_audit_is_made_in_steps(app, client, make_user, sign_in):
+    make_user()
+    sign_in()
+    buy(client)
+    res = client.post(URL + "new", data={"title": "Cash check", "note": "Count the till", "assigned": "later"})
+    a = BusinessAudit.query.one()
+    assert res.headers["Location"].endswith(f"?next={a.token}") and a.status == "draft"
+    page = client.get(URL + f"?next={a.token}").get_data(as_text=True)
+    assert "Draft" in page and "Step 2 of 4" in page and '"step": "check"' in page            # step 2 opens by itself
+    assert client.get(URL + a.token).headers["Location"].endswith(f"?next={a.token}")        # no page for a draft
+    res = client.post(URL + f"{a.token}/step/check", data={})
+    assert res.status_code == 422 and "at least one part" in res.get_data(as_text=True)
+    res = client.post(URL + f"{a.token}/step/check", data={"sections": ["cash"]})           # cash only: the last step
+    db.session.refresh(a)
+    assert res.headers["Location"].endswith(URL) and a.status == "open" and "cash" in a.expected
+    assert client.post(URL + f"{a.token}/step/details", data={"title": "x", "note": "y"}).status_code == 422
 
 
 def test_the_auditor_is_told_and_sees_only_audit_jobs(app, client, make_user, sign_in):
@@ -245,7 +275,14 @@ def test_the_auditor_counts_signs_and_the_owner_corrects_stock(app, client, make
     client.post(URL + a.token + "/open")                                               # a sent job stays locked
     assert db.session.get(BusinessAudit, a.id).status == "submitted"
     page = client.get(URL + a.token).get_data(as_text=True)
-    assert "Jean Habimana" in page and "Correct stock" in page
+    assert "Jean Habimana" in page and "Correct stock" in page and "Mark as reviewed" in page
+    groups = client.get(URL).get_data(as_text=True)
+    assert groups.index('id="sent"') < groups.index(a.title) and 'id="reviewed"' not in groups   # under Submitted
+    client.post(URL + a.token + "/reviewed")                                           # read and checked
+    db.session.refresh(a)
+    assert a.reviewed_at and a.reviewed_by_name
+    groups = client.get(URL).get_data(as_text=True)
+    assert 'id="sent"' not in groups and groups.index('id="reviewed"') < groups.index(a.title)   # now under Reviewed
     pdf = client.get(URL + a.token + "/report.pdf")
     assert pdf.status_code == 200 and pdf.data[:4] == b"%PDF"
     xl = load_workbook(BytesIO(client.get(URL + a.token + "/report.xlsx").data))

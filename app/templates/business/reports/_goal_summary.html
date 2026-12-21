@@ -1,0 +1,34 @@
+{# The goal at a glance: progress, status and the three numbers (Dashboard and Reports → Financial goal). #}
+{% macro m(v, cur) -%}{{ '−' if v < 0 }}{{ ((v|abs)|round|int)|short_amount }} {{ cur }}{%- endmacro %}
+{% macro tone_of(status) -%}
+  {%- set t = {'reached': ('bg-emerald-500/15 text-emerald-700', 'Reached'), 'on_track': ('bg-emerald-500/15 text-emerald-700', 'On track'),
+               'cuts': ('bg-amber-500/15 text-amber-700', 'Reachable with a few cuts'), 'income': ('bg-rose-500/15 text-rose-700', 'Needs more sales')}[status] -%}
+  <span class="rounded-full px-2.5 py-0.5 text-xs font-semibold {{ t[0] }}">{{ _(t[1]) }}</span>
+{%- endmacro %}
+{% macro summary(plan, cur) -%}
+{% set goal = plan.goal %}
+<div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+  <p class="text-[13px] text-ink">{{ m(plan.progress, cur) }} {{ _('of') }} <b>{{ m(goal.amount, cur) }}</b> {{ _('net profit since') }} {{ goal.started_on|short_date }},
+    {{ _('by') }} <b>{{ goal.target_date|short_date }}</b>
+    {% if plan.status != 'reached' %}({{ '%.0f'|format(plan.months_left) if plan.months_left >= 1 else '<1' }} {{ _('months left') }}){% endif %}</p>
+  {{ tone_of(plan.status) }}
+</div>
+<div class="mb-4 flex items-center gap-3">
+  <div class="h-2 flex-1 overflow-hidden rounded-full bg-hover"><div class="h-full rounded-full bg-brand" style="width: {{ '%.1f'|format(plan.pct) }}%"></div></div>
+  <span class="text-xs font-semibold text-muted">{{ '%.0f'|format(plan.pct) }}%</span>
+</div>
+{% if plan.status != 'reached' %}
+{% set box = 'rounded-xl bg-hover/60 p-3' %}
+<div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+  <div class="{{ box }}"><div class="text-xs font-semibold text-muted">{{ _('Needed a month') }}</div>
+    <div class="mt-1 text-lg font-bold text-ink">{{ m(plan.needed, cur) }}</div>
+    <div class="text-xs text-muted">{{ _('net profit, from now to the date') }}</div></div>
+  <div class="{{ box }}"><div class="text-xs font-semibold text-muted">{{ _('You make a month now') }}</div>
+    <div class="mt-1 text-lg font-bold {{ 'text-rose-600' if plan.pace < 0 else 'text-ink' }}">{{ m(plan.pace, cur) }}</div>
+    <div class="text-xs text-muted">{% if plan.months_counted %}{{ _m('average of the last {n} full months', n=plan.months_counted) }}{% else %}{{ _('this month so far') }}{% endif %}</div></div>
+  <div class="{{ box }}"><div class="text-xs font-semibold text-muted">{{ _('Extra a month' if plan.gap <= 0 else 'Missing a month') }}</div>
+    <div class="mt-1 text-lg font-bold {{ 'text-emerald-700' if plan.gap <= 0 else 'text-amber-700' }}">{{ m(plan.gap|abs, cur) }}</div>
+    <div class="text-xs text-muted">{% if plan.eta %}{{ _('At this pace:') }} {{ plan.eta.strftime('%b %Y') }}{% else %}{{ _('At this pace: never') }}{% endif %}</div></div>
+</div>
+{% endif %}
+{%- endmacro %}

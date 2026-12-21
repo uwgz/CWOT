@@ -63,7 +63,7 @@ def test_delete_removes_everything_of_that_business_only(app, client, make_user,
     assert User.query.filter_by(username="eric.n").count() == 1
     # its administrators were told, and nobody can sign in to it any more
     mail = app.extensions["mail_outbox"]
-    assert any(m["subject"] == "CountWell One: Kigali Retail has been deleted" for m in mail)
+    assert any(m["subject"] == "CountWellOne: Kigali Retail has been deleted" for m in mail)
     page = client.get("/altar/", follow_redirects=True).data
     assert b"Kigali Retail was deleted with all its data" in page
     client.post("/altar/logout")

@@ -2,7 +2,7 @@
 person clocks in; when Settings → Clock in requires it, on every page."""
 from datetime import datetime, timedelta, timezone
 
-from flask import jsonify, redirect, render_template, request, session, url_for
+from flask import flash, jsonify, redirect, render_template, request, session, url_for
 from flask_login import current_user
 from sqlalchemy.orm import joinedload
 
@@ -13,12 +13,14 @@ from app.routes.business.reports import bp
 from app.utils.audit import audit
 from app.utils.permissions import require_role
 from app.utils.tenant import for_business
-from app.utils.timezones import local_now
+from app.utils.timezones import local_now, name_for, zone
+from app.utils.ui import local_time
 
 HISTORY_DAYS = 14
 TEAM_RANGES = [(7, "7 days"), (14, "14 days"), (30, "30 days"), (90, "90 days")]   # Everyone (administrators)
 TEAM_DEFAULT = 14
 TEAM_LIMIT = 1000                                   # rows on the page; the Attendance report has the rest
+MAX_SHIFT_HOURS = 24                                # a clock-out set by an administrator: at most this after clocking in
 
 
 def _rows(user, first_day, last_day=None):
@@ -102,7 +104,8 @@ def team_log(user, days=TEAM_DEFAULT, now=None):
         g = groups.setdefault(a.day, {"day": a.day, "rows": [], "people": set(), "seconds": 0})
         g["rows"].append({"name": name, "role": Role.LABELS.get(a.user.role, "") if a.user else "Account removed",
                           "in": a.clock_in, "out": a.clock_out, "time": hours_label(seconds) if status != "missing" else "",
-                          "status": status, "username": a.user.username if a.user else "", "id": a.id})
+                          "status": status, "username": a.user.username if a.user else "", "id": a.id,
+                          "set_by": a.clock_out_by or "", **(_out_range(user, a, now) if status == "missing" else {})})
         g["people"].add(name)
         g["seconds"] += seconds
         people.add(name)
@@ -120,6 +123,14 @@ def team_log(user, days=TEAM_DEFAULT, now=None):
             "range": days, "more": more, "first": first}
 
 
+def _out_range(user, a, now):
+    """A forgotten clock-out: the times an administrator may set (datetime-local values, the person's clock)."""
+    local = lambda moment: local_now(user, moment).strftime("%Y-%m-%dT%H:%M")
+    start = as_utc(a.clock_in)
+    return {"out_min": local(start + timedelta(minutes=1)),
+            "out_max": local(min(now, start + timedelta(hours=MAX_SHIFT_HOURS)))}
+
+
 def _team_range():
     days = session.get("punch_range", TEAM_DEFAULT)
     return days if days in dict(TEAM_RANGES) else TEAM_DEFAULT
@@ -128,11 +139,14 @@ def _team_range():
 @bp.route("/punch/")
 @require_role(Role.VIEW_ONLY)
 def punch():
+    from app.routes.business.reports.timesheet import day_from, timesheet
+
     admin = current_user.has_role(Role.ADMIN)
     return render_template("business/reports/punch.html", page_title="Punch", page_detail="Clock in and out",
                            c=clock_state(current_user), days=history(current_user),
                            can_report=current_user.has_role(Role.MANAGER),
-                           team=team_log(current_user, _team_range()) if admin else None, team_ranges=TEAM_RANGES)
+                           team=team_log(current_user, _team_range()) if admin else None, team_ranges=TEAM_RANGES,
+                           sheet=timesheet(current_user, day_from(request.args.get("day"))) if admin else None)
 
 
 @bp.route("/punch/range", methods=["POST"])
@@ -155,6 +169,36 @@ def punch_delete(attendance_id):
     db.session.delete(a)
     db.session.commit()
     return redirect(url_for("reports.punch") + "#everyone")
+
+
+@bp.route("/punch/<int:attendance_id>/clock-out", methods=["POST"])
+@require_role(Role.ADMIN)
+def punch_set_out(attendance_id):
+    """Everyone (administrators): someone forgot to clock out; set about when they left (their time zone). The
+    stretch then counts its hours, marked as set by this administrator. Kept in the log."""
+    a = (for_business(Attendance, current_user.business_id).filter(Attendance.id == attendance_id)
+         .with_for_update().populate_existing().first_or_404())
+    back = redirect(url_for("reports.punch") + "#everyone")
+    now = datetime.now(timezone.utc)
+    if not a.is_open or a.day == local_now(current_user, now).date():
+        flash("Only a clock-in left open from an earlier day can be closed here.", "error")
+        return back
+    try:
+        at = datetime.strptime(request.form.get("at", ""), "%Y-%m-%dT%H:%M").replace(tzinfo=zone(name_for(current_user)))
+    except ValueError:
+        flash("Enter the day and time they left.", "error")
+        return back
+    if not as_utc(a.clock_in) < at <= min(now, as_utc(a.clock_in) + timedelta(hours=MAX_SHIFT_HOURS)):
+        flash(f"The clock-out must be after the clock-in ({local_time(a.clock_in)}), within {MAX_SHIFT_HOURS} hours "
+              "of it, and not later than now.", "error")
+        return back
+    a.clock_out, a.clock_out_by = at, current_user.full_name
+    name = a.user.full_name if a.user else a.user_name
+    audit("attendance.set_clock_out", f"{name}: {a.day.isoformat()}, in {as_utc(a.clock_in).isoformat(timespec='minutes')}, "
+                                      f"out set to {at.isoformat(timespec='minutes')}")
+    db.session.commit()
+    flash(f"Clock-out set for {name}: {hours_label(a.seconds())} that day.", "success")
+    return back
 
 
 @bp.route("/punch/", methods=["POST"])

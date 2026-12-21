@@ -1,9 +1,9 @@
 """Returns: items back from a customer (R-S-03) or sent back to a supplier (R-P-04), each with its stock movement
 and money back in Finance; the original sale or purchase is unchanged."""
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, utcnow
+from app.utils.timezones import business_today
 
 
 class StockReturn(TenantMixin, db.Model):
@@ -14,7 +14,7 @@ class StockReturn(TenantMixin, db.Model):
     txn_no = db.Column(db.String(12), index=True)                 # R-S-03 / R-P-04
     sale_id = db.Column(db.Integer, db.ForeignKey("sales.id", ondelete="CASCADE"), index=True)
     purchase_id = db.Column(db.Integer, db.ForeignKey("stock_movements.id", ondelete="CASCADE"), index=True)
-    occurred_on = db.Column(db.Date, nullable=False, default=date.today)
+    occurred_on = db.Column(db.Date, nullable=False, default=lambda: business_today())
     reason = db.Column(db.String(200), nullable=False, default="")
     refund = db.Column(db.BigInteger, nullable=False, default=0)   # what the items are worth: the money back, all told
     # a sale not fully paid yet: the part of `refund` taken off what the customer still owed (not paid in cash)

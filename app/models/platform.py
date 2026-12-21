@@ -1,4 +1,4 @@
-"""Platform administrator: runs CountWell One (/altar/login), creates and switches off businesses; never sees their
+"""Platform administrator: runs CountWellOne (/altar/login), creates and switches off businesses; never sees their
 sales, stock or money."""
 from werkzeug.security import check_password_hash, generate_password_hash
 

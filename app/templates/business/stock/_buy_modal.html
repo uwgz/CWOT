@@ -32,12 +32,22 @@
       </div>
       {{ field(form.purchased_on) }}
 
-      <div class="-mt-1.5 text-[11px] leading-snug text-faint sm:col-span-2" id="newHelp" {% if not is_new %}hidden{% endif %}>Minimum level is set to 25% of this first quantity and the selling price to cost + 25%. You can change both on the Stock list.</div>
+      <div class="-mt-1.5 text-[11px] leading-snug text-faint sm:col-span-2" id="newHelp" {% if not is_new %}hidden{% endif %}>{{ _('Minimum level is set to 25% of this first quantity and the selling price to cost + 25%, with VAT inside unless its type is tax exempt. You can change both on the Stock list.') if vat_registered else _('Minimum level is set to 25% of this first quantity and the selling price to cost + 25%. You can change both on the Stock list.') }}</div>
 
       {{ field(form.quantity, min="1", step="1") }}
       {{ field(form.unit_cost, label="Cost per item (" ~ cur ~ ")", min="1", step="1") }}
       <div class="-mt-1 {{ info_cls }} sm:col-span-2" id="itemInfo"></div>
-      {{ field(form.notes, full=true, placeholder="e.g. Bought from Agro Inputs, paid by MoMo") }}
+      {{ field(form.notes, full=not is_new, placeholder="e.g. Bought from Agro Inputs, paid by MoMo") }}
+      {# a new product's type (required): it decides the tax — exempt, or the default VAT inside the price #}
+      <div class="flex min-w-0 flex-col gap-[5px] {{ '[&_.input]:border-bad' if buy_type_error }}" id="grpType" data-field {% if not is_new %}hidden{% endif %}>
+        <label for="buyType" class="{{ label_cls }}">{{ _('Product type') }}</label>
+        <select id="buyType" name="product_type" class="input" {% if is_new %}required{% endif %}>
+          <option value="" disabled {{ 'selected' if not buy_type_chosen }}>{{ _('Select a type') }}</option>
+          {% for t in product_types %}<option value="{{ t.id }}" data-exempt="{{ 1 if t.tax_exempt else 0 }}" {{ 'selected' if buy_type_chosen == t.id|string }}>{{ t.name }}{% if vat_registered and t.tax_exempt %} · {{ _('tax exempt') }}{% endif %}</option>{% endfor %}
+        </select>
+        {% if buy_type_error %}<div class="{{ error_cls }}" data-error>{{ _(buy_type_error) }}</div>
+        {% elif not product_types %}<div class="text-[11px] text-faint">{{ _('No product types yet: an administrator adds them in Settings → Receipts and tax.') }}{% if is_admin %} <a class="font-semibold text-brand" href="{{ url_for('settings.index') }}#product-types">{{ _('Add them') }}</a>{% endif %}</div>{% endif %}
+      </div>
     </div>
   </div>
   <div class="m-foot">
@@ -67,6 +77,8 @@
     $('#grpRefill').hidden = m !== 'refill';
     $('#grpNew').hidden = m !== 'new';
     $('#newHelp').hidden = m !== 'new';
+    $('#grpType').hidden = m !== 'new'; $('#buyType').required = m === 'new';   // a new product's type, beside the notes
+    $('#notes').closest('[data-field]').classList.toggle('sm:col-span-2', m !== 'new');
     (m === 'new' ? $('#name') : search).focus();
     update();
   }

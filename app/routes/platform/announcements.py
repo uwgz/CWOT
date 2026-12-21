@@ -1,4 +1,4 @@
-"""Platform → Announcements: what CountWell One tells the people of every business, between the two sign-in steps
+"""Platform → Announcements: what CountWellOne tells the people of every business, between the two sign-in steps
 (app/models/announcement.py)."""
 from datetime import date
 

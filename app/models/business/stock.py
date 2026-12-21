@@ -1,9 +1,9 @@
 import re
-from datetime import date
 
 from app.extensions import db
 from app.utils.blobstore import StoredFile
 from app.models.mixins import TenantMixin, TimestampMixin, utcnow
+from app.utils.timezones import business_today
 
 DEFAULT_MIN_PERCENT = 25     # new product: minimum level = 25% of the first quantity bought (a setting later)
 DEFAULT_MARKUP_PERCENT = 25  # new product: selling price = cost + 25% until it's set on the Stock page
@@ -32,7 +32,7 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     selling_price = db.Column(db.BigInteger, nullable=False, default=0)
     stock_cost = db.Column(db.BigInteger, nullable=False, default=0)   # weighted average cost of what's in stock (costing.py)
     is_active = db.Column(db.Boolean, nullable=False, default=True)
-    made = db.Column(db.Boolean, default=False)   # made here (a recipe's product): never bought (empty = bought)
+    made = db.Column(db.Boolean, nullable=False, default=False)   # made here (a recipe's product): never bought
     # its type (Cement Type 1, Cement Type 2): set by an administrator in Rename item; may be empty. It is part of the
     # name ("name" = base name + " " + type), so it shows wherever the product does; Stock and Purchases show it in blue
     variant = db.Column(db.String(60))
@@ -42,6 +42,9 @@ class Product(TenantMixin, TimestampMixin, db.Model):
     description = db.Column(db.Text)
     # The tax it is sold with (Settings → Receipts and tax); empty = the business's default rate
     tax_rate_id = db.Column(db.Integer, db.ForeignKey("tax_rates.id", ondelete="SET NULL"))
+    # what kind of product it is (Settings → Receipts and tax): it decides the tax (exempt or the default VAT)
+    type_id = db.Column(db.Integer, db.ForeignKey("product_types.id", ondelete="SET NULL"), index=True)
+    type = db.relationship("ProductType")       # (not lazy="joined": rows locked FOR UPDATE can't have an outer join)
     # How many days the supplier takes to deliver it (AI suggests: reorder points). Empty: 7 days is assumed.
     lead_days = db.Column(db.Integer)
 
@@ -113,7 +116,7 @@ class StockMovement(TenantMixin, db.Model):
     quantity = db.Column(db.Integer, nullable=False)
     unit_cost = db.Column(db.BigInteger, nullable=False, default=0)
     total_cost = db.Column(db.BigInteger, nullable=False, default=0)   # purchase: as entered · sale: average cost (costing.py)
-    occurred_on = db.Column(db.Date, nullable=False, default=date.today)
+    occurred_on = db.Column(db.Date, nullable=False, default=lambda: business_today())
     note = db.Column(db.String(255))
     user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
     created_at = db.Column(db.DateTime(timezone=True), default=utcnow, nullable=False, index=True)

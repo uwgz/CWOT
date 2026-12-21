@@ -17,9 +17,17 @@ NOTE = {"id": "q3", "kind": "long", "label": "Anything else?", "required": False
 
 
 def make_survey(client, questions=(PRICES, WHERE, NOTE), title="Market prices"):
-    res = client.post(URL + "new", data={"title": title, "intro": "Thank you!", "questions": json.dumps(list(questions))})
+    """A survey made in its 3 steps (pop-ups): title and message (a draft), questions, open and share."""
+    res = client.post(URL + "new", data={"title": title, "intro": "Thank you!"})
     assert res.status_code == 302, res.get_data(as_text=True)[:500]
-    return Survey.query.filter_by(title=title).one()
+    survey = Survey.query.filter_by(title=title).one()
+    assert survey.draft and not survey.is_open
+    res = client.post(URL + f"{survey.token}/step/questions", data={"questions": json.dumps(list(questions))})
+    assert res.status_code == 302, res.get_data(as_text=True)[:500]
+    assert client.post(URL + f"{survey.token}/step/share").status_code == 302
+    db.session.refresh(survey)
+    assert not survey.draft and survey.is_open
+    return survey
 
 
 def answer(client, survey, rows=(), **fields):
@@ -34,8 +42,14 @@ def test_a_manager_makes_a_survey_with_a_unique_link(client, make_user, sign_in)
     sign_in()
     s1, s2 = make_survey(client), make_survey(client, title="Second")
     assert len(s1.token) == TOKEN_LENGTH and set(s1.token) <= set(TOKEN_LETTERS) and s1.token != s2.token
-    res = client.post(URL + "new", data={"title": "Third", "intro": "Thanks!", "questions": json.dumps([NOTE])})
-    assert res.headers["Location"].endswith("/kigaliretail/surveys/" + Survey.query.filter_by(title="Third").one().token)
+    res = client.post(URL + "new", data={"title": "Third", "intro": "Thanks!"})
+    third = Survey.query.filter_by(title="Third").one()
+    assert res.headers["Location"].endswith(f"/kigaliretail/surveys/?next={third.token}")      # step 2 next
+    page = client.get(URL + f"?next={third.token}").get_data(as_text=True)
+    assert "Draft" in page and '"step": "questions"' in page                                    # it opens by itself
+    assert b"not open yet" in client.get(f"/s/{third.token}").data                       # its link takes no answers
+    assert client.post(URL + f"{third.token}/step/share").status_code == 422                 # questions first
+    assert client.get(URL + third.token).headers["Location"].endswith(f"?next={third.token}")   # no results yet
     page = client.get(URL + s1.token).get_data(as_text=True)
     assert f"/s/{s1.token}" in page and "No answers yet" in page
     assert "Surveys" in client.get(URL).get_data(as_text=True)
@@ -103,9 +117,11 @@ def test_closing_editing_and_a_new_link(client, make_user, sign_in):
     assert new != old and client.get(f"/s/{old}").status_code == 404 and client.get(f"/s/{new}").status_code == 200
     assert client.get(URL + old).status_code == 404 and client.get(URL + new).status_code == 200   # pages moved too
     edited = dict(PRICES, label="What did you see?")
-    res = client.post(URL + f"{new}/edit", data={"title": "Prices", "intro": "", "questions": json.dumps([edited])})
+    res = client.post(URL + f"{new}/step/details", data={"title": "Prices", "intro": ""})
     assert res.status_code == 422                                                   # the message is required
-    client.post(URL + f"{new}/edit", data={"title": "Prices", "intro": "Thanks!", "questions": json.dumps([edited])})
+    client.post(URL + f"{new}/step/details", data={"title": "Prices", "intro": "Thanks!"})
+    res = client.post(URL + f"{new}/step/questions", data={"questions": json.dumps([edited])})
+    assert res.headers["Location"].endswith(URL + new)                              # an open survey: back to it
     survey = db.session.get(Survey, survey.id)
     assert survey.title == "Prices" and survey.questions[0]["label"] == "What did you see?" and survey.token == new
     assert b"Rice" in client.get(URL + survey.token).data                          # answers stay with their question

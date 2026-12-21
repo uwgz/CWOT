@@ -1,0 +1,41 @@
+{# Stock → ≡ → 3D view (large screens): the shelves drawn from the SH:<unit>-<level>-<place> names (js/shelves3d.js). #}
+{% from "_form.html" import modal_head %}
+<div class="modal-bg" id="shelvesModal" hidden>
+    <div class="modal h-[calc(100dvh-var(--cw-top)-32px)] !max-w-[calc(100vw-48px)]" role="dialog" aria-modal="true">
+        {{ modal_head('3D view', 'Your shelves, and where each product is', 'box', '#6366f1') }}
+        <div class="min-h-0 flex-1 px-5 pt-4 pb-5" data-shelves-view
+             data-words='{{ {
+                 "find": _("Type a SKU or a product name…"), "clear": _("Clear"), "unit": _("Unit {u}"),
+                 "zoomIn": _("Zoom in"), "zoomOut": _("Zoom out"), "reset": _("Reset view"),
+                 "help": _("Drag to turn · scroll to zoom"), "found": _("Found in {n} spots"),
+                 "foundOne": _("Found in 1 spot"), "notFound": _("Not on any shelf."), "alsoIn": _("Not on shelf"),
+                 "noMatch": _("No product with that SKU or name."), "several": _("{n} products match: pick one."),
+                 "empty": _("Empty"), "summary": _("{units} units · {places} places · {full} hold stock"),
+                 "pick": _("Type a SKU to light up every place that holds it, or click a place to see what it holds."),
+                 "others": _("Other locations"),
+                 "noShelves": _("No shelf places yet. Name them SH:<unit>-<level>-<place>, e.g. SH:A-01-01 (unit A, level 1, place 1). Make a whole unit at once with Add location → Upload a list: SH:A-{01-02}-{01-03}."),
+                 "small": _("The 3D view needs a large screen. Make the window wider."),
+                 "failed": _("Could not load the shelves. Try again.")
+             }|tojson|forceescape }}'></div>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/shelves3d.js') }}"></script>
+<script>
+(function () {
+    const box = document.querySelector('[data-shelves-view]');
+    if (!box || box.dataset.ready) return;
+    box.dataset.ready = '1';
+    const words = JSON.parse(box.dataset.words);
+    let view = null;
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-shelves]');
+        if (!b) return;
+        if (view) view.destroy();
+        box.textContent = '…';
+        fetch(b.dataset.shelves, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
+            .then(r => { if (!r.ok) throw r.status; return r.json(); })
+            .then(data => { view = Shelves3D.mount(box, data, words); })
+            .catch(() => { box.textContent = words.failed; });
+    });
+})();
+</script>

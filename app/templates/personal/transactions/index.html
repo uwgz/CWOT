@@ -1,5 +1,5 @@
 {% extends "personal/_base.html" %}
-{% block title %}Transactions - CountWell One{% endblock %}
+{% block title %}Transactions{% endblock %}
 {% block title_short %}Transactions{% endblock %}
 {# accounts in the lists: "TD Bank · 75.25 CAD" on phones, with the type on large screens #}
 {% set ACCOUNT_TYPES = {'chequing': 'Chequing', 'savings': 'Savings', 'credit': 'Credit card', 'investment': 'Investment', 'cash': 'Cash'} %}
@@ -473,7 +473,7 @@
                         <input type="date" name="to" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-600" disabled>
                     </label>
                 </div>
-                <p class="text-xs text-slate-400">The PDF has your photo, name and email, and CountWell One's seal. Amounts stay in each account's own currency.</p>
+                <p class="text-xs text-slate-400">The PDF has your photo, name and email, and CountWellOne's seal. Amounts stay in each account's own currency.</p>
                 <div class="flex items-center justify-end gap-3 pt-1">
                     <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2 transition-colors" data-close>Cancel</button>
                     <button type="submit" class="inline-flex items-center gap-2 bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm transition-colors">

@@ -31,7 +31,7 @@ ALLOWED = [
         r"^stock/buy$", r"^stock/[^/]+/(price|minimum|delete|rename|description)$",
         # Manufacturing (Settings → Manufacturing): recipes, Make, cancelling a run
         r"^manufacture/(recipe|recipe/delete|cancel|delete)$", r"^manufacture/make/[^/]+/([1-5]|restart)$", r"^stock/purchases/\d+/(edit|delete)$",
-        r"^stock/move$", r"^stock/locations$", r"^stock/locations/delete$",
+        r"^stock/move$", r"^stock/locations$", r"^stock/locations/delete$", r"^stock/locations/upload$",
         r"^stock/products/\d+/photos$", r"^stock/products/\d+/photos/[^/]+/delete$",
         r"^finance/(income|expense|salary|rental)$", r"^finance/entries/\d+/(edit|delete)$",
         r"^finance/salaries/\d+/(edit|delete)$",
@@ -39,38 +39,43 @@ ALLOWED = [
         r"^finance/owners/(send|receive)$", r"^finance/owners/money/[^/]+/(confirm|refuse|undo)$",
         r"^finance/owners/money/[^/]+/undo/(agree|keep)$",
         r"^seen/(sale|purchase|transaction|salary)/\d+$", r"^messages/background$",
+        # Reports → Financial goal (administrators)
+        r"^reports/goal$", r"^reports/goal/end$", r"^reports/punch/\d+/(clock-out|delete)$",
+        r"^reports/weekly/[^/]+/(reviewed|share|again)$",
     # Stock → Rentals, Finance → Cash position
     r"^stock/rentals$", r"^stock/rentals/\d+/(active|delete)$", r"^finance/cash$",
     # Employees and Org chart
-    r"^employees/new$", r"^employees/[^/]+/(username|reset-password|timezone|status|edit|delete|offline)$",
+    r"^employees/new$", r"^employees/[^/]+/(username|reset-password|status|edit|delete|offline)$",
     r"^org-chart/[^/]+/manager$",
     # Reports → Work reports
-    r"^work-reports/new$", r"^work-reports/[^/]+$", r"^work-reports/[^/]+/(edit|active|delete)$",
+    r"^work-reports/new$", r"^work-reports/[^/]+$", r"^work-reports/[^/]+/(active|delete)$",
+    r"^work-reports/[^/]+/step/(details|who|questions)$",
     r"^work-reports/r/[^/]+/delete$", r"^work-reports/file/[^/]+/delete$",
     # Documents and Notes
     r"^documents/upload$", r"^documents/\d+/(edit|delete)$",
     r"^notes/quotes$", r"^notes/quotes/\d+/(edit|delete)$",
     # Surveys and Settings
-    r"^surveys/audits/new$", r"^surveys/audits/[^/]+/(open|give|delete|apply|undo)$",
+    r"^surveys/audits/new$", r"^surveys/audits/[^/]+/(open|give|delete|apply|undo|reviewed)$",
+    r"^surveys/audits/[^/]+/step/(details|check|stock|questions)$",
     r"^surveys/audits/[^/]+/lines/[^/]+/(correct|undo)$",
-    r"^surveys/new$", r"^surveys/[^/]+/(edit|open|new-link|delete)$", r"^surveys/[^/]+/answers/\d+/delete$",
-    r"^settings/(share|currency|colors|timezone|clock-in|manufacturing|details|logo|logo/delete|offline|offline/end|desktop/give)$",
+    r"^surveys/new$", r"^surveys/[^/]+/(open|new-link|delete)$", r"^surveys/[^/]+/step/(details|questions|share)$", r"^surveys/[^/]+/answers/\d+/delete$",
+    r"^settings/(share|currency|colors|timezone|clock-in|manufacturing|known-customers|details|logo|logo/delete|offline|offline/end|desktop/give)$",
     # Settings → Receipts and tax, Branches (create, change, delete)
-    r"^settings/(receipts|taxes|branches)$", r"^settings/branches/[^/]+/(edit|delete)$",
+    r"^settings/(receipts|taxes|product-types|branches)$", r"^settings/branches/[^/]+/(edit|delete)$",
     r"^settings/owners/add$", r"^settings/owners/[^/]+/(approve|decline|end)$",
     # Documents → Payment details: add (then the emailed code), cancel, delete
     r"^documents/payment-details(/code|/cancel)?$", r"^documents/payment-details/\d+/delete$", r"^settings/owners/code(/resend|/cancel)?$",
     )
 ]
-FILES = [re.compile(p) for p in (r"^stock/locations/labels\.pdf$", r"^stock/products/\d+/photos/[^/]+\.jpg$",
+FILES = [re.compile(p) for p in (r"^stock/locations/labels\.pdf$", r"^stock/locations/example\.json$", r"^stock/products/\d+/photos/[^/]+\.jpg$",
                                  # Proof: the list of a line's files (JSON), and one file
                                  r"^proofs/(order|purchase|transaction)/\d+$", r"^proofs/file/[0-9a-f]+$",
-                                 r"^messages/background\.jpg$", r"^reports/download$", r"^reports/data$",
+                                 r"^messages/background\.jpg$", r"^reports/download$", r"^reports/data$", r"^reports/weekly/[^/]+/pdf$",
                                  r"^work-reports/file/[^/]+$", r"^documents/\d+/file$",
                                  r"^surveys/[^/]+/excel$",
                                  r"^surveys/audits/[^/]+/(report\.(pdf|xlsx)|sheet\.pdf|signature\.png|photos/[^/]+\.jpg)$")]
 # The person's own account (the /firm/account/… pages)
-ACCOUNT = {"account/photo", "account/photo/delete", "account/timezone"}
+ACCOUNT = {"account/photo", "account/photo/delete"}
 ERROR_KEYS = ("error", "line_error", "data_error", "tz_error", "logo_error", "making_error", "return_error")
 
 

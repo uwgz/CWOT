@@ -8,6 +8,7 @@ from app.insights import stats
 
 DAYS_A_MONTH = 30.44
 PACE_DAYS = 90            # the saving pace: the same 90 days as the dashboard and the Goal page
+MIN_PACE_DAYS = 30        # …and never less than 30 days, even for a new user
 WINDOW_DAYS = 180         # spending habits (categories, essentials, savings rate): up to six months
 BOOTSTRAP_DRAWS = 2000
 EMERGENCY_TARGET = 3      # months of essential spending kept in cash (the usual advice is 3 to 6)
@@ -129,7 +130,9 @@ def analyse(data):
     cut = today - timedelta(days=PACE_DAYS - 1)
     in_pace = [t for t in txns if t.day >= cut]
     pace_first = min((t.day for t in in_pace), default=None)
-    pace_days = min(PACE_DAYS, (today - pace_first).days + 1) if pace_first else PACE_DAYS
+    measured = (today - pace_first).days + 1 if pace_first else PACE_DAYS
+    # never less than a month: one good day (a salary) is not that much again every day of the month
+    pace_days = min(PACE_DAYS, max(MIN_PACE_DAYS, measured))
     net = sum(t.amount for t in in_pace)
     pace = net / pace_days * DAYS_A_MONTH
     r.fact("pace_days", pace_days, "days", "days the saving pace is measured over")
@@ -301,7 +304,7 @@ def analyse(data):
 
     # ---- one-off expenses in the pace ----------------------------------------------------------------------------
     outs = _unusual(in_pace)
-    if outs and pace_days >= 30:
+    if outs and measured >= MIN_PACE_DAYS:
         total = sum(-t.amount for t in outs)
         r.fact("oneoff_count", len(outs), "count", "unusually large expenses in the pace")
         r.fact("oneoff_total", total, "money", "their total")

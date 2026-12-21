@@ -1,5 +1,6 @@
 """Orders and Stock: the date range (Today … All time) and the administrators' Unseen filter; Today on the
 Dashboard and Finance too."""
+from tests.conftest import general
 from datetime import date, timedelta
 
 from app.extensions import db
@@ -7,7 +8,7 @@ from app.models import Sale, SeenMark, StockMovement
 
 
 def _buy(client, name, qty="10", cost="1000"):
-    client.post("/kigaliretail/stock/buy", data={"mode": "new", "product_id": "", "name": name, "quantity": qty,
+    client.post("/kigaliretail/stock/buy", data={"mode": "new", "product_type": general(), "product_id": "", "name": name, "quantity": qty,
                                                   "unit_cost": cost, "purchased_on": date.today().isoformat(),
                                                   "notes": "Paid cash"})
     return StockMovement.query.filter(StockMovement.kind == "purchase").order_by(StockMovement.id.desc()).first()

@@ -1,5 +1,6 @@
 {% extends "business/base.html" %}
 {% from "_ui.html" import page_head, card_head %}
+{% from "_form.html" import modal, modal_head %}
 {% block content %}
 {% include "business/reports/_tabs.html" %}
 {{ page_head('Punch', 'Clock in when you start work and clock out when you stop. Only the time is kept.') }}
@@ -112,9 +113,15 @@
         <td class="py-2 pr-3 text-muted max-sm:hidden">{{ _(r.role) }}</td>
         <td class="py-2 pr-3 tabular-nums">{{ r['in']|local_time }}</td>
         <td class="py-2 pr-3 tabular-nums">{{ r.out|local_time if r.out else '—' }}</td>
-        <td class="whitespace-nowrap py-2 text-right tabular-nums">{{ r.time or '—' }}</td>
+        <td class="whitespace-nowrap py-2 text-right tabular-nums">{{ r.time or '—' }}{% if r.set_by %}<span class="block text-[11px] text-muted">{{ _m('out set by {name}', name=r.set_by) }}</span>{% endif %}</td>
         <td class="py-2 pl-4 max-sm:hidden"><span class="inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold {{ st[r.status][1] }}">{{ _(st[r.status][0]) }}</span></td>
         <td class="row-actions py-1 pl-2 text-right">
+          {% if r.status == 'missing' %}
+          <button type="button" class="grid size-8 place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink [&_svg]:size-4" data-menu-main
+                  aria-label="{{ _('Set clock-out') }}" data-tip="{{ _('Set clock-out') }}" data-set-out="{{ r.id }}"
+                  data-name="{{ r.name }}" data-when="{{ g.day.strftime('%a %d %b') }}, {{ _('in') }} {{ r['in']|local_time }}"
+                  data-min="{{ r.out_min }}" data-max="{{ r.out_max }}">{{ icon('clock') }}</button>
+          {% endif %}
           <form method="post" action="{{ url_for('reports.punch_delete', attendance_id=r.id) }}" class="inline">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="grid size-8 place-items-center rounded-lg text-muted hover:bg-bad-soft hover:text-bad [&_svg]:size-4"
@@ -134,8 +141,38 @@
   <p class="text-[13px] text-muted">{{ _('Nobody clocked in during this period.') }}</p>
   {% endif %}
 </section>
+{% call modal('setOutModal', false, action=url_for('reports.punch_set_out', attendance_id=0), size='narrow', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Set clock-out', 'They forgot to clock out', 'clock', '#0f766e') }}
+  <div class="m-body grid gap-3">
+    <p class="text-[13px]"><b data-out-name></b> <span class="text-muted" data-out-when></span></p>
+    <label class="flex flex-col gap-1 text-xs font-semibold text-muted">{{ _('About when they left') }}
+      <input type="datetime-local" name="at" class="input" required data-out-at></label>
+    <p class="text-xs text-muted">{{ _('Their hours for that day then count up to this time. The record shows that you set it, and it stays in the history.') }}</p>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Set clock-out') }}</button>
+  </div>
+{% endcall %}
 <script>
 (function () {
+  const out = document.getElementById('setOutModal');
+  if (out && !out.dataset.ready) {
+    out.dataset.ready = '1';
+    const form = out.querySelector('form') || out, base = form.getAttribute('action');
+    document.addEventListener('click', e => {           // a "No clock-out" line: its time, then the pop-up
+      const b = e.target.closest('[data-set-out]');
+      if (!b) return;
+      form.setAttribute('action', base.replace('/0/', '/' + b.dataset.setOut + '/'));
+      out.querySelector('[data-out-name]').textContent = b.dataset.name;
+      out.querySelector('[data-out-when]').textContent = b.dataset.when;
+      const at = out.querySelector('[data-out-at]');
+      at.min = b.dataset.min; at.max = b.dataset.max; at.value = '';
+      Countwell.showModal('setOutModal');
+      setTimeout(() => at.focus(), 50);
+    });
+  }
   const menu = document.querySelector('[data-punch-range]');
   if (menu && !menu.dataset.ready) {
     menu.dataset.ready = '1';
@@ -154,4 +191,5 @@
 })();
 </script>
 {% endif %}
+{% if sheet %}{% include "business/reports/_timesheet.html" %}{% endif %}
 {% endblock %}

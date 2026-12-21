@@ -1,4 +1,4 @@
-# CountWell One needs Python 3.10 or newer.
+# CountWellOne needs Python 3.10 or newer.
 # Each line allows bug-fix and feature updates but not the next major version, which can break things.
 
 # App

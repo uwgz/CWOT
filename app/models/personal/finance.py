@@ -1,10 +1,10 @@
 """CountWell Personal: accounts, transactions, loans and the savings goal."""
-from datetime import date
 
 from app.extensions import db
 from app.models.types import Cents
 from app.models.mixins import ValueEnum, enum_col
 from app.utils.money import round_to_cents   # 2 decimals, halves up (round() gives 2.675 → 2.67)
+from app.utils.timezones import personal_today
 
 
 class AccountType(ValueEnum):
@@ -110,7 +110,7 @@ class PersonalTransaction(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("personal_users.id"), nullable=False, index=True)
     account_id = db.Column(db.Integer, db.ForeignKey("personal_accounts.id"), nullable=False, index=True)
-    date = db.Column(db.Date, nullable=False, default=date.today)
+    date = db.Column(db.Date, nullable=False, default=lambda: personal_today())
     amount = db.Column(Cents(), nullable=False)  # signed: income > 0, expense < 0
     type = db.Column(enum_col(TransactionType), nullable=False)
     category = db.Column(db.String(120))
@@ -172,7 +172,7 @@ class PersonalLoan(db.Model):
     @property
     def effective_status(self):
         """ACTIVE becomes OVERDUE automatically once the due date has passed."""
-        if self.status == LoanStatus.ACTIVE and self.due_date and self.due_date < date.today():
+        if self.status == LoanStatus.ACTIVE and self.due_date and self.due_date < personal_today(self.user):
             return LoanStatus.OVERDUE
         return self.status
 
@@ -183,7 +183,7 @@ class PersonalGoal(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(db.Integer, db.ForeignKey("personal_users.id"), nullable=False, index=True)
     amount = db.Column(Cents(), nullable=False)
-    created_on = db.Column(db.Date, default=date.today, nullable=False)
+    created_on = db.Column(db.Date, default=lambda: personal_today(), nullable=False)
     completed_on = db.Column(db.Date)  # empty while the goal is still active
 
     # False: measured against net worth (accounts, properties, loans). True: account balances only

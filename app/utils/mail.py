@@ -1,6 +1,6 @@
 """Emails: one template, sent by SMTP in the background.
 
-    send_email("marie@example.com", "Your CountWell One sign-in details", title="Welcome to One Transport",
+    send_email("marie@example.com", "Your CountWellOne sign-in details", title="Welcome to One Transport",
                intro="Your account is ready.", rows=[("Username", "marie.uwera", True)],
                button=("Sign in", "/firm/login"), tone="info")
 
@@ -38,7 +38,7 @@ def absolute(path):
 def render_email(*, title, intro=None, paragraphs=(), rows=(), after=(), code=None, button=None, tone="info", badge=None, note=None,
                  footer_quote=True, business=None):
     """(html, text) for one email. rows: [(label, value, monospace?)]; button: (label, path or URL); footer_quote:
-    {"text", "author"}; business: its name and logo head the email (else CountWell One's); after: paragraphs under the
+    {"text", "author"}; business: its name and logo head the email (else CountWellOne's); after: paragraphs under the
     rows (a code, then how long it works)."""
     badge_text, badge_fg, badge_bg = TONES.get(tone, TONES["info"])
     rows = [(r[0], r[1], r[2] if len(r) > 2 else False) for r in rows]
@@ -58,7 +58,7 @@ def render_email(*, title, intro=None, paragraphs=(), rows=(), after=(), code=No
         lines += ["", f"{button[0]}: {button[1]}"]
     if note:
         lines += ["", note]
-    lines += (["", "—", f"“{quote[0]}”" + (f" — {quote[1]}" if quote[1] else "")] if quote else []) + ["", f"Sent by {business.name} through CountWell One ({absolute('/')})" if business is not None else "CountWell One · Your business accountant"]
+    lines += (["", "—", f"“{quote[0]}”" + (f" — {quote[1]}" if quote[1] else "")] if quote else []) + ["", f"Sent by {business.name} through CountWellOne ({absolute('/')})" if business is not None else "CountWellOne · Your business accountant"]
     return html, "\n".join(lines).replace("\n\n\n", "\n\n")
 
 
@@ -71,11 +71,11 @@ def _logo_bytes():
         return None
 
 
-def build_message(to, subject, html, text, business=None, reply_to=None):
+def build_message(to, subject, html, text, business=None, reply_to=None, attachments=()):
     cfg = current_app.config
     msg = EmailMessage()
     msg["Subject"] = subject
-    sender = cfg.get("MAIL_FROM_NAME") or "CountWell One"
+    sender = cfg.get("MAIL_FROM_NAME") or "CountWellOne"
     if business is not None:
         sender = business.name                                # who it is from, shown in the inbox
     msg["From"] = formataddr((sender, cfg.get("MAIL_FROM") or cfg.get("MAIL_USERNAME") or "countwell@localhost"))
@@ -92,6 +92,8 @@ def build_message(to, subject, html, text, business=None, reply_to=None):
     if logo:
         msg.get_payload()[1].add_related(logo, maintype="image", subtype="png", cid=f"<{LOGO_CID}>",
                                          filename="logo.png" if business is not None else "countwell.png")
+    for filename, data, maintype, subtype in attachments:   # (the weekly report's PDF)
+        msg.add_attachment(data, maintype=maintype, subtype=subtype, filename=filename)
     return msg
 
 
@@ -146,18 +148,20 @@ def _record(to, sent, reason=None):
     return result
 
 
-def send_email(to, subject, wait=False, reply_to=None, **content):
+def send_email(to, subject, wait=False, reply_to=None, attachments=(), **content):
     """Send one email. wait=True sends now and reports the result; otherwise it goes in the background (sent=None).
     Returns {"to", "sent", "reason"}."""
     if not to:
         return _record(to, False, "No email address.")
     business = content.get("business")
     html, text = render_email(**content)
-    msg = build_message(to, subject, html, text, business=business, reply_to=reply_to)
+    msg = build_message(to, subject, html, text, business=business, reply_to=reply_to, attachments=attachments)
     cfg = current_app.config
-    current_app.extensions.setdefault("mail_outbox", []).append(
-        {"to": to, "subject": subject, "html": html, "text": text, "reply_to": reply_to})
-    if not cfg.get("MAIL_SERVER"):
+    if not cfg.get("MAIL_SERVER"):          # email off (tests, your computer): kept here to read, never sent
+        outbox = current_app.extensions.setdefault("mail_outbox", [])
+        outbox.append({"to": to, "subject": subject, "html": html, "text": text, "reply_to": reply_to,
+                       "attachments": [a[0] for a in attachments]})
+        del outbox[:-500]                   # (only the latest: a long-running local server doesn't fill up)
         log.warning("Email NOT sent to %s (%s): MAIL_SERVER is empty in .env, so email is off.", to, subject)
         return _record(to, False, "Email is switched off: MAIL_SERVER is empty in .env (add the MAIL_ lines and restart the app).")
     settings = (cfg["MAIL_SERVER"], int(cfg.get("MAIL_PORT") or 587), cfg.get("MAIL_USERNAME"),

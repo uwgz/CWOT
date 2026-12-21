@@ -14,7 +14,7 @@ from app.utils.audit import audit
 from app.utils.images import ImageError, logo_png
 from app.utils.permissions import require_role
 from app.utils.colors import DEFAULTS, SUGGESTED, SUGGESTED_EXTRA
-from app.utils.timezones import DEFAULT, choices, valid
+from app.utils.timezones import choices, name_for, valid
 
 EDIT_ROLE = Role.MANAGER       # logo and contact details
 CURRENCY_ROLE = Role.ADMIN
@@ -45,10 +45,15 @@ def _render(form=None, details=None, logo_error=None, status=200):
         form = CurrencyForm(currency=business.currency)
     if details is None:
         details = DetailsForm(obj=business)
+    from app.routes.business.sales.orders import credit_terms
+    from app.utils.money import major_number
+
+    share, most = credit_terms(business)
     return render_template("business/settings/index.html", page_title="Settings", page_detail="logo, contact details and currency",
+                           credit={"share": share, "most": most, "most_text": major_number(most, business.currency)},
                            business=business, form=form, details=details, logo_error=logo_error,
                            locked=business.currency_locked, can_currency=current_user.has_role(CURRENCY_ROLE),
-                           zones=choices(), zone=business.timezone or DEFAULT,
+                           zones=choices(), zone=name_for(current_user), zone_set=bool(business.timezone),
                            color_defaults=DEFAULTS, dark_suggested=SUGGESTED,
                            any_suggested=SUGGESTED_EXTRA, share_max=SHARE_MAX, share_info=business_share(business),
                            share_default=SHARE_DEFAULT.format(name=business.name),
@@ -136,7 +141,7 @@ TOO_LIGHT = {"bar": "The top bar colour is too light for the white writing on it
 @require_role(CURRENCY_ROLE)
 def colors():
     """The business's own colours (top bar + the three colours of its logo), for everyone in it (administrators only).
-    An empty box keeps CountWell One's colour for that one."""
+    An empty box keeps CountWellOne's colour for that one."""
     from app.utils.colors import MIN_CONTRAST, clean_color, contrast_with_white
 
     business = current_user.business
@@ -162,14 +167,14 @@ def colors():
     audit("business_colors", " ".join(v or "-" for v in chosen.values()))
     db.session.commit()
     flash("Your colours are saved. Everyone in the business sees them now." if any(chosen.values())
-          else "CountWell One's colours are back.", "success")
+          else "CountWellOne's colours are back.", "success")
     return redirect(url_for("settings.index") + "#colors")
 
 
 @bp.route("/timezone", methods=["POST"])
 @require_role(CURRENCY_ROLE)
 def timezone():
-    """The business's time zone: for everyone who hasn't chosen their own (work-report days and reminders)."""
+    """The business's time zone, one for everyone (administrators only): records are dated, and clocks shown, in it."""
     name = (request.form.get("timezone") or "").strip()
     if not valid(name):
         flash("Choose a time zone from the list.", "error")
@@ -210,6 +215,31 @@ def manufacturing():
     return redirect(url_for("settings.index") + "#manufacturing")
 
 
+@bp.route("/known-customers", methods=["POST"])
+@require_role(CURRENCY_ROLE)
+def known_customers():
+    """What a known customer may leave to pay later, for the company and all its branches: a share of each order
+    and the most they may owe in all (sales/orders.py check_credit)."""
+    from app.utils.money import AmountError, fmt, parse
+
+    company, cur = current_user.business.company, current_user.business.currency
+    share = (request.form.get("share") or "").strip()
+    try:
+        most = parse(request.form.get("most"), cur)
+    except AmountError:
+        most = -1
+    if not share.isdigit() or not 0 <= int(share) <= 100 or most < 0:
+        flash("Write a share from 0 to 100 % and an amount of 0 or more.", "error")
+        return redirect(url_for("settings.index") + "#knowncustomers")
+    company.credit_share, company.credit_most = int(share), most
+    audit("business_known_customers", f"{share}% {most}")
+    db.session.commit()
+    flash(f"Known customers can now leave at most {share}% of an order to pay later, and owe at most "
+          f"{fmt(most, cur, True)} in all." if int(share) and most else
+          "Known customers now pay every order in full.", "success")
+    return redirect(url_for("settings.index") + "#knowncustomers")
+
+
 @bp.route("/details", methods=["POST"])
 @require_role(EDIT_ROLE)
 def details():
@@ -237,7 +267,7 @@ def logo():
     business.logo_version = (business.logo_version or 0) + 1
     audit("business_logo", "uploaded")
     db.session.commit()
-    flash("Your logo is saved. Everyone in the business now sees it instead of CountWell One's, and it is on your reports.",
+    flash("Your logo is saved. Everyone in the business now sees it instead of CountWellOne's, and it is on your reports.",
           "success")
     return redirect(url_for("settings.index"))
 
@@ -251,7 +281,7 @@ def delete_logo():
         business.logo_version = None
         audit("business_logo", "removed")
         db.session.commit()
-        flash("Logo removed: CountWell One's logo is shown again.", "success")
+        flash("Logo removed: CountWellOne's logo is shown again.", "success")
     return redirect(url_for("settings.index"))
 
 
@@ -297,7 +327,7 @@ def desktop_give():
         return redirect(url_for("settings.index") + "#desktop")
     from app.routes.business.notifications.services import notify
     notify(business.id, [person], kind="account", key=f"desktop-code:{dc.id}",
-           title="You can use the CountWell One desktop app",
+           title="You can use the CountWellOne desktop app",
            body="Download it for Windows: your name at the top right → Download for Windows. Then sign in as usual.",
            link="/download")
     db.session.commit()
@@ -314,7 +344,7 @@ def offline_switch():
 
     business = current_user.business
     if not business.offline_mode:
-        flash("This business works online only. To work offline, contact the CountWell One team.", "error")
+        flash("This business works online only. To work offline, contact the CountWellOne team.", "error")
         return redirect(url_for("settings.index") + "#offline")
     want = request.form.get("enabled") == "1"
     if not want and offline_lock.active_session(business.id):
@@ -335,8 +365,21 @@ def tax_context(business):
     from app.utils import taxes
     from app.utils.tenant import for_business
 
+    from app.models import Product
+    from app.routes.business.stock.types import all_types
+    from app.utils.branch_access import family_ids
+
+    company = business.company
     rates = for_business(TaxRate, business.id).order_by(TaxRate.position, TaxRate.id).all()
-    return {"tax_rates": rates, "countries": taxes.country_choices(), "country_presets": taxes.presets(business.country_code)}
+    kinds = all_types(company.id)
+    used = dict(db.session.query(Product.type_id, db.func.count(Product.id))
+                .filter(Product.business_id.in_(family_ids(company)), Product.type_id.isnot(None))
+                .group_by(Product.type_id).all())
+    untyped = (Product.query.filter(Product.business_id.in_(family_ids(company)), Product.type_id.is_(None)).count())
+    return {"tax_rates": rates, "countries": taxes.country_choices(), "country_presets": taxes.presets(business.country_code),
+            "added_countries": [k for k in taxes.COUNTRIES if taxes.added_by_default(k)],
+            "product_types": kinds, "type_counts": used, "untyped_products": untyped,
+            "starter_types": taxes.starter_types(company.country_code) if not kinds else []}
 
 
 def _back_to_tax():
@@ -360,13 +403,18 @@ def receipts():
         return _back_to_tax()
     business.country = code
     business.vat_registered = request.form.get("vat_registered") == "1"
+    business.tax_added = business.vat_registered and request.form.get("tax_added") == "1"
     business.receipt_footer = footer or None
     added = taxes.start(business) if business.vat_registered else 0
-    audit("business_receipts", f"{code} vat={'on' if business.vat_registered else 'off'}")
+    from app.routes.business.stock.types import retax_all
+    retax_all(business)                              # (registered or not: each type's products take that tax)
+    audit("business_receipts", f"{code} vat={'on' if business.vat_registered else 'off'}"
+                               f"{' added' if business.tax_added else ''}")
     db.session.commit()
     if business.vat_registered:
-        flash("Saved. Receipts now show the tax inside each price. Your country's usual rates were added below: check them."
-              if added else "Saved. Receipts now show the tax inside each price.", "success")
+        how = "added on top of each price" if business.tax_added else "inside each price"
+        flash(f"Saved. Receipts now show the tax {how}. Your country's usual rates were added below: check them with "
+              "your tax office." if added else f"Saved. Receipts now show the tax {how}.", "success")
     else:
         flash("Saved. Receipts show no tax.", "success")
     return _back_to_tax()
@@ -401,6 +449,8 @@ def tax_rates():
             first = for_business(TaxRate, business.id).order_by(TaxRate.position, TaxRate.id).first()
             if first is not None:
                 first.is_default = True
+        from app.routes.business.stock.types import retax_all
+        retax_all(business)
         audit("tax_rate_deleted", label)
         db.session.commit()
         flash(f"{label} removed. Its products now use the default rate; past receipts don't change.", "success")
@@ -408,6 +458,9 @@ def tax_rates():
     if action == "default" and rate is not None:
         for other in for_business(TaxRate, business.id).all():
             other.is_default = other.id == rate.id
+        from app.routes.business.stock.types import retax_all
+        db.session.flush()
+        retax_all(business)                          # the taxable types' products take the new default
         audit("tax_rate_default", rate.label)
         db.session.commit()
         flash(f"{rate.label} is now the default for products.", "success")
@@ -432,6 +485,80 @@ def tax_rates():
     audit("tax_rate_saved", f"{code} {name} {bp_value}")
     db.session.commit()
     flash(f"Saved: {rate.label}. New sales use it; past receipts don't change.", "success")
+    return _back_to_tax()
+
+
+@bp.route("/product-types", methods=["POST"])
+@require_role(CURRENCY_ROLE)
+def product_types():
+    """Product types (one list for the company): add one, tick or untick tax exempt, rename, remove, or add the
+    country's starting list. A change of tick re-taxes that type's products (new sales; past receipts don't change)."""
+    from sqlalchemy import func
+
+    from app.models import Product, ProductType
+    from app.routes.business.stock import types
+    from app.utils import taxes
+    from app.utils.branch_access import family_ids
+    from app.utils.tenant import for_business
+
+    company = current_user.business.company
+    action = request.form.get("action") or "save"
+    found = None
+    if (request.form.get("id") or "").isdigit():
+        found = for_business(ProductType, company.id).filter(ProductType.id == int(request.form["id"])).first()
+        if found is None:
+            flash("That product type no longer exists.", "error")
+            return _back_to_tax()
+    if action == "starter":
+        have = {t.name.lower() for t in types.all_types(company.id)}
+        added = 0
+        for name, exempt, note in taxes.starter_types(company.country_code):
+            if name.lower() not in have:
+                db.session.add(ProductType(business_id=company.id, name=name, tax_exempt=exempt, note=note,
+                                           position=len(have) + added))
+                added += 1
+        audit("product_types_starter", f"{company.country_code} +{added}")
+        db.session.commit()
+        flash(f"{added} product types added: check the ticks against RRA's current list.", "success")
+        return _back_to_tax()
+    if action == "delete" and found is not None:
+        n = Product.query.filter(Product.business_id.in_(family_ids(company)), Product.type_id == found.id).count()
+        if n:
+            flash(f"{found.name} is the type of {n:,} product{'s' if n != 1 else ''}: give them another type first "
+                  "(Stock → Price).", "error")
+            return _back_to_tax()
+        audit("product_type_deleted", found.name)
+        db.session.delete(found)
+        db.session.commit()
+        flash(f"{found.name} removed.", "success")
+        return _back_to_tax()
+    if action == "exempt" and found is not None:
+        found.tax_exempt = request.form.get("tax_exempt") == "1"
+        types.retax(company, found)
+        audit("product_type_exempt", f"{found.name} {found.tax_exempt}")
+        db.session.commit()
+        flash(f"{found.name}: {'tax exempt' if found.tax_exempt else 'with VAT'}. Its products' new sales follow; "
+              "past receipts don't change.", "success")
+        return _back_to_tax()
+    # add or rename
+    name = " ".join((request.form.get("name") or "").split())[:60]
+    if not name:
+        flash("Name the product type, e.g. Fresh vegetables.", "error")
+        return _back_to_tax()
+    same = for_business(ProductType, company.id).filter(func.lower(ProductType.name) == name.lower()).first()
+    if same is not None and same is not found:
+        flash(f"There is already a type called {same.name}.", "error")
+        return _back_to_tax()
+    if found is None:
+        found = ProductType(business_id=company.id, name=name, position=len(types.all_types(company.id)),
+                            tax_exempt=request.form.get("tax_exempt") == "1")
+        db.session.add(found)
+        db.session.flush()
+        types.retax(company, found)
+    found.name = name
+    audit("product_type_saved", name)
+    db.session.commit()
+    flash(f"Saved: {name}.", "success")
     return _back_to_tax()
 
 

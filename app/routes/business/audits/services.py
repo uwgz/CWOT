@@ -9,6 +9,7 @@ from app.utils import money
 from app.utils.i18n import translate
 from app.utils.tenant import for_business
 from config import BUSINESS_PREFIX
+from app.utils.timezones import business_today
 
 MAX_CHECKLIST = 40
 MAX_FOUND = 200
@@ -79,41 +80,114 @@ def checklist_lines(text):
     return [x for x in lines if x][:MAX_CHECKLIST]
 
 
-def create(user, *, title, note, sections, location_ids, blind, checklist, assigned=None, today=None):
+# An audit job is made in steps (pop-ups on the Audits page): 1 name, instructions and who does it (the job is
+# then a draft: only administrators see it), 2 what to check, 3 the stock count (when stock is checked),
+# 4 the questions (when "How things are run" is checked). Saving the last step needed takes the books' numbers
+# (expected) and opens the job: the auditor is told and can pick it.
+STEPS = (("details", "Name and instructions"), ("check", "What to check"), ("stock", "Stock count"),
+         ("questions", "Questions"))
+
+
+def draft_of(audit):
+    """What a draft holds until it is made: {"done": [steps], "locations": [ids], "checklist": "one per line"}."""
+    return (audit.expected or {}).get("draft") or {}
+
+
+def steps(audit):
+    """The steps of a draft: [{key, n, label, done, needed}] (stock and questions only when checked)."""
+    done = set(draft_of(audit).get("done", []))
+    needed = {"details": True, "check": True, "stock": audit.has("stock"), "questions": audit.has("checklist")}
+    return [{"key": k, "n": n, "label": label, "done": k in done, "needed": needed[k]}
+            for n, (k, label) in enumerate(STEPS, 1)]
+
+
+def next_step(audit):
+    """The first step still to do, or None (all done)."""
+    return next((s for s in steps(audit) if s["needed"] and not s["done"]), None)
+
+
+def _details(user, title, note, assigned):
     title = " ".join((title or "").split())[:120]
     if not title:
         raise AuditError("Give the audit a name, e.g. \"Shop audit, November\".")
     if not (note or "").strip():
         raise AuditError("Write instructions for the auditor: where to start, who to ask, what to look at.")
-    sections = [s for s in SECTIONS if s in (sections or [])]
-    if not sections:
-        raise AuditError("Choose at least one part to check.")
-    bid = user.business_id
-    today = today or date.today()
-    expected = {}
-    if "stock" in sections:
-        own = {loc.id for loc in for_business(Location, bid)}
-        chosen = {int(x) for x in location_ids or [] if str(x).isdigit() and int(x) in own}
-        if not chosen:
-            raise AuditError("Choose at least one location to count. If nothing is in stock yet, untick Stock count.")
-        expected["stock"] = _stock_lines(bid, chosen)
-        expected["locations"] = sorted(loc.name for loc in for_business(Location, bid) if loc.id in chosen)
-    if "cash" in sections:
-        expected["cash"] = _cash_expected(bid)
-    if "documents" in sections:
-        expected["documents"] = _documents(bid, today)
-    if "assets" in sections:
-        expected["assets"] = _assets(bid)
-    if "checklist" in sections:
-        items = checklist_lines(checklist) or [translate(q) for q in DEFAULT_CHECKLIST]
-        expected["checklist"] = [{"id": f"c{i}", "text": t} for i, t in enumerate(items, 1)]
-    who = _auditor(bid, assigned)
-    audit = BusinessAudit(business_id=bid, title=title, note=(note or "").strip()[:600] or None, token=_free_token(),
-                          blind=bool(blind), sections=sections, expected=expected, answers={},
-                          created_by_name=user.full_name, assigned_id=who.id if who else None,
-                          assigned_name=who.full_name if who else None)
+    who = _auditor(user.business_id, assigned)
+    return title, (note or "").strip()[:600], who
+
+
+def start(user, *, title, note, assigned=None):
+    """Step 1: a draft job, with everything checked and every place holding stock chosen (changed in steps 2-4)."""
+    from app.routes.business.stock.locations import location_summary, sync_business
+
+    title, note, who = _details(user, title, note, assigned)
+    sync_business(user.business_id)
+    places = [loc.id for loc, n, q in location_summary(user.business_id) if q > 0]
+    audit = BusinessAudit(business_id=user.business_id, title=title, note=note, token=_free_token(), status="draft",
+                          blind=True, sections=list(SECTIONS), answers={}, created_by_name=user.full_name,
+                          assigned_id=who.id if who else None, assigned_name=who.full_name if who else None,
+                          expected={"draft": {"done": ["details"], "locations": places,
+                                              "checklist": "\n".join(translate(q) for q in DEFAULT_CHECKLIST)}})
     db.session.add(audit)
     return audit
+
+
+def save_step(audit, user, step, form):
+    """Save one step of a draft (form: the pop-up's fields). True when it was the last step: the job is made."""
+    if audit.status != "draft":
+        raise AuditError("This audit job is already made: its steps can't change any more.")
+    d = dict(draft_of(audit))
+    bid = audit.business_id
+    if step == "details":
+        audit.title, audit.note, who = _details(user, form.get("title"), form.get("note"), form.get("assigned"))
+        audit.assigned_id, audit.assigned_name = (who.id, who.full_name) if who else (None, None)
+    elif step == "check":
+        sections = [s for s in SECTIONS if s in form.getlist("sections")]
+        if not sections:
+            raise AuditError("Choose at least one part to check.")
+        audit.sections = sections
+    elif step == "stock":
+        own = {loc.id for loc in for_business(Location, bid)}
+        chosen = sorted({int(x) for x in form.getlist("locations") if x.isdigit() and int(x) in own})
+        if not chosen:
+            raise AuditError("Choose at least one location to count. If nothing is in stock yet, untick Stock count in step 2.")
+        d["locations"], audit.blind = chosen, form.get("blind") == "1"
+    elif step == "questions":
+        text = form.get("checklist", "")
+        if not checklist_lines(text):
+            raise AuditError("Write at least one question, one per line.")
+        d["checklist"] = text
+    else:
+        raise AuditError("There is no such step.")
+    d["done"] = sorted(set(d.get("done", [])) | {step})
+    audit.expected = {"draft": d}                             # (a new dict, so the JSON column is saved)
+    if next_step(audit) is None:
+        _make(audit)
+        return True
+    return False
+
+
+def _make(audit, today=None):
+    """All steps done: the books' numbers as they are now, and the job opens."""
+    d, bid = draft_of(audit), audit.business_id
+    today = today or business_today()
+    expected = {}
+    if audit.has("stock"):
+        own = {loc.id: loc.name for loc in for_business(Location, bid)}
+        chosen = {i for i in d.get("locations", []) if i in own}
+        if not chosen:
+            raise AuditError("The locations chosen in step 3 are gone. Choose them again.")
+        expected["stock"] = _stock_lines(bid, chosen)
+        expected["locations"] = sorted(own[i] for i in chosen)
+    if audit.has("cash"):
+        expected["cash"] = _cash_expected(bid)
+    if audit.has("documents"):
+        expected["documents"] = _documents(bid, today)
+    if audit.has("assets"):
+        expected["assets"] = _assets(bid)
+    if audit.has("checklist"):
+        expected["checklist"] = [{"id": f"c{i}", "text": t} for i, t in enumerate(checklist_lines(d.get("checklist", "")), 1)]
+    audit.expected, audit.status = expected, "open"
 
 
 def _free_token():
@@ -146,6 +220,8 @@ def give(audit, value):
     the auditor's until they send it. Returns the auditor, or None."""
     if audit.is_taken:
         raise AuditError(f"{audit.auditor_name} already picked this job, so it stays theirs until they send it.")
+    if audit.status == "draft":
+        raise AuditError("Finish the job's steps first: who does it is in step 1.")
     if audit.status == "submitted":
         raise AuditError("This audit was signed and sent, so it is locked.")
     who = _auditor(audit.business_id, value)
@@ -384,7 +460,7 @@ def _correct(audit, user, r):
     bid = audit.business_id
     if not r["diff"]:
         return None
-    product = for_business(Product, bid).filter(Product.id == r["product_id"]).with_for_update().first()
+    product = for_business(Product, bid).filter(Product.id == r["product_id"]).with_for_update().populate_existing().first()
     if product is None:
         raise AuditError(f"{r['name']} is no longer in Stock.")
     locations.sync(product)
@@ -420,7 +496,7 @@ def _undo(audit, move):
     from app.routes.business.stock.costing import recost
 
     bid = audit.business_id
-    product = for_business(Product, bid).filter(Product.id == move.product_id).with_for_update().first()
+    product = for_business(Product, bid).filter(Product.id == move.product_id).with_for_update().populate_existing().first()
     if product is not None:
         if move.quantity > 0 and product.quantity < move.quantity:
             raise AuditError(f"The audit added {move.quantity:,} {product.name}, but only {product.quantity:,} are left "
@@ -516,7 +592,7 @@ def report(audit, user, now=None):
     res, cur = results(audit), audit.business.currency
     sections = []
     when = audit.submitted_at or audit.saved_at
-    overview = [row("Status", {"open": "In progress", "submitted": "Sent by the auditor", "closed": "Closed"}[audit.status]),
+    overview = [row("Status", {"draft": "Draft", "open": "In progress", "submitted": "Sent by the auditor", "closed": "Closed"}[audit.status]),
                 row("Auditor", " · ".join(x for x in (audit.auditor_name, audit.auditor_detail) if x) or "—"),
                 row("Sent", when.strftime("%d %b %Y, %H:%M") if audit.submitted_at else "Not yet"),
                 row("Prepared by", audit.created_by_name or "—"),

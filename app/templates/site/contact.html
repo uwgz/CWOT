@@ -8,13 +8,13 @@
   <div class="cx-wrap">
     <header class="cx-head">
       <h1>{{ _('Talk to us.') }}</h1>
-      <p>{{ _('A question, an account for your business, or help with CountWell One. Write here, send it on WhatsApp, or come and see us.') }}</p>
+      <p>{{ _('A question, an account for your business, or help with CountWellOne. Write here, send it on WhatsApp, or come and see us.') }}</p>
     </header>
 
     <div class="cx-grid">
       {# where we are — each line only when it is set #}
       <div class="cx-card cx-info">
-        <h2>CountWell One</h2>
+        <h2>CountWellOne</h2>
         <ul class="cx-list">
           {% if address %}
           <li>{{ icon('building') }}<div>{{ address }}
@@ -47,7 +47,7 @@
         <h2>{{ _('Send us a message') }}</h2>
         <p class="cx-sub">{{ _('Send it on WhatsApp, or here: we answer by email.') }}{% if plan %} {{ _('The plan you chose on the prices page is already in your message.') }}{% endif %}</p>
         <form method="post" action="{{ url_for('site.contact') }}" class="cx-form" data-contact-form novalidate
-              data-whatsapp="{{ whatsapp }}" data-wa-words='{{ {"hello": _("Hello CountWell One,"), "from": _("From"), "about": _("About")}|tojson }}'>
+              data-whatsapp="{{ whatsapp }}" data-wa-words='{{ {"hello": _("Hello CountWellOne,"), "from": _("From"), "about": _("About")}|tojson }}'>
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           {# for robots only: hidden from people and from screen readers #}
           <label class="site-contact-trap" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>

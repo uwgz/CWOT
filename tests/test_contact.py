@@ -72,7 +72,8 @@ def test_a_check_works_once_and_not_too_fast(app, client, quick, monkeypatch):
 
 def test_a_message_reaches_the_platform_administrator(app, client, quick, monkeypatch):
     monkeypatch.setitem(app.config, "MAIL_SERVER", "smtp.example.com")
-    monkeypatch.setattr(mail, "_deliver", lambda settings, msg: (True, None))    # (nothing leaves the computer)
+    handed = []
+    monkeypatch.setattr(mail, "_deliver", lambda settings, msg: (handed.append(msg), (True, None))[1])   # (nothing leaves)
     data = {"name": "Jean Habimana", "email": "jean@example.com", "about": "start",
             "message": "One Transport LTD would like to start the free month."}
     refused = client.post("/contact", data=data)
@@ -80,9 +81,9 @@ def test_a_message_reaches_the_platform_administrator(app, client, quick, monkey
     pass_the_check(app, client)
     sent = client.post("/contact", data=data)
     assert sent.status_code == 302 and "sent=1" in sent.headers["Location"]
-    message = app.extensions["mail_outbox"][-1]
-    assert message["to"] == app.config["PLATFORM_ADMIN_EMAIL"] and message["reply_to"] == "jean@example.com"
-    assert "One Transport LTD would like" in message["text"] and "Thank you" in client.get(sent.headers["Location"]).get_data(as_text=True)
+    message = handed[-1]                                    # what went to the mail server (none kept in memory)
+    assert message["To"] == app.config["PLATFORM_ADMIN_EMAIL"] and message["Reply-To"] == "jean@example.com"
+    assert "One Transport LTD would like" in message.get_body(("plain",)).get_content() and "Thank you" in client.get(sent.headers["Location"]).get_data(as_text=True)
 
 
 def test_robots_filling_the_hidden_field_send_nothing(app, client, quick):

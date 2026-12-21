@@ -1,38 +1,315 @@
 {% extends "business/base.html" %}
-{% from "_ui.html" import page_head, empty_state, hint %}
+{% from "_ui.html" import page_head, empty_state, hint, delete_with_confirmation %}
+{% from "_form.html" import modal, modal_head, label_cls %}
+{# Surveys: made in steps, each in its own pop-up (surveys/services.py STEPS): step 1 makes a draft card; its ⋮ menu
+   (or Continue) opens the others; step 3 opens the link. An open survey's ⋮ changes its title, message or questions. #}
+{% set STEP_ICON = {'details': 'survey', 'questions': 'note', 'share': 'send'} %}
+{% set new_survey = {"title": "", "intro": "", "draft": true, "actions": {"details": url_for('surveys.new')}} %}
+
+{% macro survey_card(s) %}
+    {% set j = survey_json(s) %}
+    {% if s.draft %}
+      {# ---- a draft: its steps, Continue, and every step in ⋮ ---- #}
+      {% set nxt = next_step(s) %}
+      <div class="card relative flex min-w-0 flex-col gap-3 border-dashed" data-survey='{{ j|tojson }}'>
+        <div class="flex items-start gap-3 pr-8">
+          <span class="grid size-10 flex-none place-items-center rounded-xl bg-hover text-muted [&_svg]:size-[19px]">{{ icon('survey') }}</span>
+          <span class="min-w-0 flex-1">
+            <b class="block truncate">{{ s.title }}</b>
+            <span class="block truncate text-xs text-muted">{{ s.created_at|short_date }} · {{ _m('{n} question' if s.questions|length == 1 else '{n} questions', n=s.questions|length) }}</span>
+          </span>
+          <span class="badge badge-warn">{{ _('Draft') }}</span>
+        </div>
+        <ol class="flex items-center gap-1.5" aria-label="{{ _('Steps') }}">
+          {% for st in j.steps %}
+            <li class="flex min-w-0 flex-1 items-center gap-1.5 last:flex-none" data-tip="{{ _m('Step {n}: {label}', n=st.n, label=_(st.label)) }}">
+              <span class="grid size-6 flex-none place-items-center rounded-full text-[11px] font-bold [&_svg]:size-3.5
+                           {{ 'bg-brand text-white' if st.done else 'bg-[#2563eb] text-white' if nxt and st.key == nxt.key else 'bg-hover text-muted' }}">
+                {{ icon('check') if st.done else st.n }}</span>
+              {% if not loop.last %}<span class="h-0.5 min-w-2 flex-1 rounded-full {{ 'bg-brand' if st.done else 'bg-line' }}"></span>{% endif %}
+            </li>
+          {% endfor %}
+        </ol>
+        <div class="flex items-center justify-between gap-2">
+          <span class="min-w-0 text-xs text-muted">{{ _m('Step {n} of {total}', n=nxt.n, total=j.steps|length) }} · <b class="text-ink">{{ _(nxt.label) }}</b></span>
+          <button type="button" class="btn btn-sm btn-pri flex-none" data-survey-step="{{ nxt.key }}">{{ _('Continue') }}{{ icon('arrow') }}</button>
+        </div>
+        <div class="row-actions !absolute top-3 right-2">
+          {% for st in j.steps %}
+            <button type="button" data-survey-step="{{ st.key }}" {{ 'disabled' if st.key == 'share' and not s.questions }}
+                    {{ 'data-menu-main' if nxt and st.key == nxt.key }}
+                    data-menu-label="{{ _m('Step {n}: {label}', n=st.n, label=_(st.label)) }}{{ ' ✓' if st.done }}">{{ icon(STEP_ICON[st.key]) }}</button>
+          {% endfor %}
+          {{ delete_with_confirmation(url_for('surveys.delete', code=s.token), _m('Delete {name}?', name=s.title),
+                                      explain=_('This draft is removed. Nobody has seen it yet.'), name='Delete', form_class=none) }}
+        </div>
+      </div>
+    {% else %}
+      {% set n = counts.get(s.id, 0) %}
+      <div class="card group relative flex min-w-0 flex-col gap-3" data-survey='{{ j|tojson }}'>
+        <a class="absolute inset-0 rounded-[inherit]" href="{{ url_for('surveys.results', code=s.token) }}" aria-label="{{ s.title }}"></a>
+        <div class="flex items-start gap-3 pr-8">
+          <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand3-soft text-brand3-text [&_svg]:size-[19px]">{{ icon('survey') }}</span>
+          <span class="min-w-0 flex-1">
+            <b class="block truncate group-hover:text-brand group-hover:underline">{{ s.title }}</b>
+            <span class="block text-xs text-muted">{{ _m('{n} question' if s.questions|length == 1 else '{n} questions', n=s.questions|length) }} · {{ s.created_at|short_date }}</span>
+          </span>
+          <span class="badge {{ 'badge-good' if s.is_open else '' }}">{{ _('Open' if s.is_open else 'Closed') }}</span>
+        </div>
+        <div><div class="text-2xl font-bold tracking-tight">{{ n }}</div><div class="text-xs text-muted">{{ _('answer') if n == 1 else _('answers') }}</div></div>
+        <div class="row-actions !absolute top-3 right-2 z-[1]">
+          <a href="{{ url_for('surveys.results', code=s.token) }}" data-menu-main data-menu-label="{{ _('Results') }}">{{ icon('chart') }}</a>
+          <button type="button" data-copy="{{ link_of(s) }}" data-copied="{{ _('Link copied') }}" data-menu-label="{{ _('Copy link') }}">{{ icon('copy') }}</button>
+          <button type="button" data-survey-step="details" data-menu-label="{{ _('Title and message') }}">{{ icon('edit') }}</button>
+          <button type="button" data-survey-step="questions" data-menu-label="{{ _('Questions') }}">{{ icon('note') }}</button>
+          <form method="post" action="{{ url_for('surveys.toggle', code=s.token) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" data-menu-label="{{ _('Close the survey') if s.is_open else _('Open it again') }}">{{ icon('lock' if s.is_open else 'refresh') }}</button></form>
+          {{ delete_with_confirmation(url_for('surveys.delete', code=s.token), _m('Delete {name}?', name=s.title),
+                                      explain=_('The survey and all its answers are removed. This can\'t be undone.'), name='Delete', form_class=none) }}
+        </div>
+      </div>
+    {% endif %}
+{% endmacro %}
 
 {% block content %}
 {% include "business/surveys/_tabs.html" %}
 {% call page_head('Surveys', 'Questions people answer from a link on their phone') %}
-  <a class="btn btn-pri" href="{{ url_for('surveys.new') }}">{{ icon('plus') }}New survey</a>
+  <button type="button" class="btn btn-pri" data-survey-step="details" data-survey='{{ new_survey|tojson }}'>{{ icon('plus') }}{{ _('New survey') }}</button>
 {% endcall %}
 
 {% if surveys %}
-  <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
-  {% for s in surveys %}
-    {% set n = counts.get(s.id, 0) %}
-    <div class="card flex min-w-0 flex-col gap-3">
-      <a class="flex items-start gap-3 text-ink no-underline group" href="{{ url_for('surveys.results', code=s.token) }}">
-        <span class="grid size-10 flex-none place-items-center rounded-xl bg-brand3-soft text-brand3-text [&_svg]:size-[19px]">{{ icon('survey') }}</span>
-        <span class="min-w-0 flex-1">
-          <b class="block truncate group-hover:text-brand group-hover:underline">{{ s.title }}</b>
-          <span class="block text-xs text-muted">{{ s.questions|length }} {{ 'question' if s.questions|length == 1 else 'questions' }} · {{ s.created_at|short_date }}</span>
-        </span>
-        <span class="badge {{ 'badge-good' if s.is_open else '' }}">{{ _('Open' if s.is_open else 'Closed') }}</span>
-      </a>
-      <div class="flex items-end justify-between gap-2">
-        <div><div class="text-2xl font-bold tracking-tight">{{ n }}</div><div class="text-xs text-muted">{{ 'answer' if n == 1 else 'answers' }}</div></div>
-        <div class="row-actions flex gap-1.5">
-          <a class="btn btn-sm" href="{{ url_for('surveys.results', code=s.token) }}" data-menu-main data-menu-label="{{ _('Results') }}">{{ icon('chart') }}Results</a>
-          <button type="button" class="btn btn-sm" data-copy="{{ link_of(s) }}" data-copied="Link copied" data-menu-label="{{ _('Copy link') }}">{{ icon('copy') }}Link</button>
-        </div>
+  {% for key, title, sub, items in groups if items %}
+    <section class="{{ 'mt-7' if not loop.first }}" id="{{ key }}">
+      <div class="mb-3 flex items-baseline gap-2 border-b border-line pb-2">
+        <h2 class="text-[15px] font-semibold">{{ _(title) }}</h2>
+        <span class="rounded-full bg-hover px-2 py-0.5 text-xs font-semibold text-muted">{{ items|length }}</span>
+        <span class="ml-1 truncate text-xs text-muted">{{ _(sub) }}</span>
       </div>
-    </div>
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 wide:grid-cols-3">
+        {% for s in items %}{{ survey_card(s) }}{% endfor %}
+      </div>
+    </section>
   {% endfor %}
-  </div>
 {% else %}
   {% call empty_state('survey', 'No surveys yet', 'Write a few questions, then send the link by WhatsApp or SMS. People answer on their phone without an account, and you see every answer here.') %}
-    <a class="btn btn-pri" href="{{ url_for('surveys.new') }}">{{ icon('plus') }}New survey</a>
+    <button type="button" class="btn btn-pri" data-survey-step="details" data-survey='{{ new_survey|tojson }}'>{{ icon('plus') }}{{ _('New survey') }}</button>
   {% endcall %}
 {% endif %}
+
+{# ================================================================ the step pop-ups (filled by the script below) #}
+{% macro step_foot() -%}
+  <div class="m-foot">
+    <span class="mr-auto text-xs font-semibold text-muted" data-step-count></span>
+    <button type="button" class="btn" data-close>{{ _('Later') }}</button>
+    <button type="submit" class="btn btn-pri" data-step-save>{{ _('Save and continue') }}</button>
+  </div>
+{%- endmacro %}
+{% macro step_error() -%}
+  <div class="rounded-xl bg-bad-soft px-4 py-3 text-[13px] font-semibold text-bad" role="alert" data-step-error hidden></div>
+{%- endmacro %}
+
+{% call modal('surveyStep1', false, size='wide', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 1: Title and message', 'What the survey is called, and what the people answering read first', 'survey', '#7c3aed') }}
+  <div class="m-body flex flex-col gap-3">
+    {{ step_error() }}
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Title') }}</span>
+      <input class="input" name="title" maxlength="120" required placeholder="{{ _('e.g. Market prices, November') }}"></label>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('Message to the people answering') }}</span>
+      <textarea class="input h-24 resize-y py-2" name="intro" maxlength="600" required placeholder="{{ _('e.g. Thank you for helping us! Write every product you see and its price.') }}"></textarea></label>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('surveyStep2', false, size='wide', attrs='data-loading="Saving…"', stay=true) %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <input type="hidden" name="questions" data-questions-field>
+  {{ modal_head('Step 2: Questions', 'What people answer: a few words, a number, a choice, or a list of rows', 'note', '#7c3aed') }}
+  <div class="m-body flex max-h-[min(70vh,720px)] flex-col gap-3 overflow-auto">
+    {{ step_error() }}
+    <div class="rounded-xl bg-hover px-4 py-3 text-xs text-muted" data-answered hidden>{{ _('This survey already has answers: they stay with their questions when you change the wording.') }}</div>
+    <div class="flex flex-col gap-3" data-question-list></div>
+    <button type="button" class="btn self-start" data-add-question>{{ icon('plus') }}{{ _('Add question') }}</button>
+  </div>
+  {{ step_foot() }}
+{% endcall %}
+
+{% call modal('surveyStep3', false, size='wide', attrs='data-loading="Opening…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('Step 3: Open and share', 'The link takes answers once it is open', 'send', '#7c3aed') }}
+  <div class="m-body flex flex-col gap-3">
+    {{ step_error() }}
+    <div class="rounded-xl border border-line p-4">
+      <b class="block text-sm" data-share-title></b>
+      <span class="block text-xs text-muted" data-share-count></span>
+    </div>
+    <label class="flex flex-col gap-[5px]"><span class="{{ label_cls }}">{{ _('The link') }}</span>
+      <span class="flex gap-2"><input class="input min-w-0 flex-1" readonly data-share-link>
+        <button type="button" class="btn flex-none" data-copy="" data-copied="{{ _('Link copied') }}" data-share-copy>{{ icon('copy') }}{{ _('Copy') }}</button></span></label>
+    <p class="{{ hint }}">{{ _('Send it by WhatsApp or SMS. People answer on their phone without an account. Until you open the survey, the link says it is not open yet.') }}</p>
+  </div>
+  <div class="m-foot">
+    <span class="mr-auto text-xs font-semibold text-muted" data-step-count></span>
+    <button type="button" class="btn" data-close>{{ _('Later') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Open the survey') }}</button>
+  </div>
+{% endcall %}
+
+<script type="application/json" id="surveySteps">{{ {
+  "reopen": reopen, "example": example,
+  "kinds": kinds, "columnKinds": column_kinds, "maxQuestions": max_questions, "maxColumns": max_columns, "defaultUnits": default_units,
+  "words": {"save": _("Save and continue"), "saveOne": _("Save"), "count": _("Step {n} of {total}"), "questions": _("{n} questions"),
+            "question": _("Question"), "required": _("Must be answered"), "kind": _("Answer"), "choices": _("Choices, one per line"),
+            "boxes": _("Boxes in each row"), "addBox": _("Add box"), "up": _("Move up"), "down": _("Move down"), "remove": _("Remove"),
+            "label": _("The question"), "boxName": _("e.g. Price"), "listHelp": _("People add as many rows as they like, e.g. one per product."),
+            "choicesHelp": _("e.g. Kigali"), "removeBox": _("Remove this box"), "tooMany": _("That is the most for one survey."),
+            "units": _("Units to suggest, separated by commas (people can also type their own)")}
+}|tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const data = JSON.parse(document.getElementById('surveySteps').textContent), W = data.words;
+  const MODAL = { details: 'surveyStep1', questions: 'surveyStep2', share: 'surveyStep3' };
+  const ORDER = ['details', 'questions', 'share'];
+
+  /* ---------- the questions builder (step 2) ---------- */
+  const list = document.querySelector('[data-question-list]');
+  let qs = [];
+  const rid = p => p + Math.random().toString(36).slice(2, 8);
+  function el(tag, attrs = {}, ...kids) {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'class') e.className = v;
+      else if (k === 'text') e.textContent = v;
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else if (v === true) e.setAttribute(k, '');
+      else if (v !== false && v != null) e.setAttribute(k, v);
+    }
+    kids.flat().forEach(k => k != null && e.append(k));
+    return e;
+  }
+  const SVG = {
+    up: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
+    x: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  };
+  const iconBtn = (label, svg, on, extra = '') => {
+    const b = el('button', { type: 'button', class: 'btn btn-sm ' + extra, 'aria-label': label, 'data-tip': label, onclick: on });
+    b.innerHTML = svg;
+    return b;
+  };
+  const select = (options, value, on, cls = 'input') => {
+    const s = el('select', { class: cls, onchange: e => on(e.target.value) });
+    for (const [v, label] of Object.entries(options)) s.append(el('option', { value: v, text: label, selected: v === value }));
+    return s;
+  };
+  function render() {
+    list.replaceChildren(...qs.map((q, i) => {
+      const card = el('div', { class: 'flex flex-col gap-3 rounded-xl border border-line p-3.5' });
+      card.append(el('div', { class: 'flex items-center gap-2' },
+        el('span', { class: 'text-xs font-bold uppercase tracking-wide text-muted', text: `${W.question} ${i + 1}` }),
+        el('span', { class: 'ml-auto' }),
+        i > 0 ? iconBtn(W.up, SVG.up, () => { [qs[i - 1], qs[i]] = [qs[i], qs[i - 1]]; render(); }) : null,
+        i < qs.length - 1 ? iconBtn(W.down, SVG.down, () => { [qs[i + 1], qs[i]] = [qs[i], qs[i + 1]]; render(); }) : null,
+        qs.length > 1 ? iconBtn(W.remove, SVG.x, () => { qs.splice(i, 1); render(); }, 'text-bad') : null));
+      card.append(el('input', { class: 'input', maxlength: 200, placeholder: W.label, 'aria-label': W.label, value: q.label || '',
+                                oninput: e => { q.label = e.target.value; } }));
+      card.append(el('div', { class: 'flex flex-wrap items-center gap-3' },
+        el('label', { class: 'flex min-w-[200px] flex-1 flex-col gap-[5px]' },
+          el('span', { class: 'text-xs font-semibold text-muted', text: W.kind }),
+          select(data.kinds, q.kind, v => { q.kind = v; if (v === 'list' && !q.columns.length) q.columns = [{ id: rid('c'), label: '', kind: 'text' }]; render(); })),
+        el('label', { class: 'mt-5 flex cursor-pointer items-center gap-2 text-[13px]' },
+          el('input', { type: 'checkbox', class: 'size-4 accent-brand', checked: !!q.required, onchange: e => { q.required = e.target.checked; } }),
+          W.required)));
+      if (q.kind === 'choice' || q.kind === 'choices') {
+        card.append(el('label', { class: 'flex flex-col gap-[5px]' },
+          el('span', { class: 'text-xs font-semibold text-muted', text: W.choices }),
+          el('textarea', { class: 'input h-24 resize-y py-2', placeholder: W.choicesHelp,
+                           oninput: e => { q.options = e.target.value.split('\n'); } }, (q.options || []).join('\n'))));
+      }
+      if (q.kind === 'list') {
+        const box = el('div', { class: 'flex flex-col gap-2 rounded-xl bg-hover/60 p-3' },
+          el('span', { class: 'text-xs font-semibold text-muted', text: W.boxes }));
+        q.columns.forEach((c, j) => {
+          box.append(el('div', { class: 'flex items-center gap-2' },
+            el('input', { class: 'input min-w-0 flex-1', maxlength: 60, placeholder: W.boxName, 'aria-label': W.boxName, value: c.label || '',
+                          oninput: e => { c.label = e.target.value; } }),
+            select(data.columnKinds, c.kind, v => {
+              c.kind = v;
+              if (v === 'unit' && !(c.units || []).length) c.units = [...data.defaultUnits];
+              if (v === 'unit' && !c.label) c.label = 'Unit';
+              render();
+            }, 'input w-44 flex-none'),
+            q.columns.length > 1 ? iconBtn(W.removeBox, SVG.x, () => { q.columns.splice(j, 1); render(); }) : null));
+          if (c.kind === 'unit') {
+            box.append(el('label', { class: 'ml-1 flex flex-col gap-1 border-l-2 border-line pl-3' },
+              el('span', { class: 'text-[11px] text-faint', text: W.units }),
+              el('input', { class: 'input text-[13px]', value: (c.units || []).join(', '),
+                            oninput: e => { c.units = e.target.value.split(',').map(u => u.trim()).filter(Boolean); } })));
+          }
+        });
+        if (q.columns.length < data.maxColumns) {
+          const add = el('button', { type: 'button', class: 'btn btn-sm self-start', onclick: () => { q.columns.push({ id: rid('c'), label: '', kind: 'text' }); render(); } });
+          add.innerHTML = SVG.plus; add.append(W.addBox);
+          box.append(add);
+        }
+        box.append(el('span', { class: 'text-[11px] text-faint', text: W.listHelp }));
+        card.append(box);
+      }
+      return card;
+    }));
+  }
+  document.querySelector('[data-add-question]').addEventListener('click', () => {
+    if (qs.length >= data.maxQuestions) { if (window.Countwell) Countwell.toast(W.tooMany); return; }
+    qs.push({ id: rid('q'), kind: 'text', label: '', required: false, options: [], columns: [] });
+    render();
+    list.lastElementChild.querySelector('input').focus();
+  });
+  document.querySelector('#surveyStep2 form').addEventListener('submit', e => {
+    e.currentTarget.querySelector('[data-questions-field]').value = JSON.stringify(qs.map(q => ({
+      id: q.id, kind: q.kind, label: q.label, required: !!q.required,
+      options: (q.options || []).map(o => o.trim()).filter(Boolean),
+      columns: q.kind === 'list' ? q.columns : [],
+    })));
+  });
+
+  /* ---------- opening a step ---------- */
+  function open(step, s, error) {
+    const m = document.getElementById(MODAL[step]); if (!m) return;
+    const f = m.querySelector('form');
+    f.action = s.actions[step];
+    if (step === 'details') {
+      f.title.value = s.title || ''; f.intro.value = s.intro || '';
+    } else if (step === 'questions') {
+      const from = (s.questions && s.questions.length) ? s.questions : data.example;
+      qs = JSON.parse(JSON.stringify(from)).map(q => ({ ...q, options: q.options || [], columns: q.columns || [] }));
+      m.querySelector('[data-answered]').hidden = !s.answered;
+      render();
+    } else if (step === 'share') {
+      m.querySelector('[data-share-title]').textContent = s.title;
+      m.querySelector('[data-share-count]').textContent = W.questions.replace('{n}', (s.questions || []).length);
+      m.querySelector('[data-share-link]').value = s.link;
+      m.querySelector('[data-share-copy]').dataset.copy = s.link;
+    }
+    const box = f.querySelector('[data-step-error]');
+    box.textContent = error || ''; box.hidden = !error;
+    const save = f.querySelector('[data-step-save]');
+    if (save) save.textContent = s.draft ? W.save : W.saveOne;              // an open survey: one change, then back
+    f.querySelector('[data-step-count]').textContent =
+      s.draft ? W.count.replace('{n}', ORDER.indexOf(step) + 1).replace('{total}', ORDER.length) : '';
+    Countwell.showModal(MODAL[step]);
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-survey-step]'); if (!b || b.disabled) return;
+    const holder = b.closest('[data-survey]'); if (!holder) return;
+    e.preventDefault();
+    open(b.dataset.surveyStep, JSON.parse(holder.dataset.survey));
+  });
+  if (data.reopen) open(data.reopen.step, data.reopen.survey, data.reopen.error);
+  if (/[?&](next|edit)=/.test(location.search)) history.replaceState(null, '', location.pathname);
+})();
+</script>
 {% endblock %}

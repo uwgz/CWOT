@@ -5,8 +5,8 @@
 {% block page %}
 <section class="site-hero site-blog-hero" id="subscribe">
   <div class="lp-wrap">
-    <h1>{{ _('The CountWell One blog') }}</h1>
-    <p>{{ _('Stories from businesses that use CountWell One to know where their money goes: sales, stock and records, from near and far.') }}</p>
+    <h1>{{ _('The CountWellOne blog') }}</h1>
+    <p>{{ _('Stories from businesses that use CountWellOne to know where their money goes: sales, stock and records, from near and far.') }}</p>
     <form class="site-subscribe" method="post" action="{{ url_for('site.blog_subscribe') }}">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="text" name="website" tabindex="-1" autocomplete="off" class="site-hp" aria-hidden="true">
@@ -51,7 +51,7 @@
       {% endif %}
     {% else %}
       <div class="site-empty">{{ icon('note') }}<b>{{ _('The first stories are coming soon.') }}</b>
-        <span><a href="{{ url_for('site.contact', about='other') }}">{{ _('Use CountWell One and want to tell yours? Write to us.') }}</a></span></div>
+        <span><a href="{{ url_for('site.contact', about='other') }}">{{ _('Use CountWellOne and want to tell yours? Write to us.') }}</a></span></div>
     {% endif %}
   </div>
 </section>

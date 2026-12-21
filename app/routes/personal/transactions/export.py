@@ -8,6 +8,7 @@ from io import BytesIO
 from math import cos, pi, sin
 
 from app.routes.personal.transactions import services
+from app.utils.timezones import personal_today
 
 TYPES = OrderedDict([("all", "All"), ("expense", "Expense"), ("income", "Income"), ("transfer", "Transfer"), ("loan", "Loan")])
 PERIODS = OrderedDict([("all", "All time"), ("this_month", "This month"), ("last_month", "Last month"),
@@ -30,7 +31,7 @@ def kind_of(r):
 
 def period_range(period, start=None, end=None, today=None):
     """(first day, last day, words) for a period key; None for an open end."""
-    today = today or date.today()
+    today = today or personal_today()
     if period == "this_month":
         return today.replace(day=1), today, today.strftime("%B %Y")
     if period == "last_month":
@@ -175,7 +176,7 @@ def pdf(user, rows, chosen, made=None):
         c.drawImage(logo, margin, top - 14 * mm, 14 * mm, 14 * mm, mask="auto")
         c.setFillColor(INK)
         c.setFont(BOLD, 14)
-        c.drawString(margin + 17 * mm, top - 6 * mm, "CountWell One")
+        c.drawString(margin + 17 * mm, top - 6 * mm, "CountWellOne")
         c.setFont(FONT, 8.5)
         c.setFillColor(MUTED)
         c.drawString(margin + 17 * mm, top - 10.5 * mm, "Personal · your personal accountant")
@@ -275,7 +276,7 @@ def pdf(user, rows, chosen, made=None):
     story += [Paragraph("Details", h2), t, Spacer(1, 10 * mm)]
 
     class Seal(Flowable):
-        """CountWell One's round seal with the logo, and the signature line."""
+        """CountWellOne's round seal with the logo, and the signature line."""
         def __init__(self):
             super().__init__()
             self.width, self.height = width - 2 * margin, 40 * mm
@@ -290,7 +291,7 @@ def pdf(user, rows, chosen, made=None):
             c.setLineWidth(0.6)
             c.circle(cx, cy, R - 2.2 * mm)
             c.circle(cx, cy, R - 7.6 * mm)
-            text = "COUNTWELL ONE · PERSONAL ACCOUNTANT · "
+            text = "COUNTWELLONE · PERSONAL ACCOUNTANT · "
             c.setFillColor(BLUE)
             c.setFont(BOLD, 6.4)
             radius = R - 5.8 * mm
@@ -307,7 +308,7 @@ def pdf(user, rows, chosen, made=None):
             x = cx + R + 10 * mm
             c.setFillColor(BLUE)
             c.setFont(BOLD, 17)
-            c.drawString(x, cy + 6 * mm, "CountWell One")
+            c.drawString(x, cy + 6 * mm, "CountWellOne")
             c.setStrokeColor(INK)
             c.setLineWidth(0.7)
             c.line(x, cy + 3.5 * mm, x + 85 * mm, cy + 3.5 * mm)
@@ -318,7 +319,7 @@ def pdf(user, rows, chosen, made=None):
             c.setFont(FONT, 7.8)
             c.drawString(x, cy - 4.6 * mm, f"{user.email} · {made:%d %B %Y, %H:%M}")
             c.drawString(x, cy - 8.4 * mm, f"Document {number}")
-            c.drawString(x, cy - 12.2 * mm, "A copy of the records kept in CountWell One on that day.")
+            c.drawString(x, cy - 12.2 * mm, "A copy of the records kept in CountWellOne on that day.")
 
     story += [CondPageBreak(45 * mm), Seal()]
 
@@ -330,7 +331,7 @@ def pdf(user, rows, chosen, made=None):
     out = BytesIO()
     doc = SimpleDocTemplate(out, pagesize=pagesize, leftMargin=margin - 6, rightMargin=margin - 6, topMargin=margin + header_h,
                             bottomMargin=16 * mm, title=f"Transactions — {user.name} — {chosen['period']}",
-                            author=user.name, creator="CountWell One", subject=number)
+                            author=user.name, creator="CountWellOne", subject=number)
     doc.build(story, onFirstPage=header, onLaterPages=header, canvasmaker=make_canvas)
     return out.getvalue()
 
@@ -362,7 +363,7 @@ def xlsx(user, rows, chosen, made=None):
         ws.add_image(img, "A1")
     except Exception:                                      # Pillow missing: the file works without the logo
         pass
-    ws["C1"] = "CountWell One · Transactions"
+    ws["C1"] = "CountWellOne · Transactions"
     ws["C1"].font = Font(bold=True, size=15, color=ink)
     ws["C2"] = f"{user.name} · {user.email}" + (f" · @{user.username}" if getattr(user, "username", None) else "")
     ws["C2"].font = Font(size=10, color=muted)
@@ -418,7 +419,7 @@ def xlsx(user, rows, chosen, made=None):
         sm.cell(row=n, column=2).font = Font(color="047857")
         sm.cell(row=n, column=3).font = Font(color="B91C1C")
         sm.cell(row=n, column=4).font = Font(bold=True)
-    wb.properties.creator = "CountWell One"
+    wb.properties.creator = "CountWellOne"
     wb.properties.title = f"Transactions — {user.name}"
     out = BytesIO()
     wb.save(out)

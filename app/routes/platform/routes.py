@@ -135,6 +135,9 @@ def cron_subscriptions():
     from app.routes.platform.subscriptions import claim_day
 
     claim_day()                                     # so the first page opened today doesn't do it again
+    from app.routes.business.reports.weekly import prepare_all
+
+    weekly = prepare_all()                          # Reports → Weekly: the week that ended on Saturday
     people = []
     off = check_subscriptions(personal_out=people)
     db.session.commit()
@@ -159,7 +162,7 @@ def cron_subscriptions():
         current_app.logger.warning("Exchange rates not refreshed", exc_info=True)
         rates = 0
     return {"ok": True, "rates_saved": rates, "switched_off": [b.username for b in off], "personal_switched_off": len(people),
-            "quotes_sent": quotes, "files_removed": removed}
+            "quotes_sent": quotes, "files_removed": removed, "weekly_reports": weekly}
 
 
 @bp.route("/cron/reports")
@@ -498,7 +501,7 @@ def _feature_alert(business, payment, name):
     what = "Your free month of" if payment.free else "Payment received for"
     _tell_business(business, key=f"feat-on:{payment.id}", title=f"{name} is on until {until}",
                    body=f"{what} {name}.",
-                   email={"subject": f"CountWell One: {name} is on", "tone": "success",
+                   email={"subject": f"CountWellOne: {name} is on", "tone": "success",
                           "intro": f"{what} {name} for {business.name}. It works until {until}.",
                           "rows": [("Feature", name), ("From", features.long_day(payment.starts_on)), ("Until", until)]
                           + ([("Computers", str(business.desktop_seats or 0))] if payment.feature == "desktop" else [])
@@ -633,7 +636,7 @@ def reset_admin(ref):
     user.set_password(password)
     user.must_change_password, user.is_active_account = True, True
     user.failed_logins, user.locked_until = 0, None
-    new_password_alert(user, password, by="The CountWell One platform administrator")
+    new_password_alert(user, password, by="The CountWellOne platform administrator")
     db.session.commit()
     return _render(credentials={"title": f"New password for {user.full_name}", "business": business, "user": user, "password": password,
                                 "mail": (mail_results() or [None])[-1]})
@@ -715,7 +718,7 @@ def forgot_password():
             link = url_for("platform.reset_password", token=make_reset_token(RESET_PURPOSE, admin), _external=True)
             send_email(admin.email, "CountWell Platform: reset your password", tone="security",
                        title="Reset your platform password",
-                       intro="Someone asked to reset the password of the CountWell One platform administrator account.",
+                       intro="Someone asked to reset the password of the CountWellOne platform administrator account.",
                        paragraphs=[f"Click the button to choose a new password. The link works for {minutes} minutes, once."],
                        button=("Choose a new password", link),
                        note="If you didn't ask for this, ignore this email — your password stays the same.")
@@ -734,10 +737,10 @@ def reset_password(token):
         db.session.commit()
         send_email(admin.email, "CountWell Platform: your password was changed", tone="security",
                    title="Your platform password was changed",
-                   intro="The password of the CountWell One platform administrator account was reset with the link sent to this email.",
+                   intro="The password of the CountWellOne platform administrator account was reset with the link sent to this email.",
                    paragraphs=["If this wasn't you, reset it again straight away from the platform sign-in page."],
                    button=("Platform sign in", url_for("platform.login")),
-                   note="Sent to the CountWell One platform administrator.")
+                   note="Sent to the CountWellOne platform administrator.")
         session.pop(SESSION_KEY, None)
         flash("Your new password is saved. Sign in with it.", "success")
         return redirect(url_for("platform.login"))
@@ -972,7 +975,7 @@ def _render_personal(invite=None, error=None, form_data=None, status_code=200, p
 def _invite_email(person, link):
     """Email the set-password link. Returns the mail result (shown on the page)."""
     from config import PERSONAL_INVITE_DAYS
-    send_email(person["email"], "CountWell One: your personal account is ready", wait=True, tone="welcome",
+    send_email(person["email"], "CountWellOne: your personal account is ready", wait=True, tone="welcome",
                title="Your CountWell Personal account is ready",
                intro=f"Hi {person['name'].split()[0]}, a CountWell Personal account was created for you: all your bank "
                      "accounts, cash, properties, loans and savings goal in one private place.",

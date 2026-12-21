@@ -126,6 +126,27 @@ def test_dashboard_by_role(client, make_user):
     assert "dashboard" not in [p["key"] for p in get(client, "/me", api_sign_in(client, "kevin.n")).get_json()["pages"]]
 
 
+def test_financial_goal_for_administrators(client, make_user):
+    from datetime import date as _d
+
+    from app.models import BusinessGoal
+
+    user = make_user()
+    make_user(username="eric.n", role=Role.MANAGER, name="Eric N")
+    token = api_sign_in(client)
+    empty = get(client, "/reports/goal", token).get_json()
+    assert empty["set"] is False and empty["min_date"] and len(empty["recent"]) == 4
+    assert get(client, "/dashboard", token).get_json()["goal"]["set"] is False
+    db.session.add(BusinessGoal(business_id=user.business_id, amount=1_200_000, target_date=_d.today() + timedelta(days=365),
+                                started_on=_d.today()))
+    db.session.commit()
+    full = get(client, "/reports/goal", token).get_json()
+    assert full["set"] and full["amount"] == 1_200_000 and full["status"] == "income"
+    assert full["month"]["net"] == 0 and full["checkpoints"][0]["current"] and "recent" in full
+    assert get(client, "/reports/goal", api_sign_in(client, "eric.n")).status_code == 403
+    assert get(client, "/dashboard", api_sign_in(client, "eric.n")).get_json()["goal"] is None
+
+
 def test_sign_out_idle_and_password_change_end_the_token(client, make_user):
     user = make_user()
     token = api_sign_in(client)

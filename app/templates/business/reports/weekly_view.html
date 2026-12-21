@@ -1,0 +1,229 @@
+{# One weekly report (administrators): as prepared after its Saturday; review it, email it to people of the company
+   (app/routes/business/reports/weekly.py) #}
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head, card_head %}
+{% from "_form.html" import modal, modal_head %}
+{% block content %}
+{% include "business/reports/_tabs.html" %}
+{% set cur = n.currency %}
+{% set p, o, b = n.profit, n.orders, n.purchases %}
+{% set th = "pb-2 font-semibold" %}
+<a href="{{ url_for('reports.weekly') }}" class="mb-2 inline-flex items-center gap-1 text-[13px] font-semibold no-underline text-muted hover:text-ink">‹ {{ _('Weekly reports') }}</a>
+{% call page_head(_m('Week of {week}', week=week), _m('Sunday {start} to Saturday {end}. Prepared {when}.', start=report.week_start.strftime('%d %b'), end=report.week_end.strftime('%d %b %Y'), when=made)) %}
+    <a href="{{ url_for('reports.weekly_pdf', code=report.code, download=1) }}" class="btn">{{ icon('download') }}<span class="max-sm:hidden">{{ _('PDF') }}</span></a>
+    <form method="post" action="{{ url_for('reports.weekly_reviewed', code=report.code) }}" class="contents">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        {% if report.reviewed_at %}
+        <button type="submit" class="btn" data-tip="{{ _m('By {name}. Tap to undo.', name=report.reviewed_by_name) }}">{{ icon('check') }}{{ _('Reviewed') }}</button>
+        {% else %}
+        <button type="submit" class="btn">{{ icon('check') }}{{ _('Mark as reviewed') }}</button>
+        {% endif %}
+    </form>
+    <button type="button" class="btn btn-pri" data-open-modal="shareModal">{{ icon('send') }}{{ _('Email it') }}</button>
+{% endcall %}
+
+<div class="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    {% for label, value, detail, cls in [
+        ('Orders', o.total|amount(cur), _m('{n} orders', n=o.count) if o.count != 1 else _('1 order'), ''),
+        ('Purchases', b.total|amount(cur), _m('{n} purchases', n=b.count) if b.count != 1 else _('1 purchase'), ''),
+        ('Gross profit', p.gross|amount(cur), _('Sales minus what the goods cost'), 'text-bad' if p.gross < 0 else ''),
+        ('Net profit' if p.net >= 0 else 'Net loss', p.net|amount(cur), _('After running costs and salaries'), 'text-good' if p.net > 0 else ('text-bad' if p.net < 0 else ''))] %}
+    <div class="card py-4!">
+        <span class="block text-xs font-semibold text-muted">{{ _(label) }}</span>
+        <b class="mt-1 block text-lg tabular-nums sm:text-xl {{ cls }}">{{ value }} <span class="text-xs font-semibold text-muted">{{ cur }}</span></b>
+        <span class="text-xs text-muted">{{ detail }}</span>
+    </div>
+    {% endfor %}
+</div>
+
+<div class="grid gap-4 wide:grid-cols-2">
+    <section class="card">
+        {{ card_head('Profit or loss') }}
+        <table class="w-full text-[13px]">
+            <tbody>
+                {% set lines = ([('Sales before returns', p.sales + p.returns, ''), ('Returned by customers', -p.returns, ''),
+                                 ('Sales after returns', p.sales, '')] if p.returns else [('Sales', p.sales, '')])
+                               + [('Cost of goods sold', -p.cogs, ''), ('Gross profit', p.gross, 'total')]
+                               + ([('Other income', p.other_income, '')] if p.other_income else [])
+                               + [('Running costs', -p.running, ''), ('Salaries', -p.salaries, ''),
+                                  ('Net profit' if p.net >= 0 else 'Net loss', p.net, 'total')] %}
+                {% for label, value, style in lines %}
+                <tr class="border-t border-line {{ 'font-semibold' if style }}">
+                    <td class="py-2">{{ _(label) }}</td>
+                    <td class="py-2 text-right tabular-nums {{ 'text-bad' if style and value < 0 }}">{{ value|amount(cur) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="mt-2 text-xs text-muted">{{ _('Sales count when the order is made; running costs and salaries are those dated this week.') }}</p>
+    </section>
+
+    <section class="card">
+        {{ card_head('Day by day') }}
+        {% set top = n.days|map(attribute='total')|max or 1 %}
+        <div class="flex h-36 items-end gap-2">
+            {% for d in n.days %}
+            <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" data-tip="{{ d.orders }} · {{ d.total|amount(cur) }}">
+                <span class="text-[10px] tabular-nums text-muted">{{ d.orders or '' }}</span>
+                <div class="w-full rounded-t-md {{ 'bg-brand' if d.total else 'bg-hover' }}" style="height: {{ [4, (d.total * 100 / top)|round(0, 'floor')]|max }}%"></div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="mt-1.5 flex gap-2 text-center text-[11px] text-muted">
+            {% for name in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] %}<span class="flex-1">{{ _(name) }}</span>{% endfor %}
+        </div>
+        <p class="mt-2 text-xs text-muted">{{ _('Orders each day (the number above each bar) and their value.') }}</p>
+    </section>
+</div>
+
+<section class="card mt-4">
+    {{ card_head('Who did what') }}
+    {% if n.people %}
+    <div class="overflow-x-auto">
+        <table class="w-full min-w-[620px] text-[13px]">
+            <thead>
+                <tr class="text-left text-xs text-muted">
+                    <th class="{{ th }}">{{ _('Person') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Orders') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Order value') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Profit on orders') }}</th>
+                    <th class="{{ th }} pl-4 text-right">{{ _('Purchases') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Purchase value') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for x in n.people %}
+                <tr class="border-t border-line">
+                    <td class="py-2 pr-3"><b class="font-semibold">{{ x.name }}</b>{% if x.role %} <span class="text-xs text-muted">{{ _(x.role) }}</span>{% endif %}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.orders or '—' }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.order_total|amount(cur) if x.orders else '—' }}</td>
+                    <td class="py-2 text-right tabular-nums {{ 'text-bad' if x.profit < 0 }}">{{ x.profit|amount(cur) if x.orders else '—' }}</td>
+                    <td class="py-2 pl-4 text-right tabular-nums">{{ x.purchases or '—' }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.purchase_total|amount(cur) if x.purchases else '—' }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="mt-2 text-xs text-muted">{{ _('Profit on orders: what the orders sold for minus what the goods cost (before returns, running costs and salaries).') }}</p>
+    {% else %}
+    <p class="text-[13px] text-muted">{{ _('No orders or purchases this week.') }}</p>
+    {% endif %}
+</section>
+
+<div class="mt-4 grid gap-4 wide:grid-cols-2">
+    <section class="card">
+        {% call card_head('Customers who owe us') %}<b class="text-[13px] tabular-nums">{{ n.owing_total|amount(cur) }} {{ cur }}</b>{% endcall %}
+        {% if n.owing %}
+        <table class="w-full text-[13px]">
+            <thead>
+                <tr class="text-left text-xs text-muted">
+                    <th class="{{ th }}">{{ _('Customer') }}</th>
+                    <th class="{{ th }} max-sm:hidden">{{ _('Oldest unpaid') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Owed') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for x in n.owing %}
+                <tr class="border-t border-line">
+                    <td class="py-2 pr-3"><b class="font-semibold">{{ x.name }}</b>
+                        <span class="block text-xs text-muted">{{ x.phone }}{% if x.phone %} · {% endif %}{{ _m('{n} orders', n=x.orders) if x.orders != 1 else _('1 order') }}</span></td>
+                    <td class="py-2 tabular-nums text-muted max-sm:hidden">{{ day_text(x.since) }}</td>
+                    <td class="py-2 text-right font-semibold tabular-nums">{{ x.owed|amount(cur) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        <p class="mt-2 text-xs text-muted">{{ _('As it was when the report was prepared.') }}</p>
+        {% else %}
+        <p class="text-[13px] text-muted">{{ _('Nobody owed us anything when the report was prepared.') }}</p>
+        {% endif %}
+    </section>
+
+    <section class="card">
+        {{ card_head('Best-selling products') }}
+        {% if n.products %}
+        <table class="w-full text-[13px]">
+            <thead>
+                <tr class="text-left text-xs text-muted">
+                    <th class="{{ th }}">{{ _('Product') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Sold') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Revenue') }}</th>
+                    <th class="{{ th }} text-right">{{ _('Gross profit') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for x in n.products %}
+                <tr class="border-t border-line">
+                    <td class="py-2 pr-3">{{ x.name }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.quantity }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.revenue|amount(cur) }}</td>
+                    <td class="py-2 text-right tabular-nums">{{ x.profit|amount(cur) }}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        {% else %}
+        <p class="text-[13px] text-muted">{{ _('Nothing sold this week.') }}</p>
+        {% endif %}
+    </section>
+</div>
+
+<section class="card mt-4">
+    {% call card_head('Emailed to') %}
+        {% if not sent %}
+        <form method="post" action="{{ url_for('reports.weekly_again', code=report.code) }}" class="contents">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="text-[13px] font-semibold text-brand hover:underline" data-tip="{{ _('An order of that week was entered or corrected late') }}">{{ _('Prepare it again') }}</button>
+        </form>
+        {% endif %}
+    {% endcall %}
+    {% if sent %}
+    <ul class="grid gap-1.5 text-[13px]">
+        {% for s in sent|reverse %}
+        <li class="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-line pt-1.5 first:border-0 first:pt-0">
+            <span><b class="font-semibold">{{ s.name }}</b> <span class="text-muted">{{ s.email }}</span></span>
+            <span class="text-xs text-muted">{{ s.at|local_time }} · {{ s.at.strftime('%d %b') }} · {{ _m('by {name}', name=s.by) }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="text-[13px] text-muted">{{ _('Not emailed yet. Only administrators can see this report until you email it to people of the company.') }}</p>
+    {% endif %}
+</section>
+
+{% call modal('shareModal', open_share, action=url_for('reports.weekly_share', code=report.code), size='narrow', attrs='data-loading="Sending…"') %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    {{ modal_head('Email the report', _m('Week of {week}', week=week), 'send', '#0f766e') }}
+    <div class="m-body grid gap-2">
+        <p class="text-[13px] text-muted">{{ _('Only people of the company with an account. Each gets the summary in the email and the full report as a PDF.') }}</p>
+        {% set emailed = sent|map(attribute='user_id')|list %}
+        <label class="flex items-center gap-2 border-b border-line pb-2 text-[13px] font-semibold">
+            <input type="checkbox" class="size-4 accent-brand" data-all-people>{{ _('Everyone with an email') }}</label>
+        <div class="grid max-h-[300px] gap-1 overflow-y-auto">
+            {% for u in people %}
+            <label class="flex items-start gap-2.5 rounded-lg px-1.5 py-1.5 text-[13px] {{ 'cursor-pointer hover:bg-hover' if u.email else 'opacity-60' }}">
+                <input type="checkbox" name="people" value="{{ u.id }}" class="mt-0.5 size-4 accent-brand" {{ 'disabled' if not u.email }}>
+                <span class="min-w-0 flex-1"><b class="font-semibold">{{ u.full_name }}</b> <span class="text-xs text-muted">{{ _(Role.LABELS.get(u.role, '')) }}</span>
+                    <span class="block truncate text-xs text-muted">{{ u.email or _('No email on their account') }}{% if u.id in emailed %} · {{ _('already sent') }}{% endif %}</span></span>
+            </label>
+            {% endfor %}
+        </div>
+    </div>
+    <div class="m-foot">
+        <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-pri">{{ icon('send') }}{{ _('Send') }}</button>
+    </div>
+{% endcall %}
+<script>
+    (function () {
+        const all = document.querySelector('[data-all-people]');
+        if (!all) return;
+        const boxes = () => [...document.querySelectorAll('#shareModal input[name=people]:not(:disabled)')];
+        all.addEventListener('change', () => boxes().forEach(b => { b.checked = all.checked; }));
+        document.getElementById('shareModal').addEventListener('change', e => {
+            if (e.target.name === 'people') all.checked = boxes().every(b => b.checked);
+        });
+    })();
+</script>
+{% endblock %}

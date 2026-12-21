@@ -1,7 +1,7 @@
-from datetime import date
 
 from app.extensions import db
 from app.models.mixins import TenantMixin, TimestampMixin
+from app.utils.timezones import business_today
 
 # Transaction.kind. The kind carries the direction; profit treats each kind its own way (finance/rules.py).
 #   sale      money for an order (made by Orders: when it is made, and each later payment); its sales count in profit
@@ -57,7 +57,7 @@ class Transaction(TenantMixin, TimestampMixin, db.Model):
     description = db.Column(db.String(200), nullable=False)
     amount = db.Column(db.BigInteger, nullable=False)
     party = db.Column(db.String(120))  # paid to / received from
-    occurred_on = db.Column(db.Date, nullable=False, default=date.today, index=True)
+    occurred_on = db.Column(db.Date, nullable=False, default=lambda: business_today(), index=True)
     source = db.Column(db.String(30))  # manual | sale | stock_movement | salary_payment | rental | rental_purchase
     source_id = db.Column(db.Integer)
     txn_no = db.Column(db.String(12), index=True)   # INC-07, … (app/utils/txno.py)

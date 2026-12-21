@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from flask import Response, abort, flash, jsonify, redirect, render_template, request, send_file, url_for
 from flask_login import current_user
 
-from app.extensions import csrf, db
+from app.extensions import db
 from app.models import BusinessAudit, BusinessAuditPhoto, Role
 from app.routes.business.audits import jobs_bp as bp
 from app.routes.business.audits import services as svc
@@ -110,7 +110,6 @@ def view(code):
 
 
 @bp.route("/<code>/save", methods=["POST"])
-@csrf.exempt
 @auditor_required
 def save(code):
     a = _job(code)
@@ -128,7 +127,6 @@ def save(code):
 
 
 @bp.route("/<code>/photos", methods=["POST"])
-@csrf.exempt
 @auditor_required
 def add_photo(code):
     a = _job(code)
@@ -163,7 +161,6 @@ def photo(code, pcode):
 
 
 @bp.route("/<code>/photos/<pcode>/delete", methods=["POST"])
-@csrf.exempt
 @auditor_required
 def delete_photo(code, pcode):
     a = _job(code)
@@ -177,7 +174,6 @@ def delete_photo(code, pcode):
 
 
 @bp.route("/<code>/submit", methods=["POST"])
-@csrf.exempt
 @auditor_required
 def submit(code):
     """Sign and send: locked from now on (nobody can change what was entered), and the administrators are told."""

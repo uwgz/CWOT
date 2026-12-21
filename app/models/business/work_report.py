@@ -51,6 +51,8 @@ class WorkReportForm(TenantMixin, TimestampMixin, db.Model):
     questions = db.Column(db.JSON, nullable=False, default=list)  # same shape as survey questions
     everyone = db.Column(db.Boolean, nullable=False, default=True)  # everyone except administrators
     is_active = db.Column(db.Boolean, nullable=False, default=True)
+    # made in steps (pop-ups): the next step to do, "who" or "questions"; None once made (it is then on)
+    draft = db.Column(db.String(10))
     created_by_name = db.Column(db.String(160))
 
     people = db.relationship("User", secondary=form_people, lazy="selectin")

@@ -1,13 +1,16 @@
 {% extends "business/base.html" %}
 {% from "_ui.html" import page_head, hint %}
+{% from "_form.html" import modal, modal_head %}
 {% block content %}
 {% include "business/reports/_tabs.html" %}
-{{ page_head('Trackers', 'Tables you fill in yourself, e.g. what each branch made (+) or lost (−) each month. Each column is added up.') }}
+{% call page_head('Trackers', 'Tables you fill in yourself, e.g. what each branch made (+) or lost (−) each month. Each column is added up.') %}
+  <button type="button" class="btn btn-pri" data-open-modal="trackerModal">{{ icon('plus') }}{{ _('New tracker') }}</button>
+{% endcall %}
 
 {# ---- Trackers: tables entered by hand (items × periods, + and −, the total of every column) ---- #}
 <section class="card" id="trackers">
   {% if trackers %}
-  <div class="mb-3 grid gap-2 sm:grid-cols-2 wide:grid-cols-3">
+  <div class="grid gap-2 sm:grid-cols-2 wide:grid-cols-3">
     {% for tr in trackers %}
     <a class="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:border-brand hover:bg-brand-soft"
        href="{{ url_for('reports.tracker', code=tr.code) }}">
@@ -23,11 +26,24 @@
     </a>
     {% endfor %}
   </div>
+  {% else %}
+  <div class="py-8 text-center">
+    <p class="text-sm text-muted">{{ _('No trackers yet.') }}</p>
+    <button type="button" class="btn btn-pri mt-3" data-open-modal="trackerModal">{{ icon('plus') }}{{ _('New tracker') }}</button>
+  </div>
   {% endif %}
-  <form method="post" action="{{ url_for('reports.new_tracker') }}" class="flex flex-wrap items-center gap-2">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input name="title" class="input min-w-0 flex-1 basis-56" maxlength="80" required placeholder="e.g. Branches 2026" aria-label="Tracker name">
-    <button type="submit" class="btn btn-pri">{{ icon('plus') }}New tracker</button>
-  </form>
 </section>
+
+{% call modal('trackerModal', false, action=url_for('reports.new_tracker'), size='narrow', attrs='data-loading="Saving…"') %}
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ modal_head('New tracker', 'A name first: you add the items and the months next.', 'chart', '#0ea5e9') }}
+  <div class="m-body">
+    <label class="flex flex-col gap-[5px]"><span class="text-xs font-semibold text-muted">{{ _('Name') }}</span>
+      <input name="title" class="input" maxlength="80" required placeholder="e.g. Branches 2026" data-autofocus></label>
+  </div>
+  <div class="m-foot">
+    <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+    <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Create') }}</button>
+  </div>
+{% endcall %}
 {% endblock %}

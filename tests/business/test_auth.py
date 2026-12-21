@@ -271,12 +271,7 @@ def test_profile_and_password_pop_ups_answer_json(client, make_user, sign_in):
     page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
     assert 'data-open-modal="profileModal"' in page and 'id="passwordModal"' in page
 
-    zones = client.get("/firm/account/photo", headers=popup).get_json()
-    assert ["Africa/Kigali", zones["zones"][0][1]] == zones["zones"][0] and zones["own"] == ""
-    res = client.post("/firm/account/timezone", data={"timezone": "Mars/Base"}, headers=popup)
-    assert res.status_code == 422 and res.get_json()["error"]
-    res = client.post("/firm/account/timezone", data={"timezone": "Africa/Nairobi"}, headers=popup)
-    assert res.get_json()["ok"] and User.query.one().timezone == "Africa/Nairobi"
+    assert "the business’s, set by an administrator" in page                    # the time zone: read only
     res = client.post("/firm/account/photo", data={}, headers=popup)
     assert res.status_code == 422 and res.get_json()["error"]
 

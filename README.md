@@ -1,19 +1,19 @@
-# CountWell One
+# CountWellOne
 
 **Know where your money goes, in your business and your life.**
 
-CountWell One is a money app built with Flask. It has three parts:
+CountWellOne is a money app built with Flask. It has three parts:
 
 | Part | Who it's for | Address |
 |---|---|---|
 | **CountWell Business** | Shops, wholesalers and small businesses: sales, stock, profit, salaries, team | `/firm/login`, then `/<business>/…` |
 | **CountWell Personal** | One person's own money: accounts, loans, property, savings goal, journal | `/private/login`, then `/<username>/…` |
-| **Platform** | The CountWell One team: businesses, subscriptions, personal accounts | `/altar/…` |
+| **Platform** | The CountWellOne team: businesses, subscriptions, personal accounts | `/altar/…` |
 
 The landing page (`/`), `/about` and the sign-in chooser (`/signin`) are shared by all three.
 
 A CountWell Personal username is made from the email when the platform creates the account: `jean.habimana@gmail.com`
-becomes `/jean.habimana/dashboard`. If it is taken, CountWell One tries other forms of the name (`habimana.jean`,
+becomes `/jean.habimana/dashboard`. If it is taken, CountWellOne tries other forms of the name (`habimana.jean`,
 `jn.habimana`, `jean.hbmn` …), never numbers; the platform can also type one. Personal usernames always have a
 dot and business usernames never do, so the two kinds of address can't be confused. A username in an address gives
 no access: someone else's address opens your own page. 
@@ -129,7 +129,15 @@ $env:DATABASE_URL="postgresql://..."; flask init-db
 DATABASE_URL="postgresql://..." flask init-db
 ```
 
-Run it again after any update that adds tables or columns. It never deletes data. It also widens older 32-bit money columns to 64-bit and works out the weighted average cost of existing stock once.
+The tables are also made by the first visit after a deploy. The app expects an **empty** database: it doesn't convert
+tables made by an older version. If the log says *"The database is from an older version"*, empty it (Neon → SQL
+Editor) and open the site again:
+
+```sql
+DROP SCHEMA public CASCADE; CREATE SCHEMA public;
+```
+
+This deletes everything in that database.
 
 ### 6. Deploy
 
@@ -174,9 +182,9 @@ address, so it stays small and fast (`app/utils/blobstore.py`).
 
 ## Desktop app (Windows)
 
-CountWell One for Windows lives in `desktop/`: a WebView2 window, a React + Fluent UI app, and this server's JSON
+CountWellOne for Windows lives in `desktop/`: a WebView2 window, a React + Fluent UI app, and this server's JSON
 API (`/api/v1`, `app/routes/api/`). It is built in parts — see [desktop/README.md](desktop/README.md). After
-updating the server, run `flask init-db` once (it adds the `api_tokens` table).
+updating the server, open the site once (the first visit makes the `api_tokens` table).
 
 ## Security
 
@@ -190,7 +198,7 @@ updating the server, run `flask init-db` once (it adds the `api_tokens` table).
 | **Limits per computer** | One computer can try at most 30 sign-ins and 30 codes in 10 minutes, ask for 20 password resets an hour, and send 120 public survey forms in 10 minutes. Then it sees "Too many tries" until the period ends. Counted in the database (table `rate_hits`, addresses hashed); `RATE_LIMITS=0` switches it off. |
 | **Password changed → other devices signed out** | Changing a password (Settings, a reset link, or an administrator resetting it) signs that person out everywhere else. |
 | **Same answer, same time** | A wrong username and a wrong password get the same message and take as long, so nobody can find out who has an account. |
-| **Content-Security-Policy** | Enforced: no other site can show CountWell One in a frame, no plugins, forms only post to CountWell One. Watched (report-only): where scripts, styles and pictures come from — what it would block is written to the log as "CSP would block …". |
+| **Content-Security-Policy** | Enforced: no other site can show CountWellOne in a frame, no plugins, forms only post to CountWellOne. Watched (report-only): where scripts, styles and pictures come from — what it would block is written to the log as "CSP would block …". |
 
 ---
 
@@ -290,7 +298,7 @@ added to the cost of goods sold (shrinkage), stock found extra comes in at its a
 ### Logo, contact details and profile pictures
 
 - **Settings** is open to managers and administrators: the logo and the contact details printed on reports. The currency stays for administrators.
-- The logo replaces CountWell One's in the title bar, on the sign-in page (after the business username) and on reports.
+- The logo replaces CountWellOne's in the title bar, on the sign-in page (after the business username) and on reports.
 - Everyone sets a **profile picture** from the menu under their name.
 - Pictures are checked and re-saved with Pillow (logos at most 600 px, PNG; profile pictures 256 × 256, JPEG) and stored in the database, because Vercel keeps no files.
 
@@ -402,7 +410,7 @@ analysis** (`/<business>/ai/<code>`: a new random 10-letter code each time, like
 is saved, the numbers are worked out each time it opens, in a new tab; sign-in protects it, not the code). `--show-ai` prints exactly what Gemini would be sent.
 
 **Gemini is off by default**: Platform → Settings → AI suggests → *Gemini writes the wording*. Off, the pages use
-CountWell One's own sentences and nothing is sent; on, it also needs `AI_SUGGESTS_SEND` and `GEMINI_API_KEY`.
+CountWellOne's own sentences and nothing is sent; on, it also needs `AI_SUGGESTS_SEND` and `GEMINI_API_KEY`.
 
 **Expenses paid ahead** (Finance → Record expense → *Covers (months)*, *First month it covers*): rent paid in December
 for January–April counts 40,000 in each of those months in profit, like equipment's depreciation; cash still goes out
@@ -435,7 +443,7 @@ Fees are in the currency set in Platform → Settings (USD by default), whatever
 
 ## Without internet
 
-CountWell One can be added to a phone's home screen (browser menu → **Add to Home Screen** / **Install app**) and keeps
+CountWellOne can be added to a phone's home screen (browser menu → **Add to Home Screen** / **Install app**) and keeps
 working when the connection drops.
 
 | | Opens offline | Can be recorded offline |
@@ -457,7 +465,7 @@ Files: `public/sw.js` (service worker), `public/static/js/offline.js` (bar, outb
 
 ## Languages
 
-CountWell One is English inside — code, data, database, logs — and English is the default. People can switch the
+CountWellOne is English inside — code, data, database, logs — and English is the default. People can switch the
 pages to **Français** with the globe button (top bar, sign-in pages, landing
 page). Like day / night mode, the choice belongs to the device: it is kept in a cookie (`lang`, one year), signed
 in or not, and stays until it is changed there. Nothing is stored in the database.
@@ -469,11 +477,11 @@ in or not, and stays until it is changed there. Nothing is stored in the databas
 - `python tools/i18n_strings.py --missing fr` lists the texts French doesn't have yet.
 - Every page of the business, personal and platform sides is translated, with the landing page and the messages
   shown after an action. Emails stay in English (the person receiving them may not have chosen a language).
-- Translations were written for CountWell One and should be checked by a native speaker.
+- Translations were written for CountWellOne and should be checked by a native speaker.
 
 ### The pictures on the landing page
 
-The front page (`app/templates/landing.html`, styles in `public/static/css/landing.css`) shows CountWell One only
+The front page (`app/templates/landing.html`, styles in `public/static/css/landing.css`) shows CountWellOne only
 through screenshots of the app itself, in `public/static/img/landing/` as WebP: `d-…` large screens (1600 × 1000),
 `p-…` phones (600 × 1298), `personal-…` CountWell Personal. The sample business in them is One Transport LTD
 (@onetransport). When a page changes, take a new screenshot with the same name and size; the page draws the
@@ -485,7 +493,7 @@ browser, Windows window, MacBook and phone around it.
 
 | Command | What it does |
 |---|---|
-| `flask init-db` | Create missing tables and columns, give older records a transaction number (SAL-…, INC-…), and create the platform administrator (safe to repeat) |
+| `flask init-db` | Create the tables in an empty database and the platform administrator (safe to repeat) |
 | `flask platform-admin --email you@example.com` | Create a platform administrator or reset a password |
 | `flask create-business "Name" --email owner@example.com --currency RWF` | Create a business and its administrator |
 | `flask create-user <business> <username> --name "Full Name" --email them@example.com` | Add a person to a business |

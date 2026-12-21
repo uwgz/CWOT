@@ -35,9 +35,9 @@ def delete_business(business):
         db.session.expunge(obj)       # the rows are gone: don't let this request use (or save) stale copies
 
     for email, first_name in admins:
-        send_email(email, f"CountWell One: {name} has been deleted", tone="danger", title=f"{name} was deleted",
-                   intro=f"Hi {first_name}, the CountWell One platform administrator deleted {name} "
+        send_email(email, f"CountWellOne: {name} has been deleted", tone="danger", title=f"{name} was deleted",
+                   intro=f"Hi {first_name}, the CountWellOne platform administrator deleted {name} "
                          f"(business username {username}) and all its data: sales, stock, money, salaries and "
                          "the team's sign-in accounts. Nobody can sign in to it any more.",
-                   note="If you didn't expect this, reply to this email or contact the CountWell One team.")
+                   note="If you didn't expect this, reply to this email or contact the CountWellOne team.")
     return deleted

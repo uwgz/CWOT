@@ -226,11 +226,11 @@ def inbox():
 
 # What a message or an email to us is about: (subject, first lines of the email, label on the Contact page)
 TOPICS = {
-    "start": ("I want CountWell One for my business",
+    "start": ("I want CountWellOne for my business",
               ["Business name:", "Your name:", "Phone:", "What you sell:", ""], "An account for my business"),
     "personal": ("I want a CountWell Personal account", ["Your name:", "Phone:", ""], "A CountWell Personal account"),
-    "help": ("I need help with CountWell One", ["Business or username:", "What happened:", ""], "Help with CountWell One"),
-    "other": ("A question about CountWell One", [""], "Something else"),
+    "help": ("I need help with CountWellOne", ["Business or username:", "What happened:", ""], "Help with CountWellOne"),
+    "other": ("A question about CountWellOne", [""], "Something else"),
 }
 MESSAGE_LIMIT = 4000
 PLAN_LIMIT = 800
@@ -251,7 +251,7 @@ def first_lines(about, plan=""):
 
 @bp.route("/signup")
 def signup():
-    """"Sign up": CountWell One creates every account, so this says how to ask for one and what happens next.
+    """"Sign up": CountWellOne creates every account, so this says how to ask for one and what happens next.
     ?for=business|personal marks the one the visitor came for (from that sign-in page)."""
     chosen = request.args.get("for") if request.args.get("for") in ("business", "personal") else None
     return render_template("site/signup.html", chosen=chosen, page_title="Sign up",
@@ -296,7 +296,7 @@ def contact():
             subject, _, label = TOPICS[form["about"]]
             result = send_email(inbox(), f"Contact page: {subject}", wait=True,
                        reply_to=form["email"], title="A message from the Contact page",
-                       intro=f"{form['name'][:120]} wrote to CountWell One. Reply to this email to answer them.",
+                       intro=f"{form['name'][:120]} wrote to CountWellOne. Reply to this email to answer them.",
                        rows=[("Name", form["name"][:120]), ("Email", form["email"][:200]), ("About", label)],
                        paragraphs=[form["message"][:MESSAGE_LIMIT]], footer_quote=False)
             if result.get("sent"):
@@ -356,7 +356,7 @@ def ways_to_reach_us():
 
 
 def _pass_on(question, data, translate):
-    """"My question is not here": the question, who asks and how to reach them, emailed to the CountWell One team
+    """"My question is not here": the question, who asks and how to reach them, emailed to the CountWellOne team
     together. Never sent without a name and an email or phone: a question nobody can answer back is no use."""
     from app.utils import ratelimit
     from app.utils.mail import send_email
@@ -375,14 +375,14 @@ def _pass_on(question, data, translate):
                                                               "number, so that we can answer you.")}), 400
     ratelimit.check("chat_mail")
     send_email(inbox(), f"Flora: a question from {name}", reply_to=contact if is_email else None,
-               title="A question for the CountWell One team",
+               title="A question for the CountWellOne team",
                intro=f"{name} asked Flora (the chat on the website) a question she doesn't answer. They were told we "
                      f"answer within 24 hours, by {'email' if is_email else 'phone'}."
                      + (" Reply to this email to answer them." if is_email else ""),
                rows=[("Question", question), ("Name", name), ("Email" if is_email else "Phone", contact)],
                footer_quote=False)
     return jsonify({"passed_on": True, "answer": translate(
-        "Thank you, {name}. Your question is with the CountWell One team: we will answer you at {contact} within "
+        "Thank you, {name}. Your question is with the CountWellOne team: we will answer you at {contact} within "
         "24 hours.", name=name.split()[0], contact=contact)})
 
 
@@ -419,7 +419,7 @@ def chat():
     if data.get("ai"):                                     # typed freely: the AI when it can, else as before
         return _ai_answer(question, data, helper, translate, lang)
     if helper.is_greeting(question):
-        return jsonify({"answer": translate("Hello, I am Flora! Ask me about CountWell One: prices, the Windows app, working without "
+        return jsonify({"answer": translate("Hello, I am Flora! Ask me about CountWellOne: prices, the Windows app, working without "
                                             "internet, branches, your team …")})
     # "Something else": always passed on, never a guessed answer
     if data.get("pass_on"):
@@ -433,7 +433,7 @@ def chat():
                      "phone and the Contact page, and asked to leave their email for the answer.",
                rows=[("Question", question)], footer_quote=False)
     return jsonify({"passed_on": True, "answer": translate("I don't know that one yet, so I have sent your question to the "
-                                                           "CountWell One team. Leave your email here for the answer, "
+                                                           "CountWellOne team. Leave your email here for the answer, "
                                                            "or reach us directly:"),
                     "reach": ways_to_reach_us()})
 
@@ -494,22 +494,22 @@ def _ai_answer(question, data, helper, translate, lang):
                                    "contact": url_for("site.contact", about="other")}[key], link_label=translate(label))
             return jsonify(reply)
         return jsonify({"ask_who": True, "answer": translate("I'm not sure about that one, so I will pass it to the "
-                                                             "CountWell One team.")})
+                                                             "CountWellOne team.")})
     if helper.is_greeting(question):
-        return jsonify({"answer": translate("Hello! Ask me anything about CountWell One: prices, the Windows app, "
+        return jsonify({"answer": translate("Hello! Ask me anything about CountWellOne: prices, the Windows app, "
                                             "working without internet, branches, your team …")})
     known = helper.answer(question, translate=translate)
     if known is not None:
         return jsonify({"answer": known.text, "link": known.link, "link_label": known.link_label})
     return jsonify({"ask_who": True, "answer": translate("I don't know that one yet, so I will pass it to the "
-                                                         "CountWell One team.")})
+                                                         "CountWellOne team.")})
 
 
 # Flora's own words on the page (js/site-chat.js), in English; translated for the page (app/translations)
 FLORA_WORDS = {
     "thanks_see": "Thanks. Do you want to see what I can help you with?",
     "here_list": "Here is the list:",
-    "hello_account": "Hello, I am Flora, the CountWell One assistant. Let us ask for your account.",
+    "hello_account": "Hello, I am Flora, the CountWellOne assistant. Let us ask for your account.",
     "bye": "Thank you for coming. If you need me later, I am here.", "see_help": "See what you can help me with",
     "create": "Help me create an account", "more": "More questions", "other": "My question is not here",
     "back": "Back to the questions", "again": "Anything else?", "others": "See the other questions",
@@ -520,13 +520,13 @@ FLORA_WORDS = {
     "check": "Here is what I will send. Is everything right?", "send_it": "Yes, send it",
     "start_again": "No, start again", "starting_again": "No problem. Let's start again.",
     "sending": "Sending…", "chosen_by_us": "(we choose)",
-    "ask_other": "Type your question, and I will pass it to the CountWell One team.",
+    "ask_other": "Type your question, and I will pass it to the CountWellOne team.",
     "ask_anything": "Ask me anything…", "ask_ai": "Ask me anything",
-    "ask_ai_intro": "Of course. Type your question about CountWell One.",
+    "ask_ai_intro": "Of course. Type your question about CountWellOne.",
     "your_email": "Your email", "no_thanks": "No, thank you",
     "who_asks": "Thank you. So that we can answer you: what is your name?", "your_name": "Your name",
     "not_sent": "No problem: your question was not sent. Ask me something else, or write to us on the Contact page.",
-    "ask_other_who": "Thank you. I will pass your question to the CountWell One team. So that we can answer "
+    "ask_other_who": "Thank you. I will pass your question to the CountWellOne team. So that we can answer "
                      "you: what is your name?",
     "reach_you": "And your email or phone number, {name}? We will answer you there.",
     "email_or_phone": "Email or phone number", "bad_name": "Please write your name, like Jean Habimana.",
@@ -567,7 +567,7 @@ def flora_for_the_page():
         "accounts_by_lang": {lang: {kind: account_questions_for_the_page(kind, lambda t, _l=lang: translate(t, _l))
                                     for kind, _ in ACCOUNT_KINDS} for lang in LANGUAGES},
         # the first words, before a language is chosen: in both (\n between them)
-        "hello": "Bonjour, I am Flora, the CountWell One AI assistant. Please choose a language of your choice.",
+        "hello": "Bonjour, I am Flora, the CountWellOne AI assistant. Please choose a language of your choice.",
         "languages": [["en", "English"], ["fr", "French"]],
     }
 
@@ -598,9 +598,9 @@ def _send_code(pending):
                    sends=pending.get("sends", 0) + 1)
     session[PENDING] = pending
     # wait=True: sent now and the real answer from the mail server (a wrong address or a mail problem is said in the chat)
-    return send_email(pending["email"], translate("Your CountWell One code: {code}", code=code), wait=True, tone="security",
+    return send_email(pending["email"], translate("Your CountWellOne code: {code}", code=code), wait=True, tone="security",
                title=translate("Confirm your email"),
-               intro=translate("You asked Flora, on the CountWell One website, for an account. Type this code in the chat "
+               intro=translate("You asked Flora, on the CountWellOne website, for an account. Type this code in the chat "
                                "to confirm that this email is yours:"),
                rows=[(translate("Code"), code, True)],
                note=translate("It works for {minutes} minutes. Didn't ask for an account? Ignore this email: nothing "
@@ -706,5 +706,5 @@ def _send_account_request(kind, clean):
                      "Create it in the platform, then reply to this email. They were told to expect an answer within 24 hours.",
                rows=rows, button=("Open the platform", url_for("platform.index")), footer_quote=False)
     return translate(
-        "Thank you, {name}. Your email is confirmed and your details are with the CountWell One team. Please allow up "
+        "Thank you, {name}. Your email is confirmed and your details are with the CountWellOne team. Please allow up "
         "to 24 hours: we will email you at {email} with what comes next.", name=who, email=email)

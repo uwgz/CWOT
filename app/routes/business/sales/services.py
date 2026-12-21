@@ -1,7 +1,6 @@
 """Sales rules: a sale takes items out of stock (fewest location first, one movement per location) and records
 the income, in one transaction. The caller commits."""
 from collections import OrderedDict
-from datetime import date
 
 from sqlalchemy import func
 
@@ -11,8 +10,10 @@ from app.routes.business.stock import locations
 from app.routes.business.stock.costing import cost_new, recost
 from app.utils import taxes
 from app.utils.money import fmt
+from app.utils.locks import lock_all, locked
 from app.utils.tenant import for_business
 from app.utils import money
+from app.utils.timezones import business_today
 
 
 WALK_IN = "walk-in customer"
@@ -33,7 +34,7 @@ def check_payment(total, received, later=0, customer=""):
     if pending < 0:
         raise SaleError("That is more than the order's total.", "paid_now")
     if pending and is_walk_in(customer):
-        raise SaleError("A walk-in customer pays at once. Tick Paid, or write the customer's name.", "customer")
+        raise SaleError("A walk-in customer pays in full. To pay later, choose a known customer.", "customer")
     return received
 
 
@@ -95,8 +96,15 @@ def _check_lines(lines):
 
 
 def _lock_products(business_id, ids):
-    """Lock the products so two cashiers can't sell the same last item at once (PostgreSQL)."""
-    return {p.id: p for p in for_business(Product, business_id).filter(Product.id.in_(list(ids))).with_for_update().all()}
+    """Lock the products so two cashiers can't sell the same last item at once (utils/locks.py)."""
+    return lock_all(Product, business_id, ids)
+
+
+def lock_sale(sale):
+    """The order locked and up to date, before it changes or is paid (two people at once wait in turn)."""
+    if locked(sale) is None:
+        raise SaleError("Someone just deleted this order. Refresh the page.")
+    return sale
 
 
 def _check_stock(needed, products):
@@ -108,11 +116,23 @@ def _check_stock(needed, products):
             raise SaleError(f"Only {product.quantity:,} of {product.name} left in stock.")
 
 
+def _order_total(user, lines, products):
+    """What the customer pays: the lines as typed, plus their tax when it is added on top (utils/taxes.py)."""
+    plain = sum(line["quantity"] * line["unit_price"] for line in lines)
+    company = user.business.company
+    if not taxes.adds_tax(company):
+        return plain
+    rates = for_business(TaxRate, company.id).all()
+    return sum(taxes.line_total(line["quantity"] * line["unit_price"],
+                                taxes.rate_for(company, products[line["product_id"]], rates), True) for line in lines)
+
+
 def _add_lines(user, sale, lines, needed, products, quick=True):
     """Put the items on the sale and take them out of stock, fewest location first. Returns (products now below
     minimum, {product name: [(location, quantity)]})."""
     business = user.business.company          # tax: the company's, for all its branches
     rates = for_business(TaxRate, business.id).all() if business.vat_registered else []
+    added = taxes.adds_tax(business)
     for line in lines:
         product = products[line["product_id"]]
         item = SaleItem(
@@ -120,7 +140,7 @@ def _add_lines(user, sale, lines, needed, products, quick=True):
             quantity=line["quantity"], unit_price=line["unit_price"], line_total=line["quantity"] * line["unit_price"],
             list_price=product.selling_price,          # the price in Stock now: above or below it shows on Sales
         )
-        taxes.apply(item, taxes.rate_for(business, product, rates))   # the tax inside the price, kept as it is today
+        taxes.apply(item, taxes.rate_for(business, product, rates), added)   # the tax of today, inside or on top
         sale.items.append(item)
     now_low, picks, new_moves = [], {}, {}
     for product_id, qty in needed.items():
@@ -163,7 +183,7 @@ def record_sale(user, *, customer, sold_on, notes, lines, paid_now=None):
     needed = _check_lines(lines)
     products = _lock_products(user.business_id, needed)
     _check_stock(needed, products)
-    total = sum(line["quantity"] * line["unit_price"] for line in lines)
+    total = _order_total(user, lines, products)
     received = check_payment(total, paid_now, customer=customer)
 
     sale = Sale(
@@ -235,13 +255,15 @@ def _no_returns(sale):
 
 def update_sale(user, sale, *, customer, sold_on, notes, lines, paid_now=None):
     """Administrators fix a sale: items go back to stock, then the new items come out. Income follows."""
+    lock_sale(sale)
     _no_returns(sale)
     needed = _check_lines(lines)
     later = sum(p.amount for p in sale_payments(sale))
-    received = check_payment(sum(line["quantity"] * line["unit_price"] for line in lines), paid_now, later,
-                             customer=customer)
     old_ids = {i.product_id for i in sale.items if i.product_id}
     products = _lock_products(user.business_id, set(needed) | old_ids)
+    if any(pid not in products for pid in needed):
+        raise SaleError("A product in this order no longer exists. Refresh the page and try again.")
+    received = check_payment(_order_total(user, lines, products), paid_now, later, customer=customer)
     _put_back(sale, products)
     db.session.flush()
     _check_stock(needed, products)
@@ -251,8 +273,8 @@ def update_sale(user, sale, *, customer, sold_on, notes, lines, paid_now=None):
     sale.customer_name = " ".join(customer.split())
     sale.sold_on = sold_on
     sale.notes = notes
-    sale.total = sum(line["quantity"] * line["unit_price"] for line in lines)
     now_low, picks = _add_lines(user, sale, lines, needed, products, quick=False)
+    sale.total = sum(i.line_total for i in sale.items)
     for product_id in old_ids - set(needed):        # products taken off the sale: their stock is back
         if product_id in products:
             recost(products[product_id])
@@ -276,11 +298,12 @@ def sale_payments(sale):
 
 def record_payment(user, sale, *, amount, paid_on, note=None):
     """The customer pays (part of) what was pending. Cash comes in; profit doesn't change (the sale counted)."""
+    lock_sale(sale)                               # two payments at once: the second sees the first
     if amount <= 0:
         raise SaleError("Enter the amount received.", "amount")
     if amount > sale.pending:
         raise SaleError(f"Only {fmt(sale.pending, user.business.currency, True)} is still to be paid.", "amount")
-    if paid_on > date.today():
+    if paid_on > business_today():
         raise SaleError("The date can't be in the future.", "paid_on")
     if paid_on < sale.sold_on:
         raise SaleError("The payment can't be before the order.", "paid_on")
@@ -295,6 +318,7 @@ def record_payment(user, sale, *, amount, paid_on, note=None):
 
 
 def delete_payment(sale, tx):
+    lock_sale(sale)
     sale.paid_amount = max(0, sale.paid - tx.amount)
     db.session.delete(tx)
 
@@ -312,6 +336,7 @@ def delete_sale(user, sale):
     once, the returns and their refunds are removed from Finance (the route asks for the password first)."""
     from app.models import StockReturn
 
+    lock_sale(sale)
     ids = {i.product_id for i in sale.items if i.product_id}
     products = _lock_products(user.business_id, ids)
     _put_back(sale, products)

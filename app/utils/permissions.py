@@ -24,6 +24,20 @@ def personal_login_required(view):
     return wrapped
 
 
+def business_login_required(view):
+    """Route decorator: signed in to a business, any role (auditors too). A personal user goes to their own pages."""
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        if not current_user.is_authenticated:
+            return current_app.login_manager.unauthorized()
+        if getattr(current_user, "kind", "") != "business":
+            if is_personal_user():
+                return redirect(url_for("personal.dashboard.index"))
+            abort(404)
+        return view(*args, **kwargs)
+    return wrapped
+
+
 def require_role(minimum):
     """Route decorator: signed in with at least this role."""
 

@@ -198,7 +198,7 @@ def test_money_out_is_recorded_once_the_person_confirms(sides, person):
     db.session.commit()
     deliver_pending(db.session.get(PersonalUser, person.id))
     mail = next(m for m in current_app.extensions["mail_outbox"] if "is sending you" in m["subject"])
-    assert mail["subject"].startswith("Kigali Retail is sending you") and "Sent by Kigali Retail through CountWell One" in mail["text"]
+    assert mail["subject"].startswith("Kigali Retail is sending you") and "Sent by Kigali Retail through CountWellOne" in mail["text"]
     biz.post(FINANCE + "owners/send", data={"owner": link.code, "amount": "5000", "kind": "profit", "note": "  "})
     assert OwnerTransfer.query.count() == 1                                  # a note is required
     cash = PersonalAccount.query.filter_by(user_id=person.id, name="Cash in hand").one()

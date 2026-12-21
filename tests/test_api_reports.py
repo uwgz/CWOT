@@ -52,13 +52,15 @@ def test_staff_send_a_work_report_and_the_admin_reads_it(client, make_user):
     assert page["admin"] and page["reports"][0]["code"] == report.code
     builder = get(client, f"/work-reports/builder/{daily['code']}", admin).get_json()
     assert builder["questions"] and builder["staff"][0]["name"] == "Aline Uwase"
-    res = post(client, f"/web/work-reports/{daily['code']}/edit", admin, {
-        "title": "Daily report", "frequency": "daily", "days": [0, 1, 2], "who": "everyone",
+    res = post(client, f"/web/work-reports/{daily['code']}/step/questions", admin, {
         "questions": '[{"id": "d1", "kind": "text", "label": "How was the day?", "required": true}]'})
     assert res.get_json()["ok"], res.get_json()
-    res = post(client, "/web/work-reports/new", admin, {"title": "", "frequency": "daily", "days": [0], "who": "everyone",
-                                                        "questions": "[]"})
+    res = post(client, "/web/work-reports/new", admin, {"title": "", "frequency": "daily", "days": [0]})
     assert res.status_code == 422 and res.get_json()["errors"]["error"]
+    res = post(client, "/web/work-reports/new", admin, {"title": "Stock room", "frequency": "daily", "days": [0]}).get_json()
+    code = res["location"].split("next=")[1]
+    draft = next(f for f in get(client, "/work-reports", admin).get_json()["forms"] if f["code"] == code)
+    assert draft["draft"] and [s["key"] for s in draft["steps"] if not s["done"]] == ["who", "questions"]
     assert post(client, f"/web/work-reports/r/{report.code}/delete", admin, {}).get_json()["ok"]
     assert WorkReport.query.count() == 0
     assert post(client, f"/web/work-reports/{daily['code']}/active", admin, {}).get_json()["ok"]

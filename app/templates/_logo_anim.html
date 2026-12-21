@@ -1,6 +1,6 @@
 {# The animated logo (sign-in pages): the check flies into the C, spins into place, rests, repeats. CSS only;
    reduced motion gets the still logo. #}
-{% macro logo_anim(size="size-10", href="", label="CountWell One") -%}
+{% macro logo_anim(size="size-10", href="", label="CountWellOne") -%}
 <a href="{{ href or url_for('home') }}" class="cw-anim group inline-block rounded-[11px] {{ size }}" aria-label="{{ _(label) }}" data-tip="{{ _(label) }}">
   <svg viewBox="0 0 32 32" class="block size-full overflow-visible" role="img" aria-hidden="true">
     <defs>

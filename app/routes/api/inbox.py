@@ -235,11 +235,10 @@ def notifications_delete_read():
 
 @bp.route("/profile")
 def profile():
-    from app.utils.timezones import choices, name_for
+    from app.utils.timezones import name_for
 
     me = current_user._get_current_object()
-    return {"timezone": me.timezone or "", "zone_now": name_for(me), "zones": [{"name": n, "label": label} for n, label in choices()],
-            "business_zone": me.business.timezone or "Africa/Kigali", "photo": bool(me.photo_version)}
+    return {"zone_now": name_for(me), "photo": bool(me.photo_version)}     # (the business's time zone: read only)
 
 
 # ================================================================ Notes for one page ("How this works")

@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from io import BytesIO
 
 from app.extensions import db
-from app.models import Business, Employee, Notification, Role, User, WorkReport, WorkReportFile, WorkReportForm
+from app.models import Business, Notification, Role, WorkReport, WorkReportFile, WorkReportForm
 from app.models.business.work_report import period_label, period_of
 from app.routes.business.workreports.services import ensure_defaults, send_reminders
 
@@ -116,14 +116,19 @@ def test_the_administrator_writes_a_report_for_chosen_people(client, make_user, 
     sign_in()
     questions = [{"id": "q1", "kind": "number", "label": "Customers served", "required": True},
                  {"id": "q2", "kind": "choice", "label": "Weather", "required": False, "options": ["Sunny", "Rainy"]}]
-    data = {"title": "Market visit", "frequency": "weekly", "days": ["2", "4"], "who": "chosen", "people": [str(kevin.id), str(admin.id)],
-            "questions": json.dumps(questions)}
-    assert client.post(URL + "new", data=data).status_code == 302
+    res = client.post(URL + "new", data={"title": "Market visit", "frequency": "weekly", "days": ["2", "4"]})   # step 1
     form = WorkReportForm.query.filter_by(title="Market visit").one()
-    assert form.days == [2] and [p.id for p in form.people] == [kevin.id]       # weekly: one day; never an administrator
-
-    bad = client.post(URL + "new", data=dict(data, title="X", people=[]))
+    assert res.headers["Location"].endswith(f"?next={form.code}") and form.draft == "who" and not form.is_active
+    page = client.get(URL + f"?next={form.code}").get_data(as_text=True)
+    assert "Not finished" in page and '"step": "who"' in page                       # step 2 opens by itself
+    bad = client.post(URL + f"{form.code}/step/who", data={"who": "chosen", "people": []})
     assert bad.status_code == 422 and b"Choose who fills" in bad.data
+    client.post(URL + f"{form.code}/step/who", data={"who": "chosen", "people": [str(kevin.id), str(admin.id)]})
+    assert client.post(URL + form.code + "/active").headers["Location"].endswith(f"?next={form.code}")  # a draft stays off
+    res = client.post(URL + f"{form.code}/step/questions", data={"questions": json.dumps(questions)})       # the last step
+    form = db.session.get(WorkReportForm, form.id)
+    assert res.headers["Location"].endswith(URL) and form.draft is None and form.is_active
+    assert form.days == [2] and [p.id for p in form.people] == [kevin.id]       # weekly: one day; never an administrator
 
     client.post(URL + form.code + "/active")
     assert db.session.get(WorkReportForm, form.id).is_active is False
@@ -135,14 +140,14 @@ def test_staff_cant_change_the_reports(client, make_user, sign_in):
     admin, staff = setup(make_user, role=Role.MANAGER)
     sign_in(username="aline.u")
     client.get(URL)
-    assert client.get(URL + "new").status_code == 403
+    assert client.post(URL + "new", data={"title": "X", "frequency": "daily", "days": ["0"]}).status_code == 403
     assert client.post(URL + daily(staff.business_id).code + "/delete").status_code == 403
 
 
-def test_reminders_at_10_pm_in_each_persons_time_zone(app, make_user):
+def test_reminders_at_10_pm_in_the_business_time_zone(app, make_user):
     admin, staff = setup(make_user)
-    london = make_user(username="eric.n", role=Role.STAFF, name="Eric N", email="eric@example.com")
-    london.timezone = "Europe/London"
+    london = make_user(business="One Transport", username="eric.n", role=Role.STAFF, name="Eric N", email="eric@example.com")
+    london.business.timezone = "Europe/London"                               # (its administrator set it)
     db.session.commit()
 
     at = datetime(2026, 11, 16, 20, 30, tzinfo=timezone.utc)                 # 22:30 in Kigali, 20:30 in London
@@ -168,23 +173,39 @@ def test_no_reminder_once_the_report_is_sent(app, make_user):
     assert send_reminders(datetime(2026, 11, 16, 20, 30, tzinfo=timezone.utc)) == 0
 
 
-def test_time_zones_are_set_by_the_person_or_their_manager(client, make_user, sign_in):
-    admin, staff = setup(make_user)
+def test_only_an_administrator_sets_the_time_zone_one_for_the_whole_business(client, make_user, sign_in):
+    admin, staff = setup(make_user, role=Role.MANAGER)
     sign_in(username="aline.u")
-    client.post("/firm/account/timezone", data={"timezone": "Africa/Nairobi"})
-    assert db.session.get(User, staff.id).timezone == "Africa/Nairobi"
-    assert client.post("/firm/account/timezone", data={"timezone": "Mars/Base"}).status_code == 422
+    assert client.post("/firm/account/timezone", data={"timezone": "Africa/Nairobi"}).status_code == 404   # (gone)
+    assert client.post("/kigaliretail/employees/aline.u/timezone", data={"timezone": "Europe/Paris"}).status_code == 404
+    assert client.post("/kigaliretail/settings/timezone", data={"timezone": "Africa/Kampala"}).status_code == 403
+    page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
+    assert "isn’t set yet" in page and "Use it" not in page                  # told, can't set it
     client.post("/firm/logout")
 
-    db.session.add(Employee(business_id=staff.business_id, user_id=staff.id, first_name="Aline", last_name="Uwase", job_title="Cashier", salary=1))
-    db.session.commit()
     sign_in()
-    client.post("/kigaliretail/employees/aline.u/timezone", data={"timezone": "Europe/Paris"})
-    assert db.session.get(User, staff.id).timezone == "Europe/Paris"
-    client.post("/kigaliretail/employees/aline.u/timezone", data={"timezone": ""})
-    assert db.session.get(User, staff.id).timezone is None
+    page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
+    assert "Set your business’s time zone" in page and "Use it" in page
+    assert client.post("/kigaliretail/settings/timezone", data={"timezone": "Mars/Base"}).status_code == 302
+    assert db.session.get(Business, staff.business_id).timezone is None
     client.post("/kigaliretail/settings/timezone", data={"timezone": "Africa/Kampala"})
     assert db.session.get(Business, staff.business_id).timezone == "Africa/Kampala"
+    assert "Set your business’s time zone" not in client.get("/kigaliretail/dashboard/").get_data(as_text=True)
+
+
+def test_records_are_dated_in_the_business_time_zone(app, make_user):
+    """1 AM on 20 Dec in Kigali is still 19 Dec in UTC: the business's day is the 20th."""
+    from app.utils.timezones import business_today
+
+    admin = make_user()
+    late = datetime(2026, 12, 19, 23, 30, tzinfo=timezone.utc)
+    admin.business.timezone = "Africa/Kigali"
+    assert business_today(admin.business, now=late).isoformat() == "2026-12-20"
+    admin.business.timezone = "America/Edmonton"
+    assert business_today(admin.business, now=late).isoformat() == "2026-12-19"
+    with app.test_request_context(headers={"X-CW-TZ": "Asia/Tokyo"}):        # not set: the browser's / computer's
+        admin.business.timezone = None
+        assert business_today(admin.business, now=late).isoformat() == "2026-12-20"
 
 
 def test_one_reports_item_in_the_sidebar(client, make_user, sign_in):

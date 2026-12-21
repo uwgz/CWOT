@@ -18,6 +18,7 @@ from app.utils.periods import DAY_PERIODS
 from app.utils.permissions import require_role
 from app.utils.refs import product_or_404
 from app.utils.tenant import scoped
+from app.utils.timezones import business_today
 
 PAGE_ROLE = Role.MANAGER     # who sees the page (and makes: the same people who buy stock)
 RECIPE_ROLE = Role.MANAGER   # who writes and removes recipes
@@ -29,6 +30,12 @@ DELETE_ROLE = Role.ADMIN     # who deletes a cancelled run from the list
 def _on():
     if not making.enabled(current_user.business):
         abort(404)
+
+
+def _types():
+    from app.routes.business.stock.types import all_types
+
+    return all_types(current_user.business.company.id)
 
 
 def _page(open_modal=None, error=None, draft=None, status=200, step=None):
@@ -43,10 +50,11 @@ def _page(open_modal=None, error=None, draft=None, status=200, step=None):
         recipe_products={r.product_id for r in recipes},
         used_recipes={r.id for r in recipes if making.used(r)},         # locked: they made something
         made_products=[p for p in products if p.made],      # Remake a product: only those made here, never bought
+        product_types=_types(),
         can_recipe=current_user.has_role(RECIPE_ROLE), can_make=current_user.has_role(MAKE_ROLE),
         can_cancel=current_user.has_role(CANCEL_ROLE),
         is_admin=current_user.has_role(DELETE_ROLE),
-        open_modal=open_modal, making_error=error, making_draft=draft, today_iso=date.today().isoformat(),
+        open_modal=open_modal, making_error=error, making_draft=draft, today_iso=business_today().isoformat(),
         # Make, step by step: each recipe's run in progress (how many steps are done), and the one open now
         drafts={d.recipe_id: d for d in make_steps.drafts(current_user.business_id)},
         step_names=make_steps.STEPS, cost_kinds=make_steps.COST_KINDS, asked_kinds=make_steps.ASKED_KINDS,
@@ -133,13 +141,22 @@ def save_recipe():
     recipe = _recipe_of(ref) if ref else None
     draft = {"recipe": ref, "mode": request.form.get("mode") or "new", "product_id": request.form.get("product_id") or "",
              "name": request.form.get("name") or "", "makes": request.form.get("makes") or "",
-             "note": request.form.get("note") or "", "lines": [{"product_id": p, "quantity": q} for p, q in _lines()]}
+             "note": request.form.get("note") or "", "lines": [{"product_id": p, "quantity": q} for p, q in _lines()],
+             "product_type": request.form.get("product_type") or ""}
     if not draft["note"].strip() and not request.environ.get("cw.bridged"):   # the website asks for a note (the app: not)
         return _page("recipeModal", "Write a note: how it is made, e.g. bake 35 minutes at 200°.", draft, 422)
+    ptype = None
+    if recipe is None and draft["mode"] != "remake":      # a new product: its type (required; it decides the tax)
+        from app.routes.business.stock import types
+        ptype, type_error = types.choose(current_user.business.company, draft["product_type"])
+        if type_error:
+            db.session.rollback()
+            return _page("recipeModal", type_error, draft, 422)
     try:
         recipe = making.save_recipe(
             current_user, recipe=recipe, product_id=draft["product_id"] if draft["mode"] == "remake" else None,
-            new_name=draft["name"] if draft["mode"] != "remake" else None, makes=_number("makes"), lines=_lines(), note=draft["note"])
+            new_name=draft["name"] if draft["mode"] != "remake" else None, makes=_number("makes"), lines=_lines(), note=draft["note"],
+            ptype=ptype)
     except making.MakeError as exc:
         db.session.rollback()
         return _page("recipeModal", str(exc), draft, 422)
@@ -192,7 +209,7 @@ def make_step(ref, step):
             make_steps.save_costs(draft, costs)
         elif step == 3:
             try:
-                occurred_on = date.fromisoformat(request.form.get("occurred_on") or "") if request.form.get("occurred_on") else date.today()
+                occurred_on = date.fromisoformat(request.form.get("occurred_on") or "") if request.form.get("occurred_on") else business_today()
             except ValueError:
                 raise making.MakeError("Pick a date.", "occurred_on")
             make_steps.save_results(draft, made=_number("made"), spoiled=_number("spoiled", 0), occurred_on=occurred_on)

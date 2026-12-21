@@ -25,3 +25,18 @@ class TaxRate(TenantMixin, TimestampMixin, db.Model):
         """'B · VAT 18%' / 'A · Exempt'."""
         text = self.name if self.rate_bp is None or self.name.lower() in ("exempt",) else f"{self.name} {self.rate}"
         return f"{self.code} · {text}" if self.code else text
+
+
+class ProductType(TenantMixin, TimestampMixin, db.Model):
+    """What kind of product it is (the company's own list, Settings → Receipts and tax), e.g. "Fresh vegetables",
+    "Medicines": every product has one. A tax-exempt type sells without VAT; the others with the default VAT, inside
+    the price. (An EBM/RRA connection could fill the ticks one day; until then the administrator sets them.)"""
+
+    __tablename__ = "product_types"
+    __table_args__ = (db.UniqueConstraint("business_id", "name"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    name = db.Column(db.String(60), nullable=False)
+    tax_exempt = db.Column(db.Boolean, nullable=False, default=False)
+    note = db.Column(db.String(160))                                # e.g. the law it comes from
+    position = db.Column(db.Integer, nullable=False, default=0)

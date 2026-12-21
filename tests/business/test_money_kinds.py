@@ -1,9 +1,7 @@
 """Stock and property bought are not expenses (app/models/business/finance.py): each has its own type in Finance,
 counts in cash flow (money out) but never as a running cost."""
-from datetime import date
 
-from app.extensions import db
-from app.models import RentalItem, Transaction
+from app.models import Transaction
 from app.routes.business.finance.capacity import loss_capacity
 from app.routes.business.finance.profit import profit_summary
 from app.routes.business.finance.rules import classify

@@ -10,6 +10,7 @@ from app.insights import service
 from app.routes.personal.insights import bp
 from app.utils import features, ratelimit
 from app.utils.permissions import personal_login_required
+from app.utils.timezones import personal_today
 
 
 def _back():
@@ -76,7 +77,7 @@ def target():
         except ValueError:
             flash("That date isn't valid.")
             return _back()
-        if when <= date.today():
+        if when <= personal_today():
             flash("Pick a date after today.")
             return _back()
         g.target_date = when

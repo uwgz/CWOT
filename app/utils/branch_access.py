@@ -60,7 +60,7 @@ def row_in(user, branch):
         account = user.account
         row = User(business_id=branch.id, username=account.username, full_name=account.full_name, email=account.email,
                    phone=account.phone, role=Role.ADMIN, person_id=account.id, password_hash=account.password_hash,
-                   must_change_password=False, timezone=account.timezone, photo_version=account.photo_version)
+                   must_change_password=False, photo_version=account.photo_version)
         db.session.add(row)
         db.session.flush()
         copy_photo(account, [row])
@@ -100,7 +100,7 @@ def sync_person(user, photo=False):
     """After a change to the profile: the same name, email, phone and time zone (and photo) on every row."""
     rows = [r for r in user.rows() if r.id != user.id]
     for r in rows:
-        r.full_name, r.email, r.phone, r.timezone = user.full_name, user.email, user.phone, user.timezone
+        r.full_name, r.email, r.phone = user.full_name, user.email, user.phone
         r.must_change_password = user.must_change_password if r.person_id is None else False
     if photo:
         db.session.flush()
@@ -128,7 +128,7 @@ def link(account, branch, role):
         return existing
     row = User(business_id=branch.id, username=account.username, full_name=account.full_name, email=account.email,
                phone=account.phone, role=role, person_id=account.id, password_hash=account.password_hash,
-               must_change_password=False, timezone=account.timezone, photo_version=account.photo_version)
+               must_change_password=False, photo_version=account.photo_version)
     db.session.add(row)
     db.session.flush()
     copy_photo(account, [row])

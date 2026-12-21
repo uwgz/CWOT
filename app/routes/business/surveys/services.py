@@ -113,27 +113,52 @@ def _unique_token():
     raise SurveyError("Could not make a link. Try again.")
 
 
-def create(user, title, intro, questions):
-    title = (title or "").strip()[:120]
+# A survey is made in steps (pop-ups on the Surveys page): 1 the title and the message (the survey is then a draft:
+# its link takes no answers), 2 the questions, 3 open it and share the link.
+STEPS = (("details", "Title and message"), ("questions", "Questions"), ("share", "Open and share"))
+
+
+def steps(survey):
+    """[{key, n, label, done}]: a draft's steps (all done once it is open)."""
+    done = {"details": True, "questions": bool(survey.questions), "share": not survey.draft}
+    return [{"key": k, "n": n, "label": label, "done": done[k]} for n, (k, label) in enumerate(STEPS, 1)]
+
+
+def next_step(survey):
+    return next((s for s in steps(survey) if not s["done"]), None)
+
+
+def _details(title, intro):
+    title = " ".join((title or "").split())[:120]
     if not title:
         raise SurveyError("Give the survey a title.")
     if not (intro or "").strip():
         raise SurveyError("Write a message to the people answering: what the survey is for and how to answer.")
-    survey = Survey(business_id=user.business_id, title=title, intro=(intro or "").strip()[:600] or None,
-                    questions=clean_questions(questions), token=_unique_token(), created_by_name=user.full_name)
+    return title, (intro or "").strip()[:600]
+
+
+def start(user, title, intro):
+    """Step 1: a draft survey (closed, no questions yet)."""
+    title, intro = _details(title, intro)
+    survey = Survey(business_id=user.business_id, title=title, intro=intro, questions=[], token=_unique_token(),
+                    created_by_name=user.full_name, is_open=False, draft=True)
     db.session.add(survey)
     return survey
 
 
-def update(survey, title, intro, questions):
-    title = (title or "").strip()[:120]
-    if not title:
-        raise SurveyError("Give the survey a title.")
-    if not (intro or "").strip():
-        raise SurveyError("Write a message to the people answering: what the survey is for and how to answer.")
-    survey.title = title
-    survey.intro = (intro or "").strip()[:600] or None
+def save_details(survey, title, intro):
+    survey.title, survey.intro = _details(title, intro)
+
+
+def save_questions(survey, questions):
     survey.questions = clean_questions(questions)     # a new list, so the JSON column is saved
+
+
+def publish(survey):
+    """Step 3: the link takes answers."""
+    if not survey.questions:
+        raise SurveyError("Add the questions first (step 2).")
+    survey.draft, survey.is_open = False, True
 
 
 def new_link(survey):
@@ -383,7 +408,7 @@ def excel(survey, responses, business_name=""):
             widths(ws)
 
     wb.properties.title = survey.title
-    wb.properties.creator = business_name or "CountWell One"
+    wb.properties.creator = business_name or "CountWellOne"
     buf = BytesIO()
     wb.save(buf)
     buf.seek(0)

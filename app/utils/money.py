@@ -113,12 +113,15 @@ def short(minor, currency):
 # every division of money rounds half up, in whole smallest units, with integer arithmetic
 
 def divide_rounding_half_up(total, count):
-    """total ÷ count in whole smallest units, halves up: 35,800 ÷ 192 = 186; 0 when there is nothing to divide by.
+    """total ÷ count in whole smallest units, halves up (away from zero for a loss): 35,800 ÷ 192 = 186; 0 when there
+    is nothing to divide by.
     (Averages, cost of one item, a fee per month.)"""
     if not count:
         return 0
-    q, r = divmod(int(total), int(count))
-    return q + (1 if 2 * r >= count else 0)
+    total, count = int(total), int(count)
+    sign = -1 if (total < 0) != (count < 0) else 1     # halves away from zero, like round_to_whole_units: −2.5 → −3
+    q, r = divmod(abs(total), abs(count))
+    return sign * (q + (1 if 2 * r >= abs(count) else 0))
 
 
 def share_of_total(total, part, whole):
@@ -244,7 +247,7 @@ def register(app):
     app.jinja_env.filters["major"] = lambda v, cur=None: major_number(v, cur or current_currency())
     app.jinja_env.filters["plain_amount"] = lambda v, cur=None: plain(v, cur or current_currency())
     app.jinja_env.filters["price"] = lambda v, cur=None: price(v, cur or current_currency())
-    # a CountWell One price with its currency ('9.99 USD a month'), or `unset`
+    # a CountWellOne price with its currency ('9.99 USD a month'), or `unset`
     app.jinja_env.filters["fee_text"] = lambda v, cur, per="", unset="Price not set": (
         price(v, cur, True) + per if cur and v else unset)
 

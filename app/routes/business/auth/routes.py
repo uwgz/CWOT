@@ -2,7 +2,7 @@
 from datetime import timedelta
 
 from flask import abort, current_app, flash, g, jsonify, redirect, render_template, request, session, url_for
-from flask_login import current_user, login_required, login_user, logout_user
+from flask_login import current_user, login_user, logout_user
 
 from app.routes.business.auth import bp
 from app.routes.business.auth.forms import BusinessForm, ChangePasswordForm, CodeForm, ForgotPasswordForm, LoginForm, ResetPasswordForm
@@ -13,6 +13,7 @@ from app.routes.business.notifications.services import password_changed_alert, r
 from app.utils import login_code
 from app.utils.audit import audit
 from app.utils.i18n import translate
+from app.utils.permissions import business_login_required
 from app.utils.security import safe_next_url, slow_no_account
 from app.utils.tokens import make_reset_token, read_reset_token
 
@@ -47,14 +48,14 @@ def login():
         if business:
             session[PENDING_KEY] = business.id
             from app.models import Announcement
-            if Announcement.current():            # news from CountWell One first (only people of a business see it)
+            if Announcement.current():            # news from CountWellOne first (only people of a business see it)
                 session[NEWS_SEEN] = business.id  # (shown now: not again after the password)
                 return redirect(url_for("workspace_news", biz=business.username,
                                         **({"next": request.args["next"]} if request.args.get("next") else {})))
             return redirect(login_address(business, next=request.args.get("next")))
         off = Business.query.filter_by(username=form.business.data.strip().lower(), is_active=False).first()
         if off and off.off_reason == "unpaid":
-            message = ("This business is switched off because its CountWell One subscription isn't paid. "
+            message = ("This business is switched off because its CountWellOne subscription isn't paid. "
                        "Your data is safe — pay the platform administrator to switch it back on.")
         elif off:
             message = "This business is switched off. Contact the platform administrator."
@@ -108,7 +109,7 @@ def news():
     lang = current_lang()
     return render_template("business/auth/news.html", business=business, items=[(a, *a.text(lang)) for a in items],
                            continue_url=later, after_password=after_password, step=None,
-                           page_title="News from CountWell One")
+                           page_title="News from CountWellOne")
 
 
 def step_two(**args):
@@ -269,7 +270,7 @@ def _from_popup():
 
 # ---------------------------------------------------------------- password
 @bp.route("/account/password", methods=["GET", "POST"])
-@login_required
+@business_login_required
 def change_password():
     form = ChangePasswordForm()
     forced = current_user.must_change_password
@@ -373,7 +374,7 @@ def enforce_password_change():
 
 # ---------------------------------------------------------------- profile picture
 @bp.route("/account/photo", methods=["GET", "POST"])
-@login_required
+@business_login_required
 def photo():
     """Everyone sets their own profile picture (shown in the title bar, menus and lists of their business)."""
     from app.utils.images import ImageError, photo_jpeg
@@ -382,9 +383,6 @@ def photo():
         return redirect(url_for("home"))
     error = None
     popup = _from_popup()
-    if request.method == "GET" and popup:                  # the Profile pop-up: the time zones to choose from
-        from app.utils.timezones import choices
-        return jsonify(zones=choices(), own=current_user.timezone or "")
     if request.method == "POST":
         try:
             current_user.photo = photo_jpeg(request.files.get("photo"))
@@ -405,40 +403,16 @@ def photo():
     return _profile(error=error)
 
 
-def _profile(error=None, tz_error=None):
-    from app.utils.timezones import choices, name_for
+def _profile(error=None):
+    from app.utils.timezones import name_for
 
-    return render_template("business/auth/photo.html", error=error, tz_error=tz_error, step=None, page_title="Profile",
-                           zones=choices(), zone_now=name_for(current_user),
-                           zone_own=bool(current_user.timezone)), (422 if error or tz_error else 200)
+    return render_template("business/auth/photo.html", error=error, step=None, page_title="Profile",
+                           zone_now=name_for(current_user)), (422 if error else 200)
 
-
-@bp.route("/account/timezone", methods=["POST"])
-@login_required
-def set_timezone():
-    """Your own time zone: your day, and the 10 PM work-report reminder, are counted in it."""
-    from app.utils.timezones import valid
-
-    if getattr(current_user, "kind", "") != "business":
-        return redirect(url_for("home"))
-    name = (request.form.get("timezone") or "").strip()
-    if name and not valid(name):
-        if _from_popup():
-            return jsonify(ok=False, error=translate("Choose a time zone from the list.")), 422
-        return _profile(tz_error="Choose a time zone from the list.")
-    current_user.timezone = name or None
-    from app.utils.branch_access import sync_person
-    sync_person(current_user)
-    audit("timezone_changed", name or "business time zone")
-    db.session.commit()
-    if _from_popup():
-        return jsonify(ok=True, message=translate("Your time zone is saved."))
-    flash("Your time zone is saved.", "success")
-    return redirect(url_for("auth.photo"))
 
 
 @bp.route("/account/photo/delete", methods=["POST"])
-@login_required
+@business_login_required
 def delete_photo():
     if getattr(current_user, "kind", "") == "business" and current_user.photo_version:
         current_user.photo = None

@@ -7,10 +7,11 @@ from collections import Counter
 
 from flask_login import current_user
 
-from app.models import Employee, Partner, Role, SalaryPayment
+from app.models import Employee, Role, SalaryPayment
 from app.routes.api import bp
 from app.routes.api.pages import _cur, _mj, _need
 from app.utils.tenant import scoped
+from app.utils.timezones import business_today
 
 
 def _iso(dt):
@@ -25,8 +26,6 @@ def employees_page():
                                                       _can_manage)
     from app.routes.business.finance.services import salary_modal_context
     from app.models.business.payroll import period_key, period_label, shift_period
-    from app.utils.timezones import DEFAULT, choices
-    from datetime import date
 
     stop = _need(Role.MANAGER, "Team")
     if stop:
@@ -51,7 +50,7 @@ def employees_page():
                 "email": e.email or "", "phone": e.phone or "", "job_title": e.job_title,
                 "start_date": e.start_date.isoformat() if e.start_date else None, "salary": _mj(e.salary),
                 "access": u.role if u else "", "access_label": u.role_label if u else "", "has_login": u is not None,
-                "username": u.username if u else "", "timezone": (u.timezone or "") if u else "",
+                "username": u.username if u else "",
                 "self": u is not None and u.id == me.id,
                 "status": e.status, "display_status": e.display_status,
                 "status_now": "left" if e.status == "left" else ("inactive" if u and not u.is_active_account else "active"),
@@ -73,8 +72,6 @@ def employees_page():
         "access_choices": [{"key": k, "label": label} for k, label in _access_choices()],
         "access_all": [{"key": k, "label": ACCESS_DESCRIPTIONS[k]} for k, _ in Role.CHOICES],
         "job_titles": sorted({e.job_title for e in people if e.job_title}),
-        "zones": [{"name": n, "label": label} for n, label in choices()],
-        "business_zone": me.business.timezone or DEFAULT,
         "recent_payments": [],
         "salary": None,
     }
@@ -83,7 +80,7 @@ def employees_page():
         out["recent_payments"] = [{"name": p.employee_name, "period": p.period_label, "date": p.paid_on.isoformat(),
                                    "net": _mj(p.net), "basic": _mj(p.basic), "bonus": _mj(p.bonus)} for p in pays]
         salary = salary_modal_context(me.business_id)
-        this = period_key(date.today())
+        this = period_key(business_today())
         out["salary"] = {"staff": salary["salary_staff"], "paid": salary["salary_paid"],
                          "periods": [{"key": k, "label": period_label(k)} for k in (this, shift_period(this, -1), shift_period(this, 1))]}
     return out
@@ -101,10 +98,9 @@ def org_page():
     children = {}
     for p in people:
         children.setdefault(p.manager_id if p.manager_id in ids else None, []).append(p.id)
-    partners = scoped(Partner).order_by(Partner.kind, Partner.name).all()
     return {
         "business": current_user.business.name,
-        "can_edit": current_user.has_role(Role.MANAGER), "can_edit_partners": current_user.has_role(Role.ADMIN),
+        "can_edit": current_user.has_role(Role.MANAGER),
         "people": [{"id": p.id, "ref": p.ref, "name": p.full_name, "first_name": p.first_name, "job_title": p.job_title,
                     "role": p.user.role_label if p.user else "",
                     "manager_id": p.manager_id if p.manager_id in ids else None,
@@ -113,8 +109,4 @@ def org_page():
         "children": {str(k): v for k, v in children.items() if k is not None},
         "managers": sum(1 for p in people if children.get(p.id)),
         "biggest": max((len(children[p.id]) for p in people if children.get(p.id)), default=0),
-        "partners": [{"id": pt.id, "name": pt.name, "kind": pt.kind, "contact": pt.reach, "note": pt.note or "",
-                      "phone": pt.phone or "", "email": pt.email or "", "address": pt.address or "",
-                      "icon": pt.icon, "color": pt.color} for pt in partners],
-        "partner_types": list(Partner.TYPES),
     }
