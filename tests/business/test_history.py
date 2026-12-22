@@ -13,24 +13,21 @@ def test_an_orders_history(client, make_user, sign_in):
     user = make_user()
     rice = add_product(user)
     one = Partner(business_id=user.business_id, name="One Transport LTD", kind="Customer")
-    aline = Partner(business_id=user.business_id, name="Mama Aline", kind="Customer")
-    db.session.add_all([one, aline])
+    db.session.add(one)
     db.session.commit()
     sign_in()
     order(client, rice, one, paid_now="41000")                                          # 5,000 to pay later
     sale = Sale.query.one()
     client.post(f"{B}/sales/{sale.ref}/status", data={"status": "picked"})
     client.post(f"{B}/sales/{sale.ref}/payment", data={"amount": "5000", "paid_on": sale.sold_on.isoformat(), "note": "MoMo"})
-    client.post(f"{B}/sales/{sale.ref}/customer", data={"partner_id": str(aline.id)})
-    assert RecordEvent.query.filter_by(kind="order", record_id=sale.id, action="customer").count() == 1
 
     res = client.get(f"{B}/sales/{sale.ref}/history")
     assert res.status_code == 200
     page = res.get_data(as_text=True)
     for words in ("Order created", "Status: Received", "Status changed from Received to Picked", "Payment received: 5,000",
-                  "MoMo", "Customer changed from One Transport LTD to Mama Aline", "Jody D"):
+                  "MoMo", "Jody D"):
         assert words in page, words
-    assert page.index("Customer changed") < page.index("Order created")              # newest first
+    assert page.index("Payment received") < page.index("Order created")              # newest first
 
     menu = client.get(f"{B}/sales/").get_data(as_text=True)
     assert f'data-history="/kigaliretail/sales/{sale.ref}/history"' in menu and 'id="historyModal"' in menu

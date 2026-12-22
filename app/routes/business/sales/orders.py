@@ -156,6 +156,26 @@ def email_step(sale, status):
         rows.append(("Deliver to", sale.deliver_to))
     steps = " → ".join(("✔ " if i <= [k for k, _ in STATUSES].index(status) else "") + label
                        for i, (k, label) in enumerate(STATUSES))
+    attached = [receipt_attachment(sale, business)] if status == "received" else []      # the order is made: its receipt
+    attached = [a for a in attached if a]
     send_email(sale.email, title.format(**words), business=company, title=title.format(**words),
                intro=line.format(**words), rows=rows, note=steps, tone="success" if status == "delivered" else "info",
-               footer_quote=False)
+               footer_quote=False, attachments=attached,
+               after=["Your receipt is attached (PDF)."] if attached else [])
+
+
+def receipt_attachment(sale, business):
+    """("Receipt S-INV-12.pdf", bytes, "application", "pdf"): the 58 mm receipt (sales/receipt_pdf.py), or None."""
+    from app.models.mixins import as_utc, utcnow
+    from app.routes.business.sales.receipt_pdf import receipt_pdf
+    from app.routes.business.sales.services import sale_payments
+    from app.utils.timezones import business_zone, zone
+
+    try:
+        tz = zone(business_zone(business))
+        made = as_utc(sale.created_at or utcnow()).astimezone(tz)
+        data = receipt_pdf(sale, business, made=made, sent=utcnow().astimezone(tz), payments=sale_payments(sale))
+    except Exception:  # noqa: BLE001 - the email still goes, without its receipt
+        current_app.logger.exception("Receipt PDF for %s failed", sale.invoice_no)
+        return None
+    return (f"Receipt {sale.invoice_no}.pdf", data, "application", "pdf")

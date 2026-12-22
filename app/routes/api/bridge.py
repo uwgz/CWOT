@@ -23,8 +23,8 @@ BRIDGED = "cw.bridged"        # in the environment of a website page run for the
 ALLOWED = [
     re.compile(p) for p in (
         r"^sales/new$", r"^sales/[^/]+/(edit|delete|payment|return)$", r"^stock/purchases/\d+/return$", r"^sales/[^/]+/payments/\d+/delete$",
-        # Orders: change its step, paid, change customer; Partners; proof on orders, purchases and Finance entries
-        r"^sales/[^/]+/(status|customer)$", r"^partners/save$", r"^partners/\d+/(save|delete)$",
+        # Orders: change its step, paid; Partners; proof on orders, purchases and Finance entries
+        r"^sales/[^/]+/status$", r"^partners/save$", r"^partners/\d+/(save|delete)$",
         r"^proofs/(order|purchase|transaction)/\d+$", r"^proofs/file/[0-9a-f]+/delete$",
         # AI suggests: agree to the terms (administrators), refresh, suppliers' delivery times
         r"^ai/(agree|refresh|delivery)$",

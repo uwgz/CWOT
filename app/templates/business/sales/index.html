@@ -95,8 +95,6 @@
                     data-proof='{{ {"url": url_for("proofs.list_proofs", kind="order", record_id=s.id), "title": s.invoice_no}|tojson }}'>{{ icon('proof') }}</button>
             <button type="button" data-open-modal="historyModal" aria-label="{{ _('History') }}" data-history="{{ url_for('sales.order_history', ref=s.ref) }}"
                     data-history-title="{{ _('History') }} · {{ s.invoice_no }}">{{ icon('history') }}</button>
-            <button type="button" data-open-modal="customerModal" aria-label="{{ _('Change customer') }}"
-                    data-customer='{{ {"action": url_for("sales.customer", ref=s.ref), "no": s.invoice_no, "name": s.customer_name, "partner_id": s.partner_id or ""}|tojson }}'>{{ icon('user') }}</button>
             {% if can_return(s) %}<button type="button" data-open-modal="returnModal" data-return='{{ return_data(s)|tojson }}'
                     aria-label="{{ _('Return…') }}">{{ icon('return') }}</button>{% endif %}
             {% if is_admin %}
@@ -163,7 +161,6 @@
 {% include "business/sales/_pay_modal.html" %}
 {% include "business/sales/_receipt_modal.html" %}
 {% include "business/sales/_return_modal.html" %}
-{% include "business/sales/_customer_modal.html" %}
 {% if is_admin %}{% include "business/sales/_delete_modal.html" %}{% endif %}
 {% include "business/_history_modal.html" %}
 {% include "business/_proof_modal.html" %}

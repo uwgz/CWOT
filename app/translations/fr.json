@@ -5795,5 +5795,6 @@
   "a product": "un produit",
   "{n} in stock": "{n} en stock",
   "Refill this one": "Réapprovisionner celui-ci",
-  "I checked, it’s a new product": "J'ai vérifié, c'est un nouveau produit"
+  "I checked, it’s a new product": "J'ai vérifié, c'est un nouveau produit",
+  "{name} was emailed: order received, with its receipt.": "{name} a reçu un e-mail : commande reçue, avec son reçu."
 }

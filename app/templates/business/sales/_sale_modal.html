@@ -223,6 +223,10 @@
       setRows(data ? data.lines : []);
     }
     if (!keepFields && !data) { paidIn.value = ''; setKnown(false); }    // a new order starts as a walk-in
+    // an order keeps its customer: editing it shows who, without a way to give it to someone else
+    switcher.hidden = !!data;
+    walkinShown.textContent = data ? data.customer : switcher.dataset.walkin;
+    if (data) { walkinShown.hidden = false; pidBox.hidden = true; }
     laterPaid = data ? (data.later || 0) : 0;
     mode = data ? 'edit' : 'new';
     customerUpdate();

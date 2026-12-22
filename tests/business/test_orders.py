@@ -1,5 +1,5 @@
-"""Orders and customers: the Customers page; an order's customer (walk-in, a typed name or a known customer, changed
-later); delivery steps (Received → Picked → On the way → Delivered) that email the customer; the right-click menu."""
+"""Orders and customers: the Customers page; an order's customer (walk-in or a known customer, kept for good); delivery
+steps (Received → Picked → On the way → Delivered) that email the customer, the first with the receipt; the menu."""
 from app.extensions import db
 from app.models import OrderStep, Partner, Role, Sale
 from tests.business.test_sales import add_product, sale_data
@@ -102,35 +102,56 @@ def test_a_counter_order_has_no_steps_and_no_emails(app, client, make_user, sign
     assert sale.invoice_no not in client.get("/kigaliretail/sales/?step=open").get_data(as_text=True).split("<tbody>")[-1]
 
 
-def test_change_customer_later(client, make_user, sign_in):
+def test_an_order_keeps_its_customer(client, make_user, sign_in):
+    """There is no Change customer: an order sold to someone stays theirs (and Edit order keeps it too)."""
     user = make_user()
     rice = add_product(user)
     aline = Partner(business_id=user.business_id, name="Mama Aline", kind="Customer", phone="0788 222 333")
-    db.session.add(aline)
+    one = Partner(business_id=user.business_id, name="One Transport LTD", kind="Customer")
+    db.session.add_all([aline, one])
     db.session.commit()
     sign_in()
-    order(client, rice)                                                          # a walk-in
+    order(client, rice, aline)
     sale = Sale.query.one()
-    client.post(f"/kigaliretail/sales/{sale.ref}/customer", data={"partner_id": str(aline.id)})
-    sale = db.session.get(Sale, sale.id)
     assert sale.customer_name == "Mama Aline" and sale.partner.phone == "0788 222 333"
-    from app.routes.business.sales.services import sale_transaction
-    assert sale_transaction(sale).party == "Mama Aline"                                            # Finance follows
-    client.post(f"/kigaliretail/sales/{sale.ref}/customer", data={"partner_id": ""})               # back to walk-in
-    assert db.session.get(Sale, sale.id).customer_name == "Walk-in customer"
+    assert client.post(f"/kigaliretail/sales/{sale.ref}/customer", data={"partner_id": str(one.id)}).status_code == 404
+    edit = sale_data([(rice.id, 1, 46000)], partner_id=str(one.id))                       # an administrator's edit
+    client.post(f"/kigaliretail/sales/{sale.ref}/edit", data=edit)
+    assert db.session.get(Sale, sale.id).customer_name == "Mama Aline"
 
 
-def test_an_unpaid_order_cant_go_back_to_walk_in(client, make_user, sign_in):
+def test_a_known_customer_gets_the_receipt_by_email(app, client, make_user, sign_in):
+    """Their order is received: the email has the 58 mm receipt attached (a walk-in gets nothing)."""
     user = make_user()
     rice = add_product(user)
-    aline = Partner(business_id=user.business_id, name="Mama Aline", kind="Customer")
-    db.session.add(aline)
+    one = Partner(business_id=user.business_id, name="One Transport LTD", kind="Customer",
+                  email="orders@onetransport.example")
+    db.session.add(one)
     db.session.commit()
     sign_in()
-    order(client, rice, aline, paid_now="41000")                                   # 5,000 still to pay
-    sale = Sale.query.one()
-    client.post(f"/kigaliretail/sales/{sale.ref}/customer", data={"partner_id": ""})
-    assert db.session.get(Sale, sale.id).customer_name == "Mama Aline"
+    outbox(app).clear()
+    order(client, rice)                                                           # a walk-in: no email
+    assert outbox(app) == []
+    order(client, rice, one)
+    sale = Sale.query.filter_by(partner_id=one.id).one()
+    mail = outbox(app)[-1]
+    assert mail["to"] == "orders@onetransport.example" and mail["attachments"] == [f"Receipt {sale.invoice_no}.pdf"]
+    assert "Your receipt is attached" in mail["text"]
+    from app.routes.business.sales.orders import receipt_attachment
+    name, data, _main, _sub = receipt_attachment(sale, user.business)
+    assert data[:4] == b"%PDF" and b"MediaBox [ 0 0 164.4" in data                   # 58 mm wide
+    client.post(f"/kigaliretail/sales/{sale.ref}/status", data={"status": "picked"})
+    assert outbox(app)[-1]["attachments"] == []                                    # only the first email
+
+
+def test_the_order_pop_up_sends_the_customer_once(client, make_user, sign_in):
+    """The pop-up's customer list is the only partner_id on the page (a second, empty one made every order a walk-in)."""
+    make_user()
+    sign_in()
+    page = client.get("/kigaliretail/sales/").get_data(as_text=True)
+    modal = page[page.index('id="saleModal"'):]
+    modal = modal[:modal.index("</form>")]
+    assert modal.count('name="partner_id"') == 1 and '<select name="partner_id"' in modal
 
 
 def test_staff_move_the_steps(client, make_user, sign_in):

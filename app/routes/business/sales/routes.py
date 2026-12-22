@@ -223,7 +223,7 @@ def create():
                   + (f", {fmt(sale.pending, cur, True)} still to be paid by {sale.customer_name}." if sale.pending else "."),
                   "success")
             if sale.status and sale.email:
-                flash(f"{sale.customer_name} was emailed: order received.", "info")
+                flash(f"{sale.customer_name} was emailed: order received, with its receipt.", "info")
             _flash_picks(picks)
             for product in now_low:
                 flash(f"{product.name} is now below its minimum ({product.quantity:,} left).", "info")
@@ -302,17 +302,21 @@ def delete(ref):
 
 def order_terms(form, sale=None):
     """(customer, customer name, paid now, has steps): a walk-in pays in full and is handed over; a known customer
-    may leave part to pay later (check_credit) and gets steps."""
+    may leave part to pay later (check_credit) and gets steps. An order keeps its customer: editing one (sale) never
+    gives it to someone else, whatever the form says."""
     from app.models import Partner
 
-    pid = (form.partner_id.data or "").strip()
-    partner = scoped(Partner).filter(Partner.id == int(pid)).first() if pid.isdigit() else None
+    if sale is not None:
+        partner = sale.partner if sale.partner_id else None
+    else:
+        pid = (form.partner_id.data or "").strip()
+        partner = scoped(Partner).filter(Partner.id == int(pid)).first() if pid.isdigit() else None
     if partner is None:
         return None, "Walk-in customer", None, False
     return partner, partner.name, form.paid_now.data, True
 
 
-# ---------------------------------------------------------------- an order's steps, payment and customer
+# ---------------------------------------------------------------- an order's steps and payment
 @bp.route("/<ref>/status", methods=["POST"])
 @require_role(Role.STAFF)
 def status(ref):
@@ -330,35 +334,6 @@ def status(ref):
     flash(f"{sale.invoice_no}: {step.label.lower()}." + (f" {sale.customer_name} was emailed." if step.emailed_to else
           (" No email for this customer: call them if they need to know." if sale.partner_id or sale.status else "")),
           "success")
-    return redirect(url_for("sales.index", **_kept_filters()))
-
-
-@bp.route("/<ref>/customer", methods=["POST"])
-@require_role(Role.STAFF)
-def customer(ref):
-    """Change customer: Walk-in customer or a known customer (someone new is added on the Customers page first)."""
-
-    sale = sale_or_404(ref)
-    from app.models import Partner
-    pid = request.form.get("partner_id") or ""
-    partner = scoped(Partner).filter(Partner.id == int(pid)).first() if pid.isdigit() else None
-    if partner is None and pid:
-        abort(404)
-    name = partner.name if partner else "Walk-in customer"
-    if sale.pending and partner is None:
-        flash(f"{sale.invoice_no} still has money to come, so it needs a known customer, not a walk-in customer.", "error")
-        return redirect(url_for("sales.index", **_kept_filters()))
-    before = sale.customer_name
-    set_customer(sale, name, partner.id if partner else None)
-    from app.routes.business.sales.services import sale_payments as _payments, sale_transaction
-    for tx in [sale_transaction(sale), *_payments(sale)]:          # Finance shows who paid
-        if tx is not None:
-            tx.party = sale.customer_name
-    if before != sale.customer_name:
-        history.log("order", sale.id, "customer", before=before, after=sale.customer_name)
-    audit("order_customer", f"{sale.invoice_no}: {before} -> {sale.customer_name}")
-    db.session.commit()
-    flash(f"{sale.invoice_no}: the customer is now {sale.customer_name}.", "success")
     return redirect(url_for("sales.index", **_kept_filters()))
 
 

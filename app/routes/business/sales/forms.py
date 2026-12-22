@@ -1,7 +1,7 @@
 from datetime import date
 
 from flask_wtf import FlaskForm
-from wtforms import DateField, HiddenField, StringField
+from wtforms import DateField, StringField
 from wtforms.validators import DataRequired, InputRequired, Length, NumberRange, Optional, ValidationError
 
 from app.utils.forms import MoneyField
@@ -15,7 +15,8 @@ def _strip(value):
 class SaleForm(FlaskForm):
     """The top of an order. The item rows are read separately (app.routes.business.sales.services.parse_lines)."""
 
-    partner_id = HiddenField()          # empty = walk-in customer
+    partner_id = StringField()          # empty = walk-in customer (the pop-up's list sends it: not a hidden field,
+                                        # which hidden_tag() would send a second time, empty, before the list)
     # a known customer: what they pay now (empty = all of it); the rest within Settings → Known customers
     paid_now = MoneyField("Paid now", validators=[Optional(), NumberRange(min=0, message="Enter what they paid now")])
     sold_on = DateField("Date", default=date.today, validators=[DataRequired("Pick a date")])

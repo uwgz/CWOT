@@ -167,8 +167,8 @@ GUIDE = [
             {"id": "order-customer", "term": "Customer · walk-in · known customer",
              "text": "Pick the customer in the order: Walk-in customer (pays in full now), or a known customer (their "
                      "phone, email and address come with them). Anyone who takes goods and pays later must be a known "
-                     "customer: managers and administrators add them on the Customers page first. Change it later: "
-                     "right-click the order › Change customer"},
+                     "customer: managers and administrators add them on the Customers page first. An order keeps its "
+                     "customer: it can't be changed to someone else later."},
             {"id": "average-sale", "term": "Average order",
              "text": "What a customer spends on average in one order (in finance books: average transaction value).",
              "formula": [r"\bar{s} = \frac{1}{N} \sum_{j=1}^{N} s_{j}"],
