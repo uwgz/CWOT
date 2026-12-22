@@ -92,15 +92,20 @@
                       data-pay='{{ {"action": url_for("sales.payment", ref=s.ref), "no": s.invoice_no, "customer": s.customer_name,
                                     "pending": s.pending|plain_amount, "pending_text": s.pending|amount, "date": s.sold_on.isoformat()}|tojson }}'>{{ icon('cash') }}</button>
             {% endif %}
+            {# ⋮ › Order: looking at the order (proof, history) and changing it, in one submenu #}
+            <div data-submenu="{{ _('Order') }}" class="contents"><span class="menu-icon hidden">{{ icon('cart') }}</span>
             <button type="button" data-open-modal="proofModal" aria-label="{{ _('Proof') }}"
                     data-proof='{{ {"url": url_for("proofs.list_proofs", kind="order", record_id=s.id), "title": s.invoice_no}|tojson }}'>{{ icon('proof') }}</button>
             <button type="button" data-open-modal="historyModal" aria-label="{{ _('History') }}" data-history="{{ url_for('sales.order_history', ref=s.ref) }}"
                     data-history-title="{{ _('History') }} · {{ s.invoice_no }}">{{ icon('history') }}</button>
-            {% if can_return(s) %}<button type="button" data-open-modal="returnModal" data-return='{{ return_data(s)|tojson }}'
-                    aria-label="{{ _('Return…') }}">{{ icon('return') }}</button>{% endif %}
             {% if is_admin %}
               <button type="button" data-open-modal="saleModal" data-sale-edit='{{ sale_data(s, (later or {}).get(s.id, 0))|tojson }}'
                       aria-label="{{ _('Edit') }}">{{ icon('edit') }}</button>
+            {% endif %}
+            </div>
+            {% if can_return(s) %}<button type="button" data-open-modal="returnModal" data-return='{{ return_data(s)|tojson }}'
+                    aria-label="{{ _('Return…') }}">{{ icon('return') }}</button>{% endif %}
+            {% if is_admin %}
               {% if back %}
               {# items came back: the returns go too, so the password first (_delete_modal.html) #}
               <button type="button" class="danger" aria-label="{{ _('Delete') }}" data-open-modal="deleteOrderModal"

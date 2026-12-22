@@ -162,7 +162,7 @@ GUIDE = [
             {"id": "order-steps", "term": "Order steps (status)",
              "text": "A walk-in customer's order is handed over at once. A known customer's order gets steps: Received → "
                      "Picked → On the way → Delivered. Anyone who records orders moves it on: right-click the order › "
-                     "Change status. Each step keeps who set it and when: ⋮ › History shows every change to the order. When the "
+                     "Change status. Each step keeps who set it and when: ⋮ › Order › History shows every change to the order. When the "
                      "customer is a known customer with an email, they get a short email at each step."},
             {"id": "order-customer", "term": "Customer · walk-in · known customer",
              "text": "Pick the customer in the order: Walk-in customer (pays in full now), or a known customer (their "
