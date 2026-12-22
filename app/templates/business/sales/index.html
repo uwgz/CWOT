@@ -77,12 +77,13 @@
             <button type="button" data-open-modal="receiptModal" data-menu-main aria-label="{{ _('Print receipt') }}"
                     {% if not can_print(s) %}disabled data-tip="{{ _('Receipts print during the first 24 hours. See it in Proof.') }}"{% endif %}
                     data-receipt='{{ {"url": url_for("sales.receipt", ref=s.ref), "no": s.invoice_no ~ " · " ~ s.customer_name}|tojson }}'>{{ icon('print') }}</button>
-            <div data-submenu="{{ _('Change status') }}"><span class="menu-icon">{{ icon('truck') }}</span>
+            {# a walk-in order is handed over at the counter: no steps to change (only a known customer's order has them) #}
+            <div data-submenu="{{ _('Change status') }}"{% if not s.partner_id %} data-disabled data-tip="{{ _('A walk-in order is handed over at the counter: it has no steps.') }}"{% endif %}><span class="menu-icon">{{ icon('truck') }}</span>
               {% for k, label in statuses %}
                 <form method="post" action="{{ url_for('sales.status', ref=s.ref) }}">
                   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="status" value="{{ k }}">
                   {% for name, v in kept.items() if v %}<input type="hidden" name="{{ name }}" value="{{ v }}">{% endfor %}
-                  <button type="submit" aria-label="{{ _(label) }}" {% if s.status == k %}aria-current="true" disabled{% endif %}>{{ _(label) }}</button>
+                  <button type="submit" aria-label="{{ _(label) }}" {% if s.status == k %}aria-current="true" disabled{% elif not s.partner_id %}disabled{% endif %}>{{ _(label) }}</button>
                 </form>
               {% endfor %}
             </div>

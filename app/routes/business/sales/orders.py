@@ -44,6 +44,8 @@ def set_status(user, sale, status, first=False):
     """Move the order to a step, remember who and when, and email the partner (when they have an email)."""
     if status not in STATUS_LABELS:
         raise SaleError("Choose one of the steps.")
+    if not sale.partner_id:                 # a walk-in order is handed over at the counter: no steps
+        raise SaleError(f"{sale.invoice_no} is a walk-in order, handed over at the counter: it has no steps.")
     if not first and status == sale.step:
         raise SaleError(f"{sale.invoice_no} is already {STATUS_LABELS[status].lower()}.")
     sale.status, sale.status_at = status, utcnow()

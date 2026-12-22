@@ -3,7 +3,8 @@
 
      <button aria-label="Print receipt" data-menu-main …>     an item (data-menu-main: first, bold)
      <form …><button type="submit" aria-label="Paid">…</form>  an item that sends the form
-     <div data-submenu="Change status">…</div>                 a submenu (span.menu-icon; disabled + aria-current = ✓)
+     <div data-submenu="Change status">…</div>                 a submenu (span.menu-icon; disabled + aria-current = ✓;
+                                                               data-disabled + data-tip: greyed, with why)
      <button class="danger" …>                                 red, at the bottom
      data-menu-label="…"                                       the item's words
      <button disabled aria-current="true" data-menu-state>       the line's state, first and greyed
@@ -39,7 +40,8 @@
       }
       if (child.matches('[data-submenu]')) {
         const sub = itemsIn(child);
-        if (sub.length) item = { label: child.dataset.submenu, icon: svgOf(child), items: sub };
+        if (sub.length) item = { label: child.dataset.submenu, icon: svgOf(child), items: sub,
+                                 disabled: child.hasAttribute('data-disabled'), tip: child.dataset.tip };
       } else {
         const btn = child.matches('form') ? child.querySelector('button, [type=submit]') : child.matches('button, a[href]') ? child : null;
         if (btn) {
@@ -48,7 +50,8 @@
           const danger = btn.classList.contains('danger') || btn.dataset.confirmTone === 'danger'
                          || !!(form && form.dataset.confirmTone === 'danger');
           if (label) item = { label, icon: svgOf(btn), danger, main: btn.hasAttribute('data-menu-main'),
-                              disabled: btn.disabled, current: btn.getAttribute('aria-current') === 'true',
+                              disabled: btn.disabled, tip: btn.disabled ? btn.dataset.tip : '',
+                              current: btn.getAttribute('aria-current') === 'true',
                               state: btn.hasAttribute('data-menu-state'), run: () => btn.click() };
         }
       }
@@ -198,7 +201,7 @@
     el.className = 'cm'; el.setAttribute('role', 'menu'); el.tabIndex = -1;
     el.innerHTML = items.map((it, i) => it === '-' ? '<div class="cm-line" role="separator"></div>' :
       `<button type="button" role="menuitem" class="cm-item${it.danger ? ' danger' : ''}${it.main ? ' main' : ''}" data-i="${i}"` +
-      `${it.disabled ? ' disabled' : ''}${it.items ? ' aria-haspopup="menu"' : ''}>` +
+      `${it.disabled ? ' disabled' : ''}${it.disabled && it.tip ? ` title="${esc(it.tip)}"` : ''}${it.items ? ' aria-haspopup="menu"' : ''}>` +
       `<span class="cm-icon">${it.current ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>' : it.icon || ''}</span>` +
       `<span class="cm-label">${esc(it.label)}</span>${it.hint && !it.items ? `<span class="cm-hint">${esc(it.hint)}</span>` : ''}` +
       `${it.items ? '<span class="cm-more">›</span>' : ''}</button>`).join('');

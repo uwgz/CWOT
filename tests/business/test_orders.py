@@ -144,6 +144,20 @@ def test_a_known_customer_gets_the_receipt_by_email(app, client, make_user, sign
     assert outbox(app)[-1]["attachments"] == []                                    # only the first email
 
 
+def test_a_walk_in_order_has_no_steps(client, make_user, sign_in):
+    """Handed over at the counter: Change status is greyed in the menu and refused by the server."""
+    user = make_user()
+    rice = add_product(user)
+    sign_in()
+    order(client, rice)
+    sale = Sale.query.one()
+    page = client.get("/kigaliretail/sales/").get_data(as_text=True)
+    assert "A walk-in order is handed over at the counter: it has no steps." in page and "data-disabled" in page
+    res = client.post(f"/kigaliretail/sales/{sale.ref}/status", data={"status": "delivered"}, follow_redirects=True)
+    assert b"walk-in order" in res.data
+    assert db.session.get(Sale, sale.id).status is None and OrderStep.query.count() == 0
+
+
 def test_the_order_pop_up_sends_the_customer_once(client, make_user, sign_in):
     """The pop-up's customer list is the only partner_id on the page (a second, empty one made every order a walk-in)."""
     make_user()
