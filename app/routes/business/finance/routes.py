@@ -61,7 +61,7 @@ def _render(income_form=None, expense_form=None, salary_ctx=None, open_modal=Non
         page_title="Finance",
         page_detail=f"Income, expenses and salaries · {page.period_text}",
         period=page.period, periods=DAY_PERIODS, period_name=dict(DAY_PERIODS)[page.period], period_text=page.period_text,
-        kind=page.kind, kinds=KINDS, query_text=page.search_text, unseen=page.unseen, unseen_count=page.unseen_count,
+        kind=page.kind, kinds=KINDS, query_text=page.search_text, close_match=page.close_match, unseen=page.unseen, unseen_count=page.unseen_count,
         totals=page.totals, net=page.net_cash_flow, counts=page.count_by_kind,
         money_in_total=page.money_in_total, money_out_total=page.money_out_total, kind_labels=KIND_LABELS,
         money_in=page.money_in, money_out=page.money_out,

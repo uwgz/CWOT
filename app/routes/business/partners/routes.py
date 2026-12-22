@@ -27,11 +27,12 @@ def index(form=None, editing=None, status=200):
     from app.routes.business.sales.orders import owed_by_all
 
     q = (request.args.get("q") or "").strip()
-    rows = scoped(Partner)
-    if q:
-        from app.utils.search import matching
-        rows = rows.filter(matching(q, Partner.name, Partner.phone, Partner.email, Partner.address))
-    partners = rows.order_by(func.lower(Partner.name)).all()
+    rows, close = scoped(Partner).order_by(func.lower(Partner.name)), False
+    if q:                                 # nothing exact: the same search forgiving typos (utils/search.py)
+        from app.utils.search import search
+        partners, close = search(rows, q, Partner.name, Partner.phone, Partner.email, Partner.address)
+    else:
+        partners = rows.all()
     # orders per customer, and the last one
     orders = dict(
         (pid, (n, last)) for pid, n, last in db.session.query(Sale.partner_id, func.count(Sale.id), func.max(Sale.sold_on))
@@ -42,7 +43,7 @@ def index(form=None, editing=None, status=200):
     total = scoped(Partner).count()
     return render_template(
         "business/partners/index.html", page_title="Customers", page_detail=f"{total}",
-        partners=partners, total=total, orders=orders, owes=owes, owed=sum(owes.values()), q=q,
+        partners=partners, total=total, orders=orders, owes=owes, owed=sum(owes.values()), q=q, close_match=close,
         can_edit_partners=current_user.has_role(Role.MANAGER), can_remove=current_user.has_role(Role.ADMIN),
         partner_json=partner_json, partner_form=form or PartnerForm(formdata=None), editing_partner=editing,
         open_modal="partnerModal" if form is not None else None,

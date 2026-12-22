@@ -11,8 +11,8 @@ from app.utils.periods import DAY_PERIODS
 from app.routes.business.stock.page import LOCATIONS_SHOWN, StockPage
 from app.routes.business.stock.forms import BuyStockForm, LocationForm, MinimumForm, MoveForm, PriceForm, PurchaseEditForm
 from app.routes.business.stock.types import all_types
-from app.routes.business.stock.services import (StockError, buy_stock, delete_product, delete_purchase, products_with_history,
-                                       update_purchase)
+from app.routes.business.stock.services import (StockError, buy_stock, delete_product, delete_purchase, look_alike,
+                                                products_with_history, update_purchase)
 from app.routes.business.notifications.services import sync_alerts
 from app.routes.business.stock.pricing import settings as pricing_settings
 from app.routes.business.rentals.forms import ItemForm
@@ -93,7 +93,7 @@ def _returns(purchases, error=None, movement=None):
 
 def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit_product=None, status=200,
             purchase_form=None, edit_purchase=None, move_form=None, location_form=None, rental_form=None,
-            return_error=None, return_purchase=None, buy_type_error=None):
+            return_error=None, return_purchase=None, buy_type_error=None, similar=None):
     page = StockPage(current_user, search_text=request.args.get("q"), period=request.args.get("period"),
                      unseen=request.args.get("seen") == "no", type_id=request.args.get("type") or "")
     products, places, purchases = page.products, page.locations, page.listed_purchases
@@ -128,6 +128,7 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         product_types=all_types(current_user.business.company.id),
         type_chosen=page.type_id,
         buy_type_chosen=request.form.get("product_type", "") if request.method == "POST" else "",
+        similar=similar or [],
         buy_type_error=buy_type_error,
         vat_registered=current_user.business.company.vat_registered,
         default_vat_bp=_default_vat_bp(),
@@ -146,7 +147,7 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         deletable=page.deletable_product_ids,
         purchases=purchases,
         product_photos=_photos_of({p.id for p in page.products}),          # Your current stock › ⋮ › Photos
-        query_text=page.search_text,
+        query_text=page.search_text, close_match=page.close_match,
         seen=marks(current_user.business_id, [("purchase", m.id) for m in purchases]),
         purchase_form=purchase_form or PurchaseEditForm(formdata=None, prefix="purchase"),
         edit_purchase=edit_purchase,
@@ -179,6 +180,10 @@ def buy():
         from app.routes.business.stock import types
         ptype, type_error = types.choose(current_user.business.company, request.form.get("product_type"))
     if form.validate_on_submit() and not type_error:
+        if form.mode.data == "new" and request.form.get("checked_similar") != "1":
+            similar = look_alike(current_user.business_id, form.name.data)
+            if similar:                    # named like a product already here: refill it, or say it was checked
+                return _render(buy_form=form, open_modal="buyModal", status=422, similar=similar)
         try:
             product, movement, is_new = buy_stock(
                 current_user, mode=form.mode.data, product_id=form.product_id.data, name=form.name.data,

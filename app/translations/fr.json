@@ -5786,5 +5786,14 @@
   "This report was already emailed, so it stays as it was sent.": "Ce rapport a déjà été envoyé : il reste tel qu'il a été envoyé.",
   "Prepared again with today's records.": "Préparé à nouveau avec les données d'aujourd'hui.",
   "Marked as reviewed.": "Marqué comme relu.",
-  "Marked as not reviewed.": "Marqué comme non relu."
+  "Marked as not reviewed.": "Marqué comme non relu.",
+  "Close matches": "Résultats proches",
+  "Nothing matched exactly, so these are the closest (a letter or two different).": "Rien ne correspond exactement : voici les plus proches (une lettre ou deux de différence).",
+  "Is it already in stock?": "Est-il déjà en stock ?",
+  "A name like this is already in your stock": "Un nom semblable est déjà dans votre stock",
+  "“{name}” looks like {what} you already have. Refill it instead of adding the same product twice.": "« {name} » ressemble à {what} que vous avez déjà. Réapprovisionnez-le au lieu d'ajouter deux fois le même produit.",
+  "a product": "un produit",
+  "{n} in stock": "{n} en stock",
+  "Refill this one": "Réapprovisionner celui-ci",
+  "I checked, it’s a new product": "J'ai vérifié, c'est un nouveau produit"
 }

@@ -190,10 +190,8 @@ def test_tax_added_on_top_of_prices(client, make_user, sign_in):
     assert business.tax_added and TaxRate.query.filter_by(is_default=True).one().rate_bp == 500       # GST 5%
     assert "tax_bp" in client.get("/kigaliretail/sales/").get_data(as_text=True)
 
-    res = client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10000)], paid_now="20000"))
-    assert res.status_code == 422 and Sale.query.count() == 0              # a walk-in pays the tax too
-
-    client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10000)]))
+    client.post("/kigaliretail/sales/new", data=sale_data([(chair.id, 2, 10000)], paid_now="20000"))   # (a walk-in
+    # always pays the whole order, its tax included, whatever was typed)
     sale = Sale.query.one()
     item = sale.items[0]
     assert (item.unit_price, item.tax_amount, item.line_total) == (10000, 1000, 21000)

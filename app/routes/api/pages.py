@@ -139,7 +139,8 @@ def sales():
     added = taxes.added_bps(current_user.business, page.products_for_sale)
     return {
         "currency": _cur(), "admin": page.is_admin, "month_label": page.month_label,
-        "q": page.search_text, "price": page.price_filter, "step": page.step_filter, "step_counts": page.step_counts,
+        "q": page.search_text, "close_match": getattr(page, "close_match", False), "price": page.price_filter,
+        "step": page.step_filter, "step_counts": page.step_counts,
         "statuses": [{"key": k, "label": label} for k, label in STATUSES],
         "partners": [{"id": pt.id, "name": pt.name, "phone": pt.phone or "", "email": pt.email or "",
                       "address": pt.address or "", "owes": _mj(owes.get(pt.id, 0))}
@@ -382,6 +383,7 @@ def stock():
     deletable = page.deletable_product_ids
     return {
         "currency": _cur(), "decimals": decimals(_cur()), "can_buy": current_user.has_role(MANAGE_ROLE), "admin": admin,
+        "close_match": getattr(page, "close_match", False),
         "can_move": current_user.has_role(Role.STAFF), "can_place": current_user.has_role(Role.MANAGER),
         "can_photo": current_user.has_role(Role.MANAGER),           # product photos: managers and administrators
         "pricing": pricing_settings(current_user.business) if admin else None,
@@ -550,10 +552,16 @@ def buy_stock():
     ptype = None
     if form.mode.data == "new":            # a new product's type: required, it decides its tax (stock/types.py)
         from app.routes.business.stock import types
+        from app.routes.business.stock.services import look_alike
         ptype, type_error = types.choose(current_user.business.company, data.get("product_type"))
         if type_error:
             db.session.rollback()
             return error(422, "invalid", type_error, fields={"product_type": type_error})
+        similar = [] if str(data.get("checked_similar") or "") == "1" else look_alike(current_user.business_id,
+                                                                                       form.name.data)
+        if similar:                        # named like a product already here: refill it, or say it was checked
+            return error(409, "similar", "This looks like a product you already have.",
+                         similar=[{"id": p.id, "name": p.name, "sku": p.sku, "quantity": p.quantity} for p in similar])
     try:
         product, movement, is_new = save(current_user, mode=form.mode.data, product_id=form.product_id.data,
                                          name=form.name.data, quantity=form.quantity.data, unit_cost=form.unit_cost.data,
@@ -624,7 +632,7 @@ def finance():
     totals, counts = page.totals, page.count_by_kind
     return {
         "currency": _cur(), "period": page.period, "period_text": page.period_text, "kind": page.kind,
-        "q": page.search_text,
+        "q": page.search_text, "close_match": getattr(page, "close_match", False),
         "periods": [{"key": k, "label": label} for k, label in DAY_PERIODS],
         "kinds": [{"key": k, "label": label, "count": counts.get(k, 0)} for k, label in KINDS],
         "kpis": {"income": _mj(totals["sale"]["amount"] + totals["income"]["amount"]),

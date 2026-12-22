@@ -190,7 +190,7 @@ def test_rename_item_gives_a_type_and_two_products_may_share_a_name(client, make
     make_user()
     sign_in()
     client.post(BUY, data=purchase(name="Cement", quantity="10", unit_cost="9000"))
-    client.post(BUY, data=purchase(name="Cement 2", quantity="5", unit_cost="9500"))
+    client.post(BUY, data=purchase(name="Cement 2", quantity="5", unit_cost="9500", checked_similar="1"))   # "I checked"
     one, two = Product.query.filter_by(name="Cement").one(), Product.query.filter_by(name="Cement 2").one()
     assert client.post(f"{B}/stock/{one.ref}/rename", data={"name": "Cement", "variant": "Type 1"}).status_code == 302
     assert one.variant == "Type 1" and one.name == "Cement Type 1" and one.base_name == "Cement"   # part of the name

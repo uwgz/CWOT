@@ -81,6 +81,12 @@ class SalesPage:
     # ------------------------------------------------------------ the lists
 
     @property
+    def close_match(self):
+        """The search found nothing exact: the list shows close matches (typos forgiven, utils/search.py)."""
+        self.listed_sales
+        return self._close
+
+    @property
     def listed_sales(self):
         """The newest sales, searched by customer, notes or number, and filtered by price for administrators."""
         if not hasattr(self, "_listed_sales"):
@@ -99,16 +105,29 @@ class SalesPage:
                 listing = listing.filter(Sale.status == "delivered")
             elif self.step_filter == "unpaid":
                 listing = listing.filter(Sale.paid_amount < Sale.total)
+            def listed(q):
+                return (q.options(joinedload(Sale.created_by), joinedload(Sale.partner))
+                        .order_by(Sale.number.desc()).limit(SALES_LISTED).all())
+
+            self._close = False
             if self.search_text:          # every word: in the customer, notes, number, address or an item sold
                 from app.models import SaleItem
-                from app.utils.search import matching, words
-                for w in words(self.search_text):
-                    listing = listing.filter(
-                        Sale.partner.has(matching(w, Partner.name)) | matching(w, Sale.customer_name, Sale.notes, Sale.txn_no,
-                                                                             Sale.deliver_to)
-                        | Sale.items.any(matching(w, SaleItem.product_name)))
-            self._listed_sales = (listing.options(joinedload(Sale.created_by), joinedload(Sale.partner))
-                                  .order_by(Sale.number.desc()).limit(SALES_LISTED).all())
+                from app.utils.search import matching, trigrams_ready, words
+
+                def found(close):
+                    q = listing
+                    for w in words(self.search_text):
+                        q = q.filter(Sale.partner.has(matching(w, Partner.name, close=close))
+                                     | matching(w, Sale.customer_name, Sale.notes, Sale.txn_no, Sale.deliver_to, close=close)
+                                     | Sale.items.any(matching(w, SaleItem.product_name, close=close)))
+                    return q
+
+                rows = listed(found(False))
+                if not rows and trigrams_ready() and any(len(w) >= 4 for w in words(self.search_text)):
+                    rows, self._close = listed(found(True)), True       # nothing exact: forgive typos
+                self._listed_sales = rows
+            else:
+                self._listed_sales = listed(listing)
         return self._listed_sales
 
     @property

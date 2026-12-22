@@ -24,7 +24,7 @@
 <div class="{{ grid }}">
   {# the orders across the whole width; under them the two charts side by side (and who still has to pay) #}
   <div class="card {{ span.s12 }}">
-    {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter, 'period': period, 'seen': 'no' if unseen else none}) }}{% endcall %}
+    {% call card_head('Orders') %}{{ searchbox(query_text, 'Search order #, customer, address, notes…', 'Search orders', hidden={'step': step_filter, 'period': period, 'seen': 'no' if unseen else none}, close=close_match) }}{% endcall %}
     {% set chip = 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold no-underline' %}
     {# the filters: on a computer only #}
     <div class="mb-3 flex flex-wrap items-center gap-2 text-[13px] max-sm:hidden" role="group" aria-label="{{ _('Status') }}">

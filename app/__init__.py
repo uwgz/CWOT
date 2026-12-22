@@ -58,6 +58,7 @@ def create_app(config_name=None):
     txno.register()                           # S-INV-12, INC-…: every record gets a transaction number
 
     db.init_app(app)
+    from app.utils import search as _search  # noqa: F401 - SQLite gets the trigram functions of pg_trgm
     from app.utils import perf
     perf.init_app(app, db)                    # Server-Timing on every page; slow pages written to the log
     migrate.init_app(app, db)

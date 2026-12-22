@@ -101,6 +101,12 @@ class StockPage:
         return locations.recent_transfers(self.business_id)
 
     @property
+    def close_match(self):
+        """The search found nothing exact: the list shows close matches (typos forgiven, utils/search.py)."""
+        self.listed_purchases
+        return self._close
+
+    @property
     def listed_purchases(self):
         """The newest purchases and opening stock, searched by product, code, notes or number."""
         if not hasattr(self, "_listed_purchases"):
@@ -112,15 +118,20 @@ class StockPage:
             if self.type_id:
                 listing = listing.filter(Product.type_id.is_(None) if self.type_id == "none"
                                          else Product.type_id == int(self.type_id))
+            self._close = False
             if self.search_text:          # every word: the item, its code, notes, number or who recorded it
                 from app.models import User
-                from app.utils.search import matching
-                listing = listing.outerjoin(User, User.id == StockMovement.user_id).filter(matching(
-                    self.search_text, Product.name, Product.sku, StockMovement.note, StockMovement.txn_no, User.full_name))
-            self._listed_purchases = (listing.options(contains_eager(StockMovement.product),
-                                                      joinedload(StockMovement.user), joinedload(StockMovement.location))
-                                      .order_by(StockMovement.occurred_on.desc(), StockMovement.id.desc())
-                                      .limit(PURCHASES_LISTED).all())
+                from app.utils.search import search
+                listing = listing.outerjoin(User, User.id == StockMovement.user_id)
+            listing = (listing.options(contains_eager(StockMovement.product), joinedload(StockMovement.user),
+                                       joinedload(StockMovement.location))
+                       .order_by(StockMovement.occurred_on.desc(), StockMovement.id.desc()))
+            if self.search_text:          # nothing exact: the same search forgiving typos
+                self._listed_purchases, self._close = search(
+                    listing, self.search_text, Product.name, Product.sku, StockMovement.note, StockMovement.txn_no,
+                    User.full_name, limit=PURCHASES_LISTED)
+            else:
+                self._listed_purchases = listing.limit(PURCHASES_LISTED).all()
         return self._listed_purchases
 
     @property

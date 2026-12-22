@@ -218,7 +218,7 @@
   <div class="card scroll-mt-24 {{ span.s12 }}" id="purchases">
     {% call card_head('Purchases') %}
       <div class="flex flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
-        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period, 'seen': 'no' if unseen else none, 'type': type_chosen}) }}
+        {{ searchbox(query_text, 'Search purchase #, item, SKU, notes…', 'Search purchases', hidden={'period': period, 'seen': 'no' if unseen else none, 'type': type_chosen}, close=close_match) }}
         {% if product_types %}
         <form method="get" action="{{ url_for('stock.index') }}#purchases">
           {% for k, v in {'q': query_text, 'period': period, 'seen': 'no' if unseen else none}.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}

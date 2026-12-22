@@ -8,7 +8,7 @@
 <div class="card">
     <div class="mb-3 flex flex-wrap items-center gap-2">
         <span class="text-[13px] text-muted">{{ _m('{n} customers', n=total) }}{% if owed %} · {{ _('they owe') }} <b class="text-bad">{{ owed|amount }} {{ current_business.currency }}</b>{% endif %}</span>
-        <div class="ml-auto">{{ searchbox(q, 'Search name, phone, email, address…', 'Search customers') }}</div>
+        <div class="ml-auto">{{ searchbox(q, 'Search name, phone, email, address…', 'Search customers', close=close_match) }}</div>
     </div>
 
     {% if partners %}

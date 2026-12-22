@@ -144,7 +144,7 @@
   @media (max-width: 767.98px) { body:has(header[data-cw-top="bar"]) { --cw-top: calc(52px + env(safe-area-inset-top)); } }
   .modal-bg { @apply fixed inset-0 z-60 grid animate-fade place-items-center bg-black/40 p-2 backdrop-blur-[2px] sm:p-4; }
   .modal {
-    @apply flex max-h-[calc(100dvh-var(--cw-top)-16px)] w-full max-w-[560px] animate-pop flex-col overflow-hidden rounded-[22px] border border-line/70
+    @apply relative flex max-h-[calc(100dvh-var(--cw-top)-16px)] w-full max-w-[560px] animate-pop flex-col overflow-hidden rounded-[22px] border border-line/70
            bg-surface shadow-pop sm:max-h-[calc(100dvh-var(--cw-top)-32px)];
   }
   /* pop-ups stay under the top bar (--cw-top: its height) */

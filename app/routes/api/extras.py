@@ -95,22 +95,25 @@ def partners():
     if stop:
         return stop
     q = (request.args.get("q") or "").strip()[:80]
-    rows = scoped(Partner)
-    if q:                                  # (the website's: every word, in any order)
-        from app.utils.search import matching
-        rows = rows.filter(matching(q, Partner.name, Partner.phone, Partner.email, Partner.address))
+    rows, close = scoped(Partner).order_by(func.lower(Partner.name)), False
+    if q:                                  # (the website's: every word, in any order; nothing exact: typos forgiven)
+        from app.utils.search import search
+        found, close = search(rows, q, Partner.name, Partner.phone, Partner.email, Partner.address)
+    else:
+        found = rows.all()
     orders = {pid: (n, last) for pid, n, last in
               db.session.query(Sale.partner_id, func.count(Sale.id), func.max(Sale.sold_on))
               .filter(Sale.business_id == current_user.business_id, Sale.partner_id.isnot(None))
               .group_by(Sale.partner_id).all()}
     owes, cur = owed_by_all(current_user.business_id), current_user.business.currency
     listed = []
-    for pt in rows.order_by(func.lower(Partner.name)).all():
+    for pt in found:
         n, last = orders.get(pt.id, (0, None))
         listed.append({"id": pt.id, "name": pt.name, "phone": pt.phone or "", "email": pt.email or "",
                        "address": pt.address or "", "note": pt.note or "", "orders": n,
                        "last_order": last.isoformat() if last else None, "owes": major_number(owes.get(pt.id, 0), cur)})
-    return {"partners": listed, "total": scoped(Partner).count(), "q": q, "owed": major_number(sum(owes.values()), cur),
+    return {"partners": listed, "total": scoped(Partner).count(), "q": q, "close_match": close,
+            "owed": major_number(sum(owes.values()), cur),
             "currency": cur,
             "can_edit": current_user.has_role(Role.MANAGER), "can_remove": current_user.has_role(Role.ADMIN)}
 

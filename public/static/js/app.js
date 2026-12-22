@@ -286,6 +286,21 @@
   /* ---------- <input data-filter="tbodyId">: filter the rows on the page as you type (accents and case ignored) ---------- */
   // (and 79,350 is 79350: numbers are found with or without their thousands commas)
   const plainText = t => (t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/(\d),(?=\d{3})/g, '$1');
+  // Typos forgiven when nothing matches exactly ("cemnt" → "Cement 50kg"): trigrams, as app/utils/search.py
+  const grams = w => { const s = new Set(), p = `  ${w} `; for (let i = 0; i < p.length - 2; i++) s.add(p.slice(i, i + 3)); return s; };
+  function closeTo(word, text) {                           // how well the word matches its best word (or two) of text
+    const g = grams(word), parts = text.split(/[^a-z0-9]+/).filter(Boolean);
+    parts.push(...parts.slice(0, -1).map((p, i) => p + ' ' + parts[i + 1]));
+    let best = 0;
+    for (const part of parts) {
+      const h = new Set(); part.split(' ').forEach(x => grams(x).forEach(y => h.add(y)));
+      let same = 0; g.forEach(x => { if (h.has(x)) same++; });
+      best = Math.max(best, same / g.size);
+    }
+    return best;
+  }
+  const CLOSE = 0.5;
+  const hasWord = (said, w, close) => said.includes(w) || (close && w.length >= 4 && closeTo(w, said) >= CLOSE);
   // …together with a <select data-filter-type="tbodyId">: only the rows whose data-type is the one chosen
   function filterRows(body) {
     const box = document.querySelector(`input[data-filter="${body.id}"]`);
@@ -293,13 +308,15 @@
     const words = plainText(box ? box.value : '').split(/\s+/).filter(Boolean);
     const want = kind ? kind.value : '';
     let shown = 0;
-    [...body.children].forEach(row => {
-      if (row.hasAttribute('data-filter-empty')) return;
-      const said = plainText([...(row.cells || row.children)].filter(c => !c.classList.contains('row-actions')).map(c => c.textContent).join(' '));
-      const ok = (!words.length || words.every(w => said.includes(w))) && (!want || (row.dataset.type || '') === want);
-      row.toggleAttribute('data-filtered', !ok);
-      if (!body.hasAttribute('data-more')) row.hidden = !ok;
-      if (ok) shown++;
+    const rows = [...body.children].filter(row => !row.hasAttribute('data-filter-empty'));
+    const text = row => plainText([...(row.cells || row.children)].filter(c => !c.classList.contains('row-actions')).map(c => c.textContent).join(' '));
+    const pass = close => rows.map(row => (!words.length || words.every(w => hasWord(text(row), w, close))) && (!want || (row.dataset.type || '') === want));
+    let oks = pass(false);
+    if (words.length && !oks.some(Boolean) && words.some(w => w.length >= 4)) oks = pass(true);   // nothing exact: typos forgiven
+    rows.forEach((row, i) => {
+      row.toggleAttribute('data-filtered', !oks[i]);
+      if (!body.hasAttribute('data-more')) row.hidden = !oks[i];
+      if (oks[i]) shown++;
     });
     body.dataset.filtering = words.length || want ? '1' : '';
     let none = body.querySelector('[data-filter-empty]');
@@ -437,16 +454,21 @@
     el.setSelectionRange(pos, pos);
   });
 
-  /* ---------- find(items, query, fields): every word must appear; exact → starts with → word starts → contains ---------- */
+  /* ---------- find(items, query, fields): every word must appear; exact → starts with → word starts → contains;
+     nothing at all: the closest, typos forgiven ("cemnt" → Cement 50kg) ---------- */
   function find(items, query, fields, limit = 8) {
-    const q = String(query || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const q = plainText(String(query || '')).trim().replace(/\s+/g, ' ');
     if (!q) return [];
     const words = q.split(' ');
+    const found = pick(items, q, words, fields, false);
+    return (found.length || !words.some(w => w.length >= 4) ? found : pick(items, q, words, fields, true)).slice(0, limit);
+  }
+  function pick(items, q, words, fields, close) {
     const scored = [];
     items.forEach((item, order) => {
-      const keys = fields(item).filter(Boolean).map(k => String(k).toLowerCase());
+      const keys = fields(item).filter(Boolean).map(k => plainText(String(k)));
       const all = keys.join(' ');
-      if (!words.every(w => all.includes(w))) return;
+      if (!words.every(w => hasWord(all, w, close))) return;
       let score = 4;
       for (const k of keys) {
         if (k === q) score = Math.min(score, 0);
@@ -454,10 +476,11 @@
         else if (k.split(/[\s·.,/-]+/).some(part => part.startsWith(words[0]))) score = Math.min(score, 2);
         else if (k.includes(q)) score = Math.min(score, 3);
       }
+      if (close && score === 4) score = 5 - words.reduce((s, w) => s + (all.includes(w) ? 1 : closeTo(w, all)), 0) / words.length;
       scored.push({ item, score, order });
     });
     scored.sort((a, b) => a.score - b.score || a.order - b.order);
-    return scored.slice(0, limit).map(s => s.item);
+    return scored.map(s => s.item);
   }
 
   function combo(input, items, opts) {

@@ -4,7 +4,33 @@
 {% set mode_btn = "flex items-start gap-2.5 rounded-xl border-[1.5px] border-line p-3 text-left text-muted transition disabled:opacity-50 [&.on]:border-brand [&.on]:bg-brand-soft [&.on]:text-brand [&_b]:block [&_b]:text-[13px] [&_b]:text-ink [&_span]:text-xs [&_span]:text-muted" %}
 {% call modal('buyModal', open_modal == 'buyModal', action=url_for('stock.buy'), attrs='data-loading="Saving…" id="buyForm"', stay=True) %}
   {{ form.hidden_tag() }}
+  <input type="hidden" name="checked_similar" value="" id="checkedSimilar">
   {{ modal_head('Buy stock', 'Into Bulk H/W, counted as Stock', 'box', '#10b981') }}
+  {% if similar %}
+  {# A new product named like one already in stock (stock/services.py look_alike): refill it, or say it was checked #}
+  <div class="absolute inset-0 z-30 grid place-items-center bg-black/35 p-4" data-similar role="alertdialog" aria-labelledby="similarTitle">
+    <div class="w-full max-w-[400px] animate-pop rounded-2xl border border-line bg-surface p-5 shadow-pop">
+      <div class="mb-3 flex items-start gap-3">
+        <span class="grid size-10 flex-none place-items-center rounded-[11px] bg-warn-soft text-warn [&_svg]:size-5">{{ icon('warn') }}</span>
+        <div><h3 id="similarTitle" class="text-[15px] font-semibold">{{ _('Is it already in stock?') }}</h3>
+          <p class="mt-0.5 text-[13px] text-muted">{{ _m('“{name}” looks like {what} you already have. Refill it instead of adding the same product twice.', name=form.name.data, what=_('a product') if similar|length == 1 else _('products')) }}</p></div>
+      </div>
+      <div class="grid gap-1.5">
+        {% for p in similar %}
+        <div class="flex items-center gap-3 rounded-xl border border-line px-3 py-2">
+          <div class="min-w-0 flex-1"><b class="block truncate text-[13px]">{{ p.name }}</b>
+            <span class="text-xs text-muted">{{ p.sku }} · {{ _m('{n} in stock', n='{:,}'.format(p.quantity)) }}</span></div>
+          <button type="button" class="btn btn-sm btn-pri" data-refill-similar="{{ p.id }}">{{ _('Refill this one') }}</button>
+        </div>
+        {% endfor %}
+      </div>
+      <div class="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <button type="button" class="btn btn-sm" data-similar-back>{{ _('Go back') }}</button>
+        <button type="button" class="btn btn-sm" data-similar-checked>{{ icon('check') }}{{ _('I checked, it’s a new product') }}</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
   <div class="m-body">
     <div class="mb-[18px] grid grid-cols-1 gap-2.5 sm:grid-cols-2">
       <button type="button" data-mode="refill" class="{{ mode_btn }} {{ '' if is_new else 'on' }}" {% if not products %}disabled{% endif %}>
@@ -131,6 +157,22 @@
       if (b.dataset.buyProduct) { setMode('refill'); choose(byId[b.dataset.buyProduct]); qty.focus(); qty.select(); }
       else if (!products.length) setMode('new');
     }, 0);
+  });
+
+  // "Is it already in stock?" (a new name like an existing product's): refill that one, go back, or confirm it's new
+  form.addEventListener('click', e => {
+    const warn = form.querySelector('[data-similar]'); if (!warn) return;
+    const refill = e.target.closest('[data-refill-similar]');
+    if (refill) {
+      const typed = cost.value;                            // keep the cost just typed: it is this purchase's
+      warn.remove(); setMode('refill'); choose(byId[refill.dataset.refillSimilar]);
+      if (typed) cost.value = typed;
+      update(); qty.focus();
+    } else if (e.target.closest('[data-similar-back]')) {
+      warn.remove(); $('#name').focus(); $('#name').select();
+    } else if (e.target.closest('[data-similar-checked]')) {
+      $('#checkedSimilar').value = '1'; form.requestSubmit();
+    }
   });
 
   if (pid.value && byId[pid.value]) search.value = byId[pid.value].name + ' · ' + byId[pid.value].sku;

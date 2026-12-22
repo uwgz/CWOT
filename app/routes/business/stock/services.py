@@ -261,3 +261,14 @@ def delete_product(user, product):
                               Notification.key.like(f"stock:{product.id}:%")).delete(synchronize_session=False)
     db.session.expire(product, ["places"])
     db.session.delete(product)
+
+
+def look_alike(business_id, name):
+    """Buy stock → New product: the bought products whose name looks like this one ("Cemnt 50kg" → Cement 50kg),
+    best first, so it is refilled rather than added twice (utils/search.py alike)."""
+    from app.utils.search import alike
+
+    if find_product_by_name(business_id, " ".join((name or "").split()), False):
+        return []                          # the very same name: refused anyway ("already exists — use Refill")
+    products = for_business(Product, business_id).filter(Product.is_active.is_(True), Product.made.is_(False)).all()
+    return [p for _score, p in alike(name or "", products)]

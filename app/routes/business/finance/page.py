@@ -100,19 +100,28 @@ class FinancePage:
         return {"all": sum(n for key, n in counts.items() if key != "depreciation"), **counts}
 
     @property
+    def close_match(self):
+        """The search found nothing exact: the list shows close matches (typos forgiven, utils/search.py)."""
+        self.listed_transactions
+        return self._close
+
+    @property
     def listed_transactions(self):
         if not hasattr(self, "_listed_transactions"):
             listing = (self._in_period.filter(Transaction.kind.notin_(NO_CASH_KINDS)) if self.kind == "all"
                        else self._in_period.filter(Transaction.kind.in_(TAB_KINDS[self.kind])))
             if self.unseen:
                 listing = listing.filter(~entry_seen())
-            if self.search_text:
-                from app.utils.search import matching
-                listing = listing.filter(matching(self.search_text, Transaction.description, Transaction.party,
-                                                  Transaction.category, Transaction.txn_no))
-            self._listed_transactions = (listing.options(joinedload(Transaction.created_by))
-                                         .order_by(Transaction.occurred_on.desc(), Transaction.id.desc())
-                                         .limit(TRANSACTIONS_LISTED).all())
+            listing = (listing.options(joinedload(Transaction.created_by))
+                       .order_by(Transaction.occurred_on.desc(), Transaction.id.desc()))
+            self._close = False
+            if self.search_text:          # nothing exact: the same search forgiving typos (utils/search.py)
+                from app.utils.search import search
+                self._listed_transactions, self._close = search(
+                    listing, self.search_text, Transaction.description, Transaction.party, Transaction.category,
+                    Transaction.txn_no, limit=TRANSACTIONS_LISTED)
+            else:
+                self._listed_transactions = listing.limit(TRANSACTIONS_LISTED).all()
         return self._listed_transactions
 
     @property

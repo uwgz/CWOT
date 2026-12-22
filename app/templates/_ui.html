@@ -68,12 +68,14 @@
 {%- endmacro %}
 
 {# GET search box; hidden = {'period': 'this_month'} keeps other filters #}
-{% macro searchbox(value, placeholder, label, hidden={}) -%}
+{# close: nothing matched exactly, the list shows close matches (typos forgiven: app/utils/search.py) #}
+{% macro searchbox(value, placeholder, label, hidden={}, close=false) -%}
 <form method="get" role="search"
-      class="flex h-[34px] w-full max-w-[300px] min-w-0 items-center gap-1.5 sm:min-w-[220px] rounded-lg border border-line bg-surface px-2.5 text-faint focus-within:border-brand [&_svg]:size-4">
+      class="flex h-[34px] w-full max-w-[300px] min-w-0 items-center gap-1.5 sm:min-w-[220px] rounded-lg border bg-surface px-2.5 text-faint focus-within:border-brand [&_svg]:size-4 {{ 'border-warn' if close else 'border-line' }}">
   {{ icon('search') }}
   {% for k, v in hidden.items() if v %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
   <input name="q" value="{{ value }}" placeholder="{{ _(placeholder) }}" aria-label="{{ _(label) }}" class="min-w-0 flex-1 bg-transparent text-ink outline-none">
+  {% if close %}<span class="whitespace-nowrap rounded-full bg-warn-soft px-1.5 py-px text-[10px] font-semibold text-warn" data-tip="{{ _('Nothing matched exactly, so these are the closest (a letter or two different).') }}">{{ _('Close matches') }}</span>{% endif %}
 </form>
 {%- endmacro %}
 

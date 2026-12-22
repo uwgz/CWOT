@@ -121,7 +121,7 @@
         {% set kinds_menu = namespace(c=[]) %}
         {% for key, label in kinds %}{% set kinds_menu.c = kinds_menu.c + [(key, label, url_for('finance.index', period=period, kind=None if key == 'all' else key, q=query_text or None, seen='no' if unseen else None), counts[key])] %}{% endfor %}
         {{ filter_menu(kinds_menu.c, kind, 'Type') }}
-        {{ searchbox(query_text, 'Search no., description, name…', 'Search transactions', {'period': period, 'kind': kind if kind != 'all' else none, 'seen': 'no' if unseen else none}) }}
+        {{ searchbox(query_text, 'Search no., description, name…', 'Search transactions', {'period': period, 'kind': kind if kind != 'all' else none, 'seen': 'no' if unseen else none}, close=close_match) }}
         {% if is_admin %}{{ unseen_button(url_for('finance.index', period=period, kind=None if kind == 'all' else kind, q=query_text or None, seen=None if unseen else 'no'), unseen, unseen_count) }}{% endif %}
       </div>
     {% endcall %}

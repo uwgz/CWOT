@@ -3,7 +3,7 @@ The database starts empty: there is nothing old to convert. A later change to a 
 from app.extensions import db as _business_db
 
 # Raise it when a table is added: the first request after a deploy then makes it.
-SCHEMA_VERSION = "2026-12-21w"
+SCHEMA_VERSION = "2026-12-21s"
 _checked = False
 
 
@@ -32,4 +32,11 @@ def ensure_up_to_date(app):
     except SQLAlchemyError as exc:            # (another instance made them at the same moment)
         db.session.rollback()
         app.logger.warning("Database check: %s", exc)
+    try:                                      # searching that forgives typos, and stays fast (utils/search.py)
+        from app.utils.search import make_indexes
+
+        with db.engine.begin() as connection:
+            make_indexes(connection)
+    except SQLAlchemyError as exc:            # a host without pg_trgm: searching works, without typo forgiving
+        app.logger.warning("Search indexes not made: %s", exc)
     _checked = True
