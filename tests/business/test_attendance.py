@@ -109,36 +109,36 @@ def test_only_administrators_change_the_clock_in_rule(client, make_user, sign_in
     assert client.post("/kigaliretail/settings/clock-in", data={"required": "1"}).status_code == 403
 
 
-def test_everyone_table_for_administrators_only(client, make_user, sign_in):
+def test_the_timesheet_shows_everyone_to_administrators_only(client, make_user, sign_in):
     make_user()                                             # Jody D, administrator
     make_user(username="eric.n", role=Role.STAFF, name="Eric N")
     make_user(username="mia.k", role=Role.MANAGER, name="Mia K")
+    sign_in(username="mia.k")
+    client.post(PUNCH, data={"action": "in"})
+    client.post("/firm/logout")
     sign_in(username="eric.n")
     client.post(PUNCH, data={"action": "in"})
     page = client.get(PUNCH).get_data(as_text=True)
-    assert 'id="everyone"' not in page                      # staff: only their own days
+    assert "My timesheet" in page and "Eric N" in page and "Mia K" not in page      # staff: only themselves
     client.post("/firm/logout")
     sign_in(username="mia.k")
-    assert 'id="everyone"' not in client.get(PUNCH).get_data(as_text=True)    # managers neither
-    assert client.post(PUNCH + "range", data={"range": "30"}).status_code == 403
+    page = client.get(PUNCH).get_data(as_text=True)
+    assert "Mia K" in page and "Eric N" not in page and "setOutModal" not in page   # managers too
     client.post("/firm/logout")
 
-    eric = Attendance.query.one()                           # an older day Eric never clocked out of
+    eric = Attendance.query.filter_by(user_name="Eric N").one()     # an older day Eric never clocked out of
     db.session.add(Attendance(business_id=eric.business_id, user_id=eric.user_id, user_name="Eric N",
                               day=eric.day - timedelta(days=3), clock_in=eric.clock_in - timedelta(days=3)))
     db.session.commit()
     sign_in()
     page = client.get(PUNCH).get_data(as_text=True)
-    assert 'id="everyone"' in page and 'data-person="Eric N"' in page and "@eric.n" in page
-    assert "Working now" in page and "No clock-out" in page and "Staff" in page
-
-    res = client.post(PUNCH + "range", data={"range": "7"})
-    assert res.status_code == 302 and res.headers["Location"].endswith(PUNCH + "#everyone")
-    with client.session_transaction() as s:
-        assert s["punch_range"] == 7
-    client.post(PUNCH + "range", data={"range": "5000"})   # not one of the choices: the default
-    with client.session_transaction() as s:
-        assert s["punch_range"] == 14
+    assert "Eric N" in page and "Mia K" in page and "@eric.n" in page and "Working now" in page
+    assert "This week, person by person" in page and "Staff" in page
+    old = (eric.day - timedelta(days=3)).isoformat()
+    page = client.get(PUNCH + f"?end={eric.day.isoformat()}&day={old}").get_data(as_text=True)
+    assert "No clock-out" in page and "Set clock-out" in page
+    page = client.get(PUNCH + f"?end={(eric.day - timedelta(days=7)).isoformat()}").get_data(as_text=True)
+    assert "This week</a>" in page                          # an earlier week: a way back to this one
 
 
 def test_attendance_link_opens_the_report_popup(client, make_user, sign_in):
@@ -150,7 +150,7 @@ def test_attendance_link_opens_the_report_popup(client, make_user, sign_in):
 
 
 def test_an_administrator_deletes_a_clock_in_and_others_cannot(client, make_user, sign_in):
-    """Punch → Everyone: each line has a Delete button (administrators only); it is kept in the activity log."""
+    """Punch → Timesheet: each line has a Delete button (administrators only); it is kept in the activity log."""
     from app.models.business.audit import AuditLog
 
     make_user()
@@ -164,8 +164,32 @@ def test_an_administrator_deletes_a_clock_in_and_others_cannot(client, make_user
     sign_in()
     page = client.get(PUNCH).get_data(as_text=True)
     assert f"/reports/punch/{row.id}/delete" in page and "Delete this clock-in?" in page
-    res = client.post(f"/kigaliretail/reports/punch/{row.id}/delete")
-    assert res.status_code == 302 and res.headers["Location"].endswith("#everyone")
+    res = client.post(f"/kigaliretail/reports/punch/{row.id}/delete", data={"day": row.day.isoformat()})
+    assert res.status_code == 302 and res.headers["Location"].endswith(f"?day={row.day.isoformat()}#timesheet")
     assert Attendance.query.count() == 0
     assert AuditLog.query.filter_by(action="attendance.delete").one().details.startswith("Eric N")
     assert client.post("/kigaliretail/reports/punch/999/delete").status_code == 404
+
+
+def test_others_hear_when_someone_clocks_in(client, make_user, sign_in):
+    """The live check (every 10 s) says who just clocked in: "Eric N · Joined" with a chime, on the website and app."""
+    from tests.test_api import API, api_sign_in, auth
+
+    make_user()
+    make_user(username="eric.n", role=Role.STAFF, name="Eric N")
+    sign_in()
+    first = client.get("/kigaliretail/notifications/changed").get_json()
+    assert first["joined"] == [] and first["last"] == 0              # the first look only learns where things are
+    client.post("/firm/logout")
+
+    sign_in(username="eric.n")
+    client.post(PUNCH, data={"action": "in"})
+    assert client.get("/kigaliretail/notifications/changed?joined=0").get_json()["joined"] == []   # not your own
+    client.post("/firm/logout")
+
+    sign_in()
+    seen = client.get("/kigaliretail/notifications/changed?joined=0").get_json()
+    assert seen["joined"] == [{"id": Attendance.query.one().id, "name": "Eric N"}] and seen["last"] == Attendance.query.one().id
+    assert client.get(f"/kigaliretail/notifications/changed?joined={seen['last']}").get_json()["joined"] == []   # once
+    token = api_sign_in(client)
+    assert client.get(API + "/changed?joined=0", headers=auth(token)).get_json()["joined"][0]["name"] == "Eric N"

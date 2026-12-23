@@ -1,6 +1,6 @@
 """Stock: products and their locations, Buy, Move, Locations, purchases (administrators edit them and mark them seen),
 price and minimum level (administrators) and Property. Rules: locations.py, app/routes/business/rentals."""
-from flask import abort, flash, redirect, render_template, request, url_for
+from flask import abort, flash, jsonify, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
@@ -167,8 +167,28 @@ def index():
 @bp.route("/shelves")
 @require_role(Role.STAFF)
 def shelves():
-    """The 3D view's data (≡ → 3D view): locations, what each holds, and the products to look up."""
-    return locations.shelf_map(current_user.business_id)
+    """The 3D view's data (≡ → 3D view): locations, what each holds, the products to look up and the level heights."""
+    return locations.shelf_map(current_user.business_id, current_user.has_role(PLACES_ROLE))
+
+
+@bp.route("/shelves/height", methods=["POST"])
+@require_role(PLACES_ROLE)
+def shelf_height():
+    """3D view → a level number → Low / Normal / Tall / Very tall, for products of different sizes."""
+    unit, level, size = request.form.get("unit"), request.form.get("level", type=int) or 0, request.form.get("size")
+    try:
+        locations.set_level_size(current_user.business_id, unit, level, size)
+    except locations.LocationError as exc:
+        db.session.rollback()
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify(ok=False, error=str(exc)), 422
+        flash(str(exc), "error")
+    else:
+        db.session.commit()
+        if request.headers.get("X-Requested-With") == "fetch":
+            return jsonify(ok=True)
+        flash(f"Shelf {unit.upper()}, level {level:02d}: height saved.", "success")
+    return redirect(url_for("stock.index"))
 
 
 @bp.route("/buy", methods=["POST"])
@@ -474,6 +494,10 @@ def save_location():
             else:
                 location = locations.create_location(current_user.business_id, form.name.data)
                 message = f"Location {location.name} added. Move stock into it with Move."
+                under = locations.covered(current_user.business_id, [location.name]).get(location.name)
+                if under:
+                    message += (f" It lies over {', '.join(under)}: move their stock into {location.name}, "
+                                "then delete them.")
         except locations.LocationError as exc:
             db.session.rollback()
             form.name.errors = list(form.name.errors) + [str(exc)]
@@ -502,6 +526,11 @@ def upload_locations():
         audit("locations_uploaded", f"{len(created)} added, {len(existing)} already there")
         db.session.commit()
     skipped = f" {len(existing):,} were already there." if existing else ""
+    under = locations.covered(current_user.business_id, created)
+    if under:
+        flash("Some wide places lie over places already there: " + "; ".join(
+            f"{wide} over {', '.join(names)}" for wide, names in list(under.items())[:5])
+              + ". Move their stock into the wide place, then delete them.", "info")
     if created:
         flash(f"{len(created):,} location{'' if len(created) == 1 else 's'} added.{skipped}", "success")
     else:

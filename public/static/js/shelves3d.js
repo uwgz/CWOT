@@ -1,25 +1,34 @@
 /* Stock → ≡ → 3D view: the shelves drawn from the location names, and where a product is.
 
-   A shelf place is named SH:<unit>-<level>-<place>: SH:A-02-03 = unit A, level 2 from the floor, place 3 from the
-   left (Add location → Upload a list makes a whole unit at once: SH:A-{01-02}-{01-03}). Units stand side by side,
-   as many as there are in a straight row; the first and the last stand at the ends as side walls turned in. Other locations (Bulk H/W …) are listed by name.
+   A shelf place is named SH:<shelf>-<level>-<place>: SH:A-02-03 = shelf A, level 2 from the floor, place 3 from the
+   left (Add location → Upload a list makes a whole shelf at once: SH:A-{01-02}-{01-03}). A long product lying across
+   places 1 to 3 has one wide place, SH:A-02-01-03, drawn as one box; places it lies over are listed apart until
+   their stock is moved into it. Shelves stand side by side, as many as there are in a straight row; the first and
+   the last stand at the ends as side walls turned in. Other locations (Bulk H/W …) are listed by name.
    Large screens only: below 1024px the menu hides 3D view and the view asks for a wider window.
 
    The website (stock/index.html) and the desktop app (pages/stock/Shelves3D.tsx, with vendor/shelves3d.js: keep
    the two files the same) both call:
 
        const view = Shelves3D.mount(element, {locations: [{name, bulk, items: [[sku, name, qty]]}],
-                                               products: [[sku, name]]}, words);
-       view.destroy(); */
+                                               products: [[sku, name]], heights: {"A-2": "tall"}, can_size},
+                                    words, {saveHeight: (unit, level, size) => Promise<boolean>});
+       view.destroy();
+
+   Products are not all the same size, so each level can be drawn Low, Normal, Tall or Very tall: whoever may manage
+   locations clicks the level number (01, 02 …) and picks one. */
 (function () {
     'use strict';
 
-    const SHELF = /^SH:([A-Z]{1,2})-(\d{1,3})-(\d{1,3})$/i;
+    const SHELF = /^SH:([A-Z]{1,2})-(\d{1,3})-(\d{1,3})(?:-(\d{1,3}))?$/i;
+    const GAP = 6;                                          // between two places (px)
     const WING = 58;                                        // the first and last units: side walls turned in (degrees)
+    const BIN = 46;                                         // a normal level's places (px)
+    const HEIGHTS = { low: 0.7, normal: 1, tall: 1.5, very_tall: 2.2 };
     const WORDS = {
         find: 'Type a SKU or a product name…',
         clear: 'Clear',
-        unit: 'Unit {u}',
+        unit: 'Shelf {u}',
         zoomIn: 'Zoom in',
         zoomOut: 'Zoom out',
         reset: 'Reset view',
@@ -31,11 +40,19 @@
         noMatch: 'No product with that SKU or name.',
         several: '{n} products match: pick one.',
         empty: 'Empty',
-        summary: '{units} units · {places} places · {full} hold stock',
+        summary: '{units} shelves · {places} places · {full} hold stock',
         pick: 'Type a SKU to light up every place that holds it, or click a place to see what it holds.',
         others: 'Other locations',
-        noShelves: 'No shelf places yet. Name them SH:<unit>-<level>-<place>, e.g. SH:A-01-01 (unit A, level 1, place 1). Make a whole unit at once with Add location → Upload a list: SH:A-{01-02}-{01-03}.',
+        noShelves: 'No shelf places yet. Name them SH:<shelf>-<level>-<place>, e.g. SH:A-01-01 (shelf A, level 1, place 1). A long product lying across places 1 to 3 gets one wide place: SH:A-01-01-03. Make a whole shelf at once with Add location → Upload a list: SH:A-{01-02}-{01-03}.',
+        covered: 'Under a wide place: move their stock into it',
         small: 'The 3D view needs a large screen. Make the window wider.',
+        height: 'Shelf {u} · level {l}: height',
+        heightTip: 'Change the height of this level',
+        low: 'Low',
+        normal: 'Normal',
+        tall: 'Tall',
+        very_tall: 'Very tall',
+        heightFailed: 'Could not save the height. Try again.',
     };
 
     const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? values[k] : m));
@@ -85,16 +102,30 @@
   font-size: 12px; color: #fff; }
 .s3-level { display: flex; align-items: center; gap: 6px; }
 .s3-lvl { width: 18px; flex: none; font-size: 10px; font-weight: 600; color: var(--s3-muted); }
-.s3-places { display: grid; gap: 6px; }
+button.s3-lvl { border: 0; border-radius: 4px; background: none; padding: 3px 0; font: inherit; font-size: 10px; font-weight: 600;
+  color: var(--s3-muted); cursor: pointer; }
+button.s3-lvl:hover, button.s3-lvl[aria-expanded=true] { background: color-mix(in srgb, var(--s3-brand) 15%, transparent); color: var(--s3-brand); }
+.s3-menu { position: absolute; z-index: 5; min-width: 190px; border: 1px solid var(--s3-line); border-radius: 12px;
+  background: var(--s3-surface); padding: 5px; box-shadow: 0 12px 30px -10px rgb(0 0 0 / .4); cursor: default; }
+.s3-menu h6 { margin: 5px 8px 6px; font-size: 11px; font-weight: 600; color: var(--s3-muted); }
+.s3-menu button { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: none;
+  padding: 7px 9px; font: inherit; color: var(--s3-ink); text-align: left; cursor: pointer; }
+.s3-menu button:hover { background: var(--s3-subtle); }
+.s3-menu button.s3-on { font-weight: 700; color: var(--s3-brand); }
+.s3-menu i { display: grid; width: 22px; height: 26px; align-items: end; }
+.s3-menu i::before { content: ''; display: block; height: var(--h); border-radius: 3px; background: currentColor; opacity: .35; }
+.s3-menu button.s3-on i::before { opacity: .9; }
+.s3-places { display: grid; gap: ${GAP}px; }
 .s3-board { height: 4px; margin: 4px 0 10px 24px; border-radius: 2px; background: var(--s3-board); }
 .s3-level:last-of-type + .s3-board { margin-bottom: 0; }
-.s3-bin, .s3-gap { width: 58px; height: 46px; }
+.s3-bin, .s3-gap { width: 58px; height: var(--s3-h, ${BIN}px); transition: height .25s ease; }
 .s3-bin { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
   border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--s3-muted) 9%, var(--s3-surface));
   padding: 0; font: inherit; line-height: 1.05; color: var(--s3-muted); cursor: pointer;
   transition: background .2s, opacity .2s, box-shadow .2s; }
 .s3-bin:hover { border-color: var(--s3-line); }
 .s3-bin small { font-size: 9px; }
+.s3-wide { background: color-mix(in srgb, var(--s3-muted) 13%, var(--s3-surface)); }
 .s3-bin b { font-size: 13px; font-weight: 600; color: var(--s3-ink); }
 .s3-bin i { font-size: 9px; font-style: normal; font-weight: 700; }
 .s3-dim .s3-bin:not(.s3-hot) { opacity: .45; }
@@ -126,32 +157,45 @@ button.s3-row:hover { background: var(--s3-subtle); }
     function readShelves(locations) {
         const units = new Map();
         const others = [];
+        const found = [];
         for (const loc of locations) {
             const m = SHELF.exec(loc.name.trim());
             const level = m ? parseInt(m[2], 10) : 0;
-            const place = m ? parseInt(m[3], 10) : 0;
-            if (!level || !place) {
-                others.push(loc);
+            const first = m ? parseInt(m[3], 10) : 0;
+            const last = m && m[4] ? parseInt(m[4], 10) : first;
+            if (!level || !first || last < first) others.push(loc);
+            else found.push({ key: m[1].toUpperCase(), level, first, last, loc });
+        }
+        /* wide places first: a place they lie over is listed apart (its stock is still to be moved into them) */
+        found.sort((a, b) => (b.last - b.first) - (a.last - a.first));
+        const covered = [];
+        for (const f of found) {
+            if (!units.has(f.key)) units.set(f.key, { key: f.key, levels: 0, places: 0, cells: new Map(), taken: new Set() });
+            const u = units.get(f.key);
+            const spots = [];
+            for (let p = f.first; p <= f.last; p++) spots.push(`${f.level}-${p}`);
+            if (spots.some(s => u.taken.has(s))) {
+                covered.push(f.loc);
                 continue;
             }
-            const key = m[1].toUpperCase();
-            if (!units.has(key)) units.set(key, { key, levels: 0, places: 0, cells: new Map() });
-            const u = units.get(key);
-            u.levels = Math.max(u.levels, level);
-            u.places = Math.max(u.places, place);
-            u.cells.set(`${level}-${place}`, loc);
+            spots.forEach(s => u.taken.add(s));
+            u.levels = Math.max(u.levels, f.level);
+            u.places = Math.max(u.places, f.last);
+            u.cells.set(`${f.level}-${f.first}`, { loc: f.loc, span: f.last - f.first + 1 });
         }
         const list = [...units.values()].sort((a, b) => a.key.length - b.key.length || a.key.localeCompare(b.key));
-        return { units: list, others };
+        return { units: list, others, covered };
     }
 
-    function mount(root, data, givenWords) {
+    function mount(root, data, givenWords, options) {
         addStyles();
         const words = Object.assign({}, WORDS, givenWords || {});
         const locations = data.locations || [];
         const products = data.products || [];
-        const { units, others } = readShelves(locations);
+        const { units, others, covered } = readShelves(locations);
         const bins = new Map();                                 // location name → {bin, unit}
+        const heights = Object.assign({}, data.heights || {});   // "A-2" → "tall" (normal when missing)
+        const save = data.can_size && options && options.saveHeight;
 
         root.textContent = '';
         const box = el('div', 's3');
@@ -212,22 +256,38 @@ button.s3-row:hover { background: var(--s3-subtle); }
                 const places = el('div', 's3-places');
                 places.style.gridTemplateColumns = `repeat(${u.places}, auto)`;
                 for (let place = 1; place <= u.places; place++) {
-                    const loc = u.cells.get(`${level}-${place}`);
-                    if (!loc) {
-                        places.appendChild(el('div', 's3-gap'));
+                    const cell = u.cells.get(`${level}-${place}`);
+                    if (!cell) {
+                        if (!u.taken.has(`${level}-${place}`)) places.appendChild(el('div', 's3-gap'));
                         continue;
                     }
+                    const { loc, span } = cell;
                     const bin = el('button', 's3-bin');
                     bin.type = 'button';
+                    if (span > 1) {                                 // a long product: one box over several places
+                        bin.classList.add('s3-wide');
+                        bin.style.gridColumn = `span ${span}`;
+                        bin.style.width = `${58 * span + GAP * (span - 1)}px`;
+                    }
                     const n = loc.items.length;
                     bin.title = n ? `${loc.name} · ${nice(sum(loc.items))}` : `${loc.name} · ${words.empty}`;
                     bin.setAttribute('aria-label', bin.title);
-                    bin.append(el('small', '', two(place)), el('b', '', n ? String(n) : '–'));
+                    bin.append(el('small', '', span > 1 ? `${two(place)}–${two(place + span - 1)}` : two(place)), el('b', '', n ? String(n) : '–'));
                     bin.addEventListener('click', () => pick(loc.name));
                     places.appendChild(bin);
                     bins.set(loc.name, { bin, unit });
                 }
-                row.append(el('span', 's3-lvl', two(level)), places);
+                const key = `${u.key}-${level}`;
+                row.style.setProperty('--s3-h', BIN * (HEIGHTS[heights[key]] || 1) + 'px');
+                const lvl = el(save ? 'button' : 'span', 's3-lvl', two(level));
+                if (save) {
+                    lvl.type = 'button';
+                    lvl.title = words.heightTip;
+                    lvl.setAttribute('aria-label', fill(words.height, { u: u.key, l: two(level) }));
+                    lvl.setAttribute('aria-expanded', 'false');
+                    lvl.addEventListener('click', () => sizeMenu(lvl, row, u.key, level));
+                }
+                row.append(lvl, places);
                 unit.append(row, el('div', 's3-board'));
             }
             world.appendChild(unit);
@@ -264,7 +324,7 @@ button.s3-row:hover { background: var(--s3-subtle); }
 
         let drag = null;
         stage.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || e.target.closest('button')) return;
+            if (e.button !== 0 || e.target.closest('button, .s3-menu')) return;
             drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
             stage.setPointerCapture(e.pointerId);
             stage.classList.add('s3-drag');
@@ -283,6 +343,7 @@ button.s3-row:hover { background: var(--s3-subtle); }
         stage.addEventListener('pointercancel', stop);
         stage.addEventListener('wheel', e => {
             e.preventDefault();
+            closeMenu();
             cam.zoom = Math.max(0.2, Math.min(3, cam.zoom * Math.exp(-e.deltaY * 0.0012)));
             aim();
         }, { passive: false });
@@ -291,6 +352,63 @@ button.s3-row:hover { background: var(--s3-subtle); }
         reset.addEventListener('click', () => { cam.yaw = 0; cam.pitch = 8; fit(); aim(); });
         const resize = new ResizeObserver(() => { fit(); aim(); });
         resize.observe(stage);
+
+        /* a level's height: Low / Normal / Tall / Very tall (saved right away; put back if it can't be) */
+        let menu = null;
+        function closeMenu() {
+            if (!menu) return;
+            menu.opener.setAttribute('aria-expanded', 'false');
+            menu.remove();
+            menu = null;
+        }
+        function sizeMenu(opener, row, unit, level) {
+            const again = menu && menu.opener === opener;
+            closeMenu();
+            if (again) return;
+            const key = `${unit}-${level}`;
+            const now = heights[key] || 'normal';
+            menu = el('div', 's3-menu');
+            menu.opener = opener;
+            menu.setAttribute('role', 'menu');
+            menu.appendChild(el('h6', '', fill(words.height, { u: unit, l: two(level) })));
+            for (const size of Object.keys(HEIGHTS)) {
+                const b = el('button', size === now ? 's3-on' : '');
+                b.type = 'button';
+                b.setAttribute('role', 'menuitemradio');
+                b.setAttribute('aria-checked', String(size === now));
+                const bar = el('i');
+                bar.style.setProperty('--h', Math.round(26 * HEIGHTS[size] / HEIGHTS.very_tall) + 'px');
+                b.append(bar, el('span', '', words[size]));
+                b.addEventListener('click', () => {
+                    closeMenu();
+                    if (size === now) return;
+                    const draw = s => {
+                        if (s === 'normal') delete heights[key];
+                        else heights[key] = s;
+                        row.style.setProperty('--s3-h', BIN * HEIGHTS[s] + 'px');
+                    };
+                    draw(size);
+                    setTimeout(() => { fit(); aim(); }, 280);
+                    Promise.resolve(save(unit, level, size)).catch(() => false).then(ok => {
+                        if (ok) return;
+                        draw(now);
+                        panel.prepend(el('p', '', words.heightFailed));
+                    });
+                });
+                menu.appendChild(b);
+            }
+            stage.appendChild(menu);
+            opener.setAttribute('aria-expanded', 'true');
+            const s = stage.getBoundingClientRect();
+            const r = opener.getBoundingClientRect();
+            menu.style.left = Math.min(s.width - menu.offsetWidth - 8, Math.max(8, r.right - s.left + 6)) + 'px';
+            menu.style.top = Math.min(s.height - menu.offsetHeight - 8, Math.max(8, r.top - s.top - 10)) + 'px';
+            menu.querySelector('.s3-on').focus();
+        }
+        const awayFromMenu = e => { if (menu && !menu.contains(e.target) && e.target !== menu.opener) closeMenu(); };
+        const escape = e => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); } };
+        document.addEventListener('pointerdown', awayFromMenu, true);
+        document.addEventListener('keydown', escape, true);
 
         /* the panel */
         let picked = null;
@@ -323,6 +441,10 @@ button.s3-row:hover { background: var(--s3-subtle); }
                 panel.appendChild(el('p', '', words.pick));
             } else {
                 panel.appendChild(el('p', '', words.noShelves));
+            }
+            if (covered.length) {
+                panel.appendChild(el('h5', '', words.covered));
+                for (const o of covered) panel.appendChild(row(o.name, sum(o.items)));
             }
             if (others.length) {
                 panel.appendChild(el('h5', '', words.others));
@@ -404,6 +526,8 @@ button.s3-row:hover { background: var(--s3-subtle); }
         return {
             destroy() {
                 resize.disconnect();
+                document.removeEventListener('pointerdown', awayFromMenu, true);
+                document.removeEventListener('keydown', escape, true);
                 root.textContent = '';
             },
         };

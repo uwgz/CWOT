@@ -1,5 +1,5 @@
 """Notifications page (the bell in the top bar)."""
-from flask import abort, flash, redirect, render_template, url_for
+from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
@@ -32,9 +32,9 @@ def changed():
     (app/utils/live.py). Not activity: it doesn't keep anyone signed in."""
     from flask import jsonify
 
-    from app.utils.live import stamp
+    from app.utils.live import joined, stamp
 
-    response = jsonify(v=stamp(current_user.business_id))
+    response = jsonify(v=stamp(current_user.business_id), **joined(current_user, request.args.get("joined", type=int)))
     response.headers["Cache-Control"] = "no-store"
     return response
 

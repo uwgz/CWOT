@@ -746,7 +746,45 @@
     const liveUrl = document.body.dataset.liveUrl;
     if (liveUrl) {
       let words = {}; try { words = JSON.parse(document.body.dataset.liveWords || '{}'); } catch (e) { /* defaults */ }
-      let behind = false, asking = false, bar = null;
+      let behind = false, asking = false, bar = null, joinedLast = null;
+
+      /* someone clocked in: "Patrick Uwigize · Joined" with a chime; goes by itself, or close it with × */
+      const JOINED_MS = 6000;
+      let stack = null, sound = null;
+      const chime = () => {
+        try {
+          sound = sound || new (window.AudioContext || window.webkitAudioContext)();
+          if (sound.state === 'suspended') sound.resume();
+          [[659.25, 0], [880, 0.13]].forEach(([hz, at]) => {
+            const o = sound.createOscillator(), g = sound.createGain(), t0 = sound.currentTime + at;
+            o.type = 'sine'; o.frequency.value = hz;
+            g.gain.setValueAtTime(0.0001, t0);
+            g.gain.exponentialRampToValueAtTime(0.18, t0 + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.45);
+            o.connect(g).connect(sound.destination); o.start(t0); o.stop(t0 + 0.5);
+          });
+        } catch (e) { /* no sound here: the notice still shows */ }
+      };
+      const cameIn = name => {
+        if (!stack) { stack = document.createElement('div'); stack.className = 'joined-stack'; stack.setAttribute('aria-live', 'polite'); document.body.appendChild(stack); }
+        const card = document.createElement('div'); card.className = 'joined'; card.setAttribute('role', 'status');
+        card.style.setProperty('--joined-ms', JOINED_MS + 'ms');
+        const parts = name.trim().split(/\s+/), hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+        const face = document.createElement('span'); face.className = 'joined-face'; face.style.background = `hsl(${hue} 55% 45%)`;
+        face.textContent = ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : (parts[0] || '?')[1] || '')).toUpperCase();
+        const text = document.createElement('div'); text.className = 'joined-text';
+        const who = document.createElement('b'); who.textContent = name;
+        const what = document.createElement('span'); what.textContent = words.joined || 'Joined';
+        text.append(who, what);
+        const x = document.createElement('button'); x.type = 'button'; x.className = 'joined-x'; x.textContent = '×';
+        x.setAttribute('aria-label', words.close || 'Close');
+        const time = document.createElement('i'); time.className = 'joined-time';
+        card.append(face, text, x, time); stack.appendChild(card);
+        const gone = () => { if (card.classList.contains('out')) return; card.classList.add('out'); setTimeout(() => card.remove(), 300); };
+        x.addEventListener('click', gone);
+        time.addEventListener('animationend', gone);
+        chime();
+      };
       const ownPage = () => /\/(messages|trackers|work-reports\/(new|form|r)|surveys\/[^/]+\/(edit))(\/|$)/.test(location.pathname);
       const hideBar = () => { if (bar) bar.hidden = true; };
       const showBar = () => {
@@ -769,13 +807,16 @@
         } else showBar();
       };
       const ask = async () => {
-        if (asking || document.visibilityState !== 'visible' || navigator.onLine === false || ownPage()) return;
+        if (asking || document.visibilityState !== 'visible' || navigator.onLine === false) return;
         asking = true;
         try {
-          const r = await fetch(liveUrl, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+          const url = liveUrl + (joinedLast === null ? '' : '?joined=' + joinedLast);
+          const r = await fetch(url, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
           const ct = r.headers.get('content-type') || '';
           if (r.ok && ct.includes('json')) {
-            const v = String((await r.json()).v);
+            const data = await r.json(), v = String(data.v);
+            joinedLast = data.last ?? joinedLast;
+            (data.joined || []).forEach((p, i) => setTimeout(() => cameIn(p.name), i * 700));
             if (liveV === null) liveV = v;
             else if (v !== liveV) { liveV = v; behind = true; }
           }

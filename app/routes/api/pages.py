@@ -349,7 +349,7 @@ def stock_shelves():
     """Stock → ≡ → 3D view (the website's /stock/shelves)."""
     from app.routes.business.stock.locations import shelf_map
 
-    return _need(Role.STAFF, "Stock") or shelf_map(current_user.business_id)
+    return _need(Role.STAFF, "Stock") or shelf_map(current_user.business_id, current_user.has_role(Role.MANAGER))
 
 
 @bp.route("/stock")

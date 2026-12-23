@@ -350,6 +350,43 @@ tr.thread-lit > td { background: var(--c-brand-soft, var(--c-hover)); }
 }
 .live-bar button:hover { filter: brightness(1.08); }
 
+/* Someone clocked in (app.js, Live): "Patrick Uwigize · Joined", a chime, gone by itself after a few seconds */
+.joined-stack {
+  position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 96;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
+}
+.joined {
+  position: relative; display: flex; align-items: center; gap: 12px; width: 290px; max-width: calc(100vw - 36px);
+  overflow: hidden; padding: 10px 10px 12px 12px; border: 1px solid var(--c-line); border-radius: 14px;
+  background: var(--c-surface); color: var(--c-ink); box-shadow: 0 12px 32px -8px rgb(0 0 0 / .35);
+  pointer-events: auto; animation: joined-in .35s cubic-bezier(.2, .9, .3, 1.2);
+}
+.joined.out { animation: joined-out .3s ease forwards; }
+.joined-face {
+  position: relative; display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 50%;
+  color: #fff; font-size: 13px; font-weight: 700;
+}
+.joined-face::after {
+  content: ""; position: absolute; right: -1px; bottom: -1px; width: 11px; height: 11px; border-radius: 50%;
+  background: var(--c-good); box-shadow: 0 0 0 2px var(--c-surface);
+}
+.joined-text { min-width: 0; flex: 1; line-height: 1.25; }
+.joined-text b { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.joined-text span { font-size: 12px; font-weight: 600; color: var(--c-good); }
+.joined-x {
+  display: grid; flex: none; width: 28px; height: 28px; place-items: center; border-radius: 8px;
+  color: var(--c-muted); font-size: 18px; line-height: 1; cursor: pointer;
+}
+.joined-x:hover { background: var(--c-hover); color: var(--c-ink); }
+.joined-time {
+  position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--c-good); transform-origin: left;
+  animation: joined-time var(--joined-ms, 6000ms) linear forwards;
+}
+.joined:hover .joined-time { animation-play-state: paused; }
+@keyframes joined-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes joined-out { to { opacity: 0; transform: translateX(24px); } }
+@keyframes joined-time { to { transform: scaleX(0); } }
+
 /* ⋮ › Chat: the line as a coloured card in a message, and lit up on its page (#find=) */
 .cw-pick { display: inline-flex; cursor: pointer; }
 .cw-pick input { position: absolute; opacity: 0; pointer-events: none; }

@@ -7,8 +7,8 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models import Location, Product, ProductLocation, StockTransfer
-from app.models.business.stock import BULK_LOCATION
+from app.models import Location, Product, ProductLocation, ShelfLevel, StockTransfer
+from app.models.business.stock import BULK_LOCATION, SHELF_SIZES
 from app.utils.tenant import for_business
 
 
@@ -18,6 +18,45 @@ class LocationError(ValueError):
 
 def clean_name(name):
     return " ".join((name or "").split())[:60]
+
+
+SHELF_PLACE = re.compile(r"^SH:([A-Z]{1,2})-(\d{1,3})-(\d{1,3})(?:-(\d{1,3}))?$", re.I)
+
+
+def shelf_place(name):
+    """SH:A-02-03 → ("A", 2, 3, 3): shelf A, level 2, place 3. A long product lying across places 1 to 3 has one
+    wide place: SH:A-02-01-03 → ("A", 2, 1, 3). None for any other name (Back store, Fridge 2 …)."""
+    m = SHELF_PLACE.match((name or "").strip())
+    if not m:
+        return None
+    first = int(m.group(3))
+    last = int(m.group(4)) if m.group(4) else first
+    if not int(m.group(2)) or not first:
+        return None
+    return m.group(1).upper(), int(m.group(2)), first, last
+
+
+def check_shelf_name(name):
+    place = SHELF_PLACE.match(name)
+    if place and place.group(4) and int(place.group(4)) <= int(place.group(3)):
+        raise LocationError(f"{name}: the last place comes after the first, e.g. SH:A-02-01-03 for places 01 to 03.")
+
+
+def covered(business_id, names):
+    """Shelf places the new names lie over, for the warning after adding them: {new name: [places under it]}. The
+    stock in those can be moved into the new place, then they can be deleted (Delete keeps nothing hidden)."""
+    new = {n: shelf_place(n) for n in names}
+    new = {n: p for n, p in new.items() if p}
+    if not new:
+        return {}
+    others = [(loc.name, shelf_place(loc.name)) for loc in for_business(Location, business_id)]
+    found = {}
+    for name, (shelf, level, first, last) in new.items():
+        under = [o for o, p in others if p and o != name and p[0] == shelf and p[1] == level
+                 and p[2] <= last and first <= p[3]]
+        if under:
+            found[name] = sorted(under)
+    return found
 
 
 def bulk(business_id):
@@ -132,6 +171,7 @@ def create_location(business_id, name):
     name = clean_name(name)
     if not name:
         raise LocationError("Give the location a name, e.g. Shelf A.")
+    check_shelf_name(name)
     if _name_taken(business_id, name):
         raise LocationError(f"There is already a location called {name}.")
     loc = Location(business_id=business_id, name=name)
@@ -146,6 +186,7 @@ def rename_location(location, name):
         raise LocationError(f"{BULK_LOCATION} is where bought stock arrives, so it keeps its name.")
     if not name:
         raise LocationError("Give the location a name.")
+    check_shelf_name(name)
     if _name_taken(location.business_id, name, exclude_id=location.id):
         raise LocationError(f"There is already a location called {name}.")
     location.name = name
@@ -195,10 +236,11 @@ def recent_transfers(business_id, limit=6):
             .limit(limit).all())
 
 
-def shelf_map(business_id):
+def shelf_map(business_id, can_size=False):
     """Stock → ≡ → 3D view: every location with what it holds, and the products to look up. Shelf places are named
     SH:<shelf>-<level>-<place>, e.g. SH:A-02-03 = shelf A, level 2 from the floor, place 3 from the left (made at
-    once with SH:A-{01-02}-{01-03}); the viewer (static/js/shelves3d.js) draws those and lists the others by name."""
+    once with SH:A-{01-02}-{01-03}); a long product across places 1 to 3 has one wide place, SH:A-02-01-03. The
+    viewer (static/js/shelves3d.js) draws those and lists the others by name."""
     held = {}
     for lid, qty, sku, name in (db.session.query(ProductLocation.location_id, ProductLocation.quantity, Product.sku,
                                                  Product.name)
@@ -210,7 +252,24 @@ def shelf_map(business_id):
                       for loc in all_locations(business_id)],
         "products": [[sku, name] for sku, name in for_business(Product, business_id)
                      .with_entities(Product.sku, Product.name).order_by(func.lower(Product.name))],
+        "heights": {f"{s.unit}-{s.level}": s.size for s in for_business(ShelfLevel, business_id)},
+        "can_size": can_size,
     }
+
+
+def set_level_size(business_id, unit, level, size):
+    """A level drawn lower or taller (3D view). Normal is the default, so it is simply not kept."""
+    unit = (unit or "").strip().upper()
+    if not re.fullmatch(r"[A-Z]{1,2}", unit) or not 1 <= level <= 999 or size not in SHELF_SIZES:
+        raise LocationError("Pick a shelf, a level and a height.")
+    row = for_business(ShelfLevel, business_id).filter_by(unit=unit, level=level).with_for_update().first()
+    if size == "normal":
+        if row:
+            db.session.delete(row)
+    elif row:
+        row.size = size
+    else:
+        db.session.add(ShelfLevel(business_id=business_id, unit=unit, level=level, size=size))
 
 
 def location_summary(business_id):
@@ -227,12 +286,16 @@ def location_summary(business_id):
 MAX_UPLOAD = 1000                 # names in one file (after ranges are filled in)
 MAX_FILE_BYTES = 200_000
 _RANGE = re.compile(r"\{([0-9]+|[A-Za-z])-([0-9]+|[A-Za-z])\}")
-EXAMPLE = {
+EXAMPLE = {                       # a hardware shop: what a real file could look like
     "locations": [
         "Back store",
         "Fridge 2",
-        "SH:A-{01-05}-{01-05}",
-        "SH:{B-C}-{01-03}-01",
+        "SH:A-{01-05}-{01-05}",       # shelf A: 5 levels of 5 places (screws, nails, small boxes)
+        "SH:B-{03-05}-{01-04}",       # shelf B: levels 3 to 5, 4 places each (paint tins)
+        "SH:B-02-01-02",              # shelf B, level 2: wide places for long items (pipes, rods)
+        "SH:B-02-03-04",
+        "SH:B-01-01-04",              # shelf B, level 1: one place the whole width (iron sheets)
+        "SH:{C-D}-{01-04}-{01-03}",   # shelves C and D: 4 levels of 3 places (cement bags, buckets)
     ]
 }
 
@@ -294,6 +357,7 @@ def names_from_json(raw):
                 continue
             if len(name) > 60:
                 raise LocationError(f"“{name[:40]}…” is longer than 60 characters.")
+            check_shelf_name(name)
             if name.lower() not in seen:
                 seen.add(name.lower())
                 names.append(name)

@@ -151,9 +151,9 @@ def changed():
     reloads, or offers Refresh while someone is typing (desktop/app/src/shell/Live.tsx)."""
     from flask import jsonify
 
-    from app.utils.live import stamp
+    from app.utils.live import joined, stamp
 
-    response = jsonify(v=stamp(current_user.business_id))
+    response = jsonify(v=stamp(current_user.business_id), **joined(current_user, request.args.get("joined", type=int)))
     response.headers["Cache-Control"] = "no-store"
     return response
 

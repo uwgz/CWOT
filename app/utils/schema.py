@@ -3,7 +3,7 @@ The database starts empty: there is nothing old to convert. A later change to a 
 from app.extensions import db as _business_db
 
 # Raise it when a table is added: the first request after a deploy then makes it.
-SCHEMA_VERSION = "2026-12-21s"
+SCHEMA_VERSION = "2026-12-22a"
 _checked = False
 
 

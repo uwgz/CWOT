@@ -8,13 +8,9 @@
     {{ field(lf.name, placeholder="e.g. Shelf A") }}
     {# many at once: a JSON file of names, ranges filled in (locations.names_from_json); not when renaming #}
     <div data-upload class="mt-4 border-t border-line pt-4">
-      <p class="text-[13px] font-semibold text-ink">{{ _('Or add many at once') }}</p>
-      <p class="mt-1 text-xs text-muted">{{ _('Upload a JSON file with a list of names. A range like SH:A-{01-05}-{01-05} makes SH:A-01-01 … SH:A-05-05 (25 locations). Names already there are skipped.') }}
-        <a class="font-semibold text-brand hover:underline" href="{{ url_for('stock.locations_example') }}" download>{{ _('Download an example') }}</a></p>
-      <pre class="mt-2 overflow-x-auto rounded-lg bg-hover/60 p-2 text-[11px] leading-snug text-muted">{"locations": [
-  "Back store",
-  "SH:A-{01-05}-{01-05}"
-]}</pre>
+      <p class="flex flex-wrap items-baseline justify-between gap-x-3 text-[13px] font-semibold text-ink">{{ _('Or add many at once') }}
+        <a class="text-xs font-semibold text-brand hover:underline" href="{{ url_for('stock.locations_example') }}" download>{{ icon('download') }} {{ _('Download a sample') }}</a></p>
+      <p class="mt-1 text-xs text-muted">{{ _('Not sure how it works?') }} <a class="font-semibold text-brand hover:underline" href="{{ url_for('site.contact', about='other') }}" target="_blank" rel="noopener">{{ _('Ask CountWell One support') }}</a></p>
       <div class="mt-2 flex flex-wrap items-center gap-2">
         <input type="file" name="file" accept=".json,application/json" class="input min-w-0 flex-1 py-1.5 text-[13px]" data-upload-file aria-label="{{ _('JSON file of locations') }}">
         <button type="submit" class="btn" formaction="{{ url_for('stock.upload_locations') }}" formenctype="multipart/form-data" formnovalidate data-upload-go disabled>{{ icon('upload') }}{{ _('Upload') }}</button>

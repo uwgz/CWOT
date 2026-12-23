@@ -17,7 +17,7 @@ SYNC_HEADER = "X-CW-Offline"
 
 # Personal things anyone may still do (blueprints of the business side, and a few endpoints)
 OPEN_BLUEPRINTS = {"messages", "notifications", "documents", "auth", "media", "pwa", "i18n"}
-OPEN_ENDPOINTS = {"reports.punch_clock", "reports.punch_range", "settings.offline_end", "set_language", "i18n.set_language",
+OPEN_ENDPOINTS = {"reports.punch_clock", "settings.offline_end", "set_language", "i18n.set_language",
                   "dashboard.set_range"}        # (the Dashboard's date range: how it is viewed)
 # The desktop app's own JSON routes (app/routes/api): /web/… is checked again inside, as the website's own route
 API_OPEN = ("/api/v1/auth/", "/api/v1/keepalive", "/api/v1/account/", "/api/v1/messages", "/api/v1/notifications",

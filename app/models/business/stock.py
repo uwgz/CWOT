@@ -144,6 +144,22 @@ class Location(TenantMixin, TimestampMixin, db.Model):
     places = db.relationship("ProductLocation", back_populates="location", cascade="all, delete-orphan")
 
 
+SHELF_SIZES = ("low", "normal", "tall", "very_tall")     # how tall a level is drawn (3D view); normal unless set
+
+
+class ShelfLevel(TenantMixin, db.Model):
+    """How tall one level of a shelf unit is drawn in the 3D view, for products of different sizes (Stock → ≡ →
+    3D view → click the level number). Only levels set to something other than normal are kept."""
+
+    __tablename__ = "shelf_levels"
+    __table_args__ = (db.UniqueConstraint("business_id", "unit", "level", name="uq_shelf_levels_unit_level"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    unit = db.Column(db.String(2), nullable=False)
+    level = db.Column(db.Integer, nullable=False)
+    size = db.Column(db.String(10), nullable=False)
+
+
 class ProductLocation(TenantMixin, db.Model):
     """How many of a product are in a location. A product can be in many locations, a location holds many
     products. The quantities of a product always add up to Product.quantity."""

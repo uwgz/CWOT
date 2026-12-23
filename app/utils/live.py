@@ -124,3 +124,25 @@ def stamp(business_id):
     from app.models import Business
 
     return db.session.query(Business.changed_ms).filter(Business.id == business_id).scalar() or 0
+
+
+JOINED_WINDOW = 120             # seconds: a clock-in this recent is announced ("Patrick Uwigize, Joined")
+
+
+def joined(user, since):
+    """Who clocked in since the clock-in numbered `since` (the newest one the open page knows), for the "Joined"
+    notice with a sound. The first look (since missing) only learns the newest number. Not your own; not for
+    auditors (they are outside the team)."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.extensions import db
+    from app.models import Attendance
+
+    last = db.session.query(db.func.max(Attendance.id)).filter(Attendance.business_id == user.business_id).scalar() or 0
+    if since is None or since >= last or getattr(user, "is_auditor", False):
+        return {"last": last, "joined": []}
+    recent = datetime.now(timezone.utc) - timedelta(seconds=JOINED_WINDOW)
+    rows = (Attendance.query.filter(Attendance.business_id == user.business_id, Attendance.id > since,
+                                    Attendance.clock_in >= recent, Attendance.user_id != user.id)
+            .order_by(Attendance.id).limit(5).all())
+    return {"last": last, "joined": [{"id": a.id, "name": a.user.full_name if a.user else a.user_name} for a in rows]}

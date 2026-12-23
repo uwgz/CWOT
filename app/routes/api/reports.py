@@ -6,7 +6,7 @@
     GET  /api/v1/work-reports/builder[/<code>] GET /api/v1/work-reports/r/<code>
     GET  /api/v1/trackers                     POST /api/v1/trackers {"title"}
     GET  /api/v1/trackers/<code>              POST /api/v1/trackers/<code> {"data", "title"}   POST …/delete
-    GET  /api/v1/punch?days=14&day=2026-12-21 POST /api/v1/punch {"action": "in"|"out"}
+    GET  /api/v1/punch?end=2026-12-21&day=2026-12-20 POST /api/v1/punch {"action": "in"|"out"}
     GET  /api/v1/weekly                       GET /api/v1/weekly/<code>     (administrators; actions through bridge.py)
 """
 
@@ -266,51 +266,33 @@ def tracker_delete(code):
 
 @bp.route("/punch", methods=["GET", "POST"])
 def punch():
-    from app.routes.business.reports.punch import TEAM_DEFAULT, TEAM_RANGES, clock, clock_state, history, team_log
+    from app.routes.business.reports.punch import clock, clock_state
+    from app.routes.business.reports.timesheet import day_from, timesheet, today_summary
 
     me = current_user._get_current_object()
     if request.method == "POST":
         want = (request.get_json(silent=True) or {}).get("action")
-        state = clock_state(me)
-        if want not in ("in", "out") or (want == "in") != state["in"]:     # a second tap does nothing
+        if want not in ("in", "out") or (want == "in") != clock_state(me)["in"]:     # a second tap does nothing
             clock(me)
             db.session.commit()
     c = clock_state(me)
-    admin = me.has_role(Role.ADMIN)
-    days = request.args.get("days", TEAM_DEFAULT, type=int)
-    days = days if days in dict(TEAM_RANGES) else TEAM_DEFAULT
-    out = {"in": c["in"], "since": _clock(c["since"]), "first": _clock(c["first"]), "worked": c["worked_label"],
-           "times": c["times"], "today": c["today"].isoformat(),
-           "rows": [{"in": _clock(r["in"]), "out": _clock(r["out"]), "open": r["open"], "time": r["time"]} for r in c["rows"]],
-           "history": [{"day": d["day"].isoformat(), "in": _clock(d["in"]), "out": _clock(d["out"]), "hours": d["hours"],
-                        "missing": d["missing"], "times": d["times"]} for d in history(me)],
-           "can_report": me.has_role(Role.MANAGER), "admin": admin, "team": None,
-           "ranges": [{"days": k, "label": label} for k, label in TEAM_RANGES]}
-    if admin:
-        team = team_log(me, days)
-        out["team"] = {"range": team["range"], "working": team["working"], "today": team["today"],
-                       "missing": team["missing"], "total": team["total"], "more": team["more"], "people": team["people"],
-                       "days": [{"day": g["day"].isoformat(), "count": g["count"], "total": g["total"],
-                                 "rows": [{"name": r["name"], "role": r["role"], "username": r["username"],
-                                           "in": _clock(r["in"]), "out": _clock(r["out"]), "time": r["time"],
-                                           "status": r["status"], "id": r["id"], "set_by": r["set_by"],
-                                           "out_min": r.get("out_min", ""), "out_max": r.get("out_max", "")}
-                                          for r in g["rows"]]} for g in team["days"]]}
-    if admin:
-        from app.routes.business.reports.timesheet import day_from, timesheet
-
-        s = timesheet(me, day_from(request.args.get("day")))
-        out["sheet"] = {
-            "day": s["day"].isoformat(), "today": s["today"], "latest": s["latest"].isoformat(),
-            "prev": s["prev"].isoformat(), "next": s["next"].isoformat() if s["next"] else None,
-            "total": s["total"], "working": s["working"],
-            "rows": [{"name": r["name"], "username": r["username"], "role": r["role"], "first": _clock(r["first"]),
-                      "last": _clock(r["last"]) if r["status"] == "done" else "", "status": r["status"],
-                      "times": r["times"], "hours": r["hours"], "bars": r["bars"], "id": r["id"],
-                      "out_min": r.get("out_min", ""), "out_max": r.get("out_max", "")} for r in s["rows"]],
-            "week_days": [d.isoformat() for d in s["week_days"]],
-            "week": [{"name": w["name"], "days": w["days"], "total": w["total"]} for w in s["week"]]}
-    return out
+    n = today_summary(me)
+    if not n["team"]:
+        n = {**n, "first": _clock(n["first"]), "last": _clock(n["last"])}
+    s = timesheet(me, day_from(request.args.get("end")), day_from(request.args.get("day")))
+    iso = lambda d: d.isoformat() if d else None
+    return {"in": c["in"], "since": _clock(c["since"]), "worked": c["worked_label"], "times": c["times"],
+            "today": iso(c["today"]), "can_report": me.has_role(Role.MANAGER), "tiles": n,
+            "sheet": {"everyone": s["everyone"], "day": iso(s["day"]), "end": iso(s["end"]), "label": s["label"],
+                      "prev": iso(s["prev"]), "next": iso(s["next"]), "this_week": s["this_week"], "total": s["total"],
+                      "day_total": s["day_total"], "week": s["week"],
+                      "days": [{**d, "day": iso(d["day"])} for d in s["days"]],
+                      "rows": [{"name": r["name"], "username": r["username"], "role": r["role"], "status": r["status"],
+                                "hours": r["hours"], "times": r["times"],
+                                "stretches": [{"id": x["id"], "in": _clock(x["in"]), "out": _clock(x["out"]),
+                                               "status": x["status"], "time": x["time"], "set_by": x["set_by"],
+                                               "out_min": x.get("out_min", ""), "out_max": x.get("out_max", "")}
+                                              for x in r["stretches"]]} for r in s["rows"]]}}
 
 
 

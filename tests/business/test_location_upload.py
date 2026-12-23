@@ -63,8 +63,26 @@ def test_example_and_who_may(client, make_user, sign_in):
     sign_in()
     res = client.get("/kigaliretail/stock/locations/example.json")
     assert res.status_code == 200 and locations.names_from_json(res.data)[:2] == ["Back store", "Fridge 2"]
-    assert "Or add many at once" in client.get("/kigaliretail/stock/").get_data(as_text=True)
+    got = locations.names_from_json(res.data)
+    assert "SH:B-01-01-04" in got and "SH:B-02-01-02" in got and len(got) == 66      # long items: wide places
+    page = client.get("/kigaliretail/stock/").get_data(as_text=True)
+    assert "Download a sample" in page and "Ask CountWell One support" in page and "A range like" not in page
     client.post("/firm/logout")
     sign_in(username="kevin.n")
     assert client.post(UP, data={"list": '["Shelf Z"]'}).status_code in (302, 403)
     assert Location.query.filter_by(name="Shelf Z").count() == 0
+
+
+def test_a_long_product_gets_one_wide_place(client, make_user, sign_in):
+    """SH:A-02-01-03: shelf A, level 2, places 01 to 03 as one place, for a long product (pipes, iron sheets)."""
+    user = make_user()
+    sign_in()
+    assert locations.shelf_place("SH:A-02-01-03") == ("A", 2, 1, 3)
+    assert locations.shelf_place("SH:A-02-03") == ("A", 2, 3, 3) and locations.shelf_place("Back store") is None
+    upload(client, {"locations": ["SH:A-02-{01-04}"]})
+    page = client.post("/kigaliretail/stock/locations", data={"loc-name": "SH:A-02-01-03"}, follow_redirects=True).get_data(as_text=True)
+    assert "Location SH:A-02-01-03 added" in page and "It lies over SH:A-02-01, SH:A-02-02, SH:A-02-03" in page
+    page = client.post("/kigaliretail/stock/locations", data={"loc-name": "SH:A-03-03-01"}, follow_redirects=True).get_data(as_text=True)
+    assert "the last place comes after the first" in page and "SH:A-03-03-01" not in names(user.business_id)
+    page = upload(client, {"locations": ["SH:B-01-{01-02}", "SH:B-01-01-02"]}).get_data(as_text=True)
+    assert "SH:B-01-01-02 over SH:B-01-01, SH:B-01-02" in page
