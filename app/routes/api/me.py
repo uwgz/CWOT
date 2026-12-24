@@ -23,8 +23,11 @@ def me_payload(user):
     from app.routes.api.auth import business_card
     from app.routes.business.seen.services import shell_counts
 
+    from app.utils.greeting import greeting
+
     counts = shell_counts(user, user.has_role(Role.ADMIN))
     return {
+        "greeting": greeting(user),
         "user": {"id": user.id, "name": user.full_name, "first_name": user.first_name, "username": user.username,
                  "email": user.email, "role": user.role, "role_label": user.role_label,
                  "must_change_password": bool(user.must_change_password),

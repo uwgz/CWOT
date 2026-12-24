@@ -295,6 +295,7 @@
             {% endif %}
             {% block content %}{% endblock %}</div>
           {% include "business/_clock_reminder.html" %}
+          {% include "business/_greeting.html" %}
           {% if not current_user.is_auditor %}{% include "business/_messages_tab.html" %}{% endif %}
         </section>
       </div>

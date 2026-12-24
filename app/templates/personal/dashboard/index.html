@@ -194,39 +194,6 @@
 {% endblock %}
 
 {% block scripts %}
-{# the line for the time of day, as a card at the bottom right: once per part of the day, gone after 2 minutes or with × #}
-{% set hi = greeting(current_user) %}
-<script>
-    (function () {
-        const hi = {{ {"key": current_user.id ~ "-" ~ hi.part, "title": hi.text,
-                      "icon": "fa-sun" if hi.icon == "sun" else "fa-moon", "bg": "#f59e0b" if hi.icon == "sun" else "#6366f1"}|tojson }};
-        const today = new Date().toDateString() + "-" + hi.key;
-        try { if (localStorage.getItem("cw-greeted") === today) return; localStorage.setItem("cw-greeted", today); } catch (e) {}
-        const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
-        const stack = make("div", "joined-stack");
-        stack.setAttribute("aria-live", "polite");
-        const card = make("div", "joined");
-        card.setAttribute("role", "status");
-        card.style.setProperty("--joined-ms", "120000ms");
-        const face = make("span", "joined-face");
-        face.style.background = hi.bg;
-        face.appendChild(make("i", "fa-solid " + hi.icon));
-        const text = make("div", "joined-text");
-        text.append(make("b", "", hi.title),
-                    make("span", "", new Date().toLocaleDateString(document.documentElement.lang || "en", { weekday: "long", day: "numeric", month: "long" })));
-        const x = make("button", "joined-x", "×");
-        x.type = "button";
-        x.setAttribute("aria-label", "Close");
-        const time = make("i", "joined-time");
-        time.style.background = hi.bg;
-        card.append(face, text, x, time);
-        stack.appendChild(card);
-        document.body.appendChild(stack);
-        const gone = () => { card.classList.add("out"); setTimeout(() => stack.remove(), 300); };
-        x.addEventListener("click", gone);
-        time.addEventListener("animationend", gone);
-    })();
-</script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <script>
         const D = {{ chart|tojson }};

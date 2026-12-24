@@ -466,6 +466,7 @@
 <div id="cw-toast" class="fixed left-1/2 bottom-6 z-[80] -translate-x-1/2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm text-white shadow-lg" role="status" hidden></div>
 
 {% block scripts %}{% endblock %}
+{% if current_user.is_authenticated %}{% include "personal/_greeting.html" %}{% endif %}
 
 <script>
     (function () {

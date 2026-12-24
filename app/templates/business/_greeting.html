@@ -1,0 +1,17 @@
+{# On every business page (business/base.html): the line for the time of day ("Night owl mode, Patrick."), as the same
+   card as "Joined", floating at the bottom right. Once per part of the day, gone after 2 minutes or with ×. #}
+{% set hi = greeting(current_user) %}
+<script>
+(function () {
+  const hi = {{ {"key": current_user.id ~ "-" ~ hi.part, "title": hi.text, "svg": icon(hi.icon)|string,
+                "bg": "#f59e0b" if hi.icon == "sun" else "#6366f1", "close": _("Close")}|tojson }};
+  const show = () => {
+    const today = new Date().toDateString() + '-' + hi.key;
+    try { if (localStorage.getItem('cw-greeted') === today) return; localStorage.setItem('cw-greeted', today); } catch (e) {}
+    const day = new Date().toLocaleDateString(document.documentElement.lang || 'en', { weekday: 'long', day: 'numeric', month: 'long' });
+    Countwell.notice({ title: hi.title, sub: day,
+                       faceSvg: hi.svg, faceBg: hi.bg, ms: 120000, close: hi.close });
+  };
+  if (window.Countwell) show(); else document.addEventListener('DOMContentLoaded', show);
+})();
+</script>
