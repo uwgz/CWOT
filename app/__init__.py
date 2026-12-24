@@ -291,6 +291,8 @@ def _register_template_helpers(app):
     app.jinja_env.globals.update(desktop_access=desktop_access)            # Download for Windows in the profile
     from app.utils.timezones import name_for
     app.jinja_env.globals.update(zone_name=name_for)                       # the business's time zone (Profile)
+    from app.utils.greeting import greeting
+    app.jinja_env.globals.update(greeting=greeting)                        # the dashboard's line for the time of day
     from app.utils.colors import css_vars
     app.jinja_env.globals.update(business_colors=css_vars)                 # a business's own colours (Settings)
 

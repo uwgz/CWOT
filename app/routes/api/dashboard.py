@@ -12,6 +12,7 @@ MONEY_SERIES = ("sales", "income", "out", "profit")
 @bp.route("/dashboard")
 def dashboard():
     from app.routes.business.dashboard.services import DEFAULT_RANGE, RANGE_KEYS, dashboard_data
+    from app.utils.greeting import greeting
 
     if not current_user.has_role(Role.MANAGER):
         return error(403, "forbidden", "The Dashboard is for managers and administrators.")
@@ -34,6 +35,7 @@ def dashboard():
         "currency": cur, "money": admin,
         "days": d["days"], "ranges": [{"days": k, "label": label} for k, label in d["ranges"]],
         "range_label": d["range_label"], "compare_text": d["compare_text"], "group": d["group"],
+        "greeting": greeting(current_user),
         "month_label": d["month_label"],
         "kpis": {
             "sales": major_number(d["sales"], cur), "sales_change": rnd(d["sales_change"]),

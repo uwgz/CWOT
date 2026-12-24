@@ -104,3 +104,14 @@ def test_chart_squeezes_quiet_stretches(app, make_user):
     chart = dashboard_data(user.business_id, days=0, today=date(2026, 11, 20))["chart"]
     assert chart["labels"] == ["Nov 1", "Nov 2–8", "Nov 9", "Nov 10", "Nov 11"]
     assert chart["span"] == [1, 7, 1, 1, 1] and chart["out"][1] == 0
+
+
+def test_the_dashboard_greets_by_the_time_of_day(client, make_user, sign_in):
+    from tests.test_api import API, api_sign_in, auth
+
+    make_user()
+    sign_in()
+    page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
+    assert "data-greeting=" in page
+    got = client.get(API + "/dashboard", headers=auth(api_sign_in(client))).get_json()["greeting"]
+    assert got["icon"] in ("sun", "moon") and got["name"] and got["line"]
