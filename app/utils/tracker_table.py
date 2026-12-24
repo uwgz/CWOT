@@ -178,14 +178,24 @@ def column_total(data, cid):
     return sum(int((r.get("cells") or {}).get(cid) or 0) for r in (data or {}).get("rows") or [])
 
 
+CARD_BARS = 8                     # columns shown as small bars on a tracker's card (the latest ones)
+
+
 def card(code, title, data):
-    """For a list of trackers: size, and the last column with its total (in major units)."""
+    """For a list of trackers: size, the last column with its total (in major units) and its change from the one
+    before, and the latest columns' totals as small bars (height in %, a minus hangs below the line)."""
     columns, rows = (data or {}).get("columns") or [], (data or {}).get("rows") or []
-    last = columns[-1] if columns else None
-    total = column_total(data, last["id"]) if last else 0
+    totals = [(c, column_total(data, c["id"])) for c in columns]
+    last = totals[-1] if totals else None
+    total = last[1] if last else 0
+    change = total - totals[-2][1] if len(totals) > 1 else None
+    shown = totals[-CARD_BARS:]
+    top = max((abs(v) for _, v in shown), default=0) or 1
     return {"code": code, "title": title, "items": sum(1 for r in rows if r.get("label") or r.get("cells")),
-            "columns": len(columns), "last_title": last["title"] if last else "", "last_total": total / 100,
-            "last_total_text": show(total)}
+            "columns": len(columns), "last_title": last[0]["title"] if last else "", "last_total": total / 100,
+            "last_total_text": show(total),
+            "change": None if change is None else change / 100, "change_text": "" if change is None else show(change),
+            "bars": [{"title": c["title"] or c.get("key", ""), "h": round(abs(v) / top * 100), "minus": v < 0} for c, v in shown]}
 
 
 def show(cents):

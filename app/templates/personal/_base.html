@@ -24,7 +24,8 @@
     <link rel="icon" href="{{ url_for('static', filename='img/favicon.ico') }}" sizes="any">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/logo.svg') }}">
 
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/personal.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/personal.css') }}" data-legacy="{{ url_for('static', filename='css/personal-legacy.css') }}">
+    {% include "_legacy_css.html" %}
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 

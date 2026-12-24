@@ -28,7 +28,7 @@ def test_a_tracker_adds_up_each_column(client, signed_in, person):  # noqa: F811
     tracker = db.session.get(PersonalTracker, tracker.id)
     assert tracker.title == "Shops" and tracker.column_total("c1") == 300000 and tracker.column_total("c2") == 1300000
     assert tracker.data["sort"] == {"by": "c1", "first": "minus"}
-    goals = client.get(signed_in("/private/goals")).get_data(as_text=True)
+    goals = client.get(signed_in("/private/goals/trackers")).get_data(as_text=True)
     assert "Shops" in goals and "February 2026" in goals and "13,000" in goals             # the last column's total
 
 
@@ -89,3 +89,29 @@ def test_letters_numbers_widths_and_explanations(client, signed_in, person):  # 
     data = db.session.get(PersonalTracker, tracker.id).data
     assert [c["key"] for c in data["columns"]] == ["B", "C"] and [r["key"] for r in data["rows"]] == [2, 3]
     assert data["seq"] == {"col": 3, "row": 3}
+
+
+def test_goal_has_three_tabs_and_the_calculator(client, signed_in, person):  # noqa: F811
+    """Goal: Goals, Trackers and Goal calculator tabs. The calculator is worked out in the browser: nothing saved."""
+    goals = client.get(signed_in("/private/goals")).get_data(as_text=True)
+    assert "Goals</a>" in goals and "Trackers</a>" in goals and "Goal calculator</a>" in goals
+    assert "New tracker" not in goals                                                   # trackers have their own tab
+    assert "New tracker" in client.get(signed_in("/private/goals/trackers")).get_data(as_text=True)
+    calc = client.get(signed_in("/private/goals/calculator")).get_data(as_text=True)
+    assert 'id="calc-page"' in calc and "Instant manual goal calculator" in calc and 'data-calc="goal"' in calc
+    assert "<dialog" not in calc[calc.index('id="calc-page"'):calc.index('id="calc-page"') + 2000]
+
+
+def test_a_tracker_card_shows_its_latest_columns_as_bars():
+    """The list's cards: the latest columns' totals as small bars (a minus hangs below), and the last change."""
+    from app.utils.tracker_table import card
+
+    data = {"columns": [{"id": "c1", "key": "A", "title": "Jan"}, {"id": "c2", "key": "B", "title": "Feb"},
+                        {"id": "c3", "key": "C", "title": "Mar"}],
+            "rows": [{"id": "r1", "key": 1, "label": "Shop", "cells": {"c1": 40000, "c2": -10000, "c3": 20000}}]}
+    got = card("abc", "Shops", data)
+    assert got["bars"] == [{"title": "Jan", "h": 100, "minus": False}, {"title": "Feb", "h": 25, "minus": True},
+                           {"title": "Mar", "h": 50, "minus": False}]
+    assert got["change"] == 300 and got["change_text"] == "+300" and got["last_total_text"] == "+200"
+    empty = card("abd", "New", {"columns": [], "rows": []})
+    assert empty["bars"] == [] and empty["change"] is None

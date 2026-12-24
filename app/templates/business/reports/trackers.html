@@ -12,16 +12,34 @@
   {% if trackers %}
   <div class="grid gap-2 sm:grid-cols-2 wide:grid-cols-3">
     {% for tr in trackers %}
-    <a class="flex items-center gap-3 rounded-xl border border-line p-3 text-ink no-underline hover:border-brand hover:bg-brand-soft"
+    <a class="flex flex-col gap-3 rounded-xl border border-line p-4 text-ink no-underline transition hover:border-brand hover:shadow-pop"
        href="{{ url_for('reports.tracker', code=tr.code) }}">
-      <span class="grid size-9 flex-none place-items-center rounded-lg bg-brand3-soft text-brand3-text [&_svg]:size-[18px]">{{ icon('chart') }}</span>
-      <span class="min-w-0 flex-1">
-        <b class="block truncate text-[14px]">{{ tr.title }}</b>
-        <span class="text-xs text-muted">{{ tr['items'] }} {{ 'item' if tr['items'] == 1 else 'items' }} · {{ tr.columns }} {{ 'column' if tr.columns == 1 else 'columns' }}</span>
+      <span class="flex items-center gap-3">
+        <span class="grid size-10 flex-none place-items-center rounded-lg bg-brand3-soft text-brand3-text [&_svg]:size-[18px]">{{ icon('chart') }}</span>
+        <span class="min-w-0 flex-1">
+          <b class="block truncate text-[14px]">{{ tr.title }}</b>
+          <span class="text-xs text-muted">{{ tr['items'] }} {{ 'item' if tr['items'] == 1 else 'items' }} · {{ tr.columns }} {{ 'column' if tr.columns == 1 else 'columns' }}</span>
+        </span>
       </span>
+      {% if tr.bars %}
+      <span class="flex h-14 items-stretch gap-1" role="img" aria-label="{{ tr.bars|map(attribute='title')|join(', ') }}">
+        {% for bar in tr.bars %}
+        <span class="flex min-w-0 flex-1 flex-col" title="{{ bar.title }}">
+          <span class="flex flex-[3] items-end"><span class="block w-full rounded-t {{ '' if bar.minus else 'bg-good/70' }}" style="height:{{ 0 if bar.minus else [bar.h, 4]|max }}%"></span></span>
+          <span class="block h-px bg-line"></span>
+          <span class="flex flex-1 items-start"><span class="block w-full rounded-b {{ 'bg-bad/70' if bar.minus else '' }}" style="height:{{ [bar.h, 8]|max if bar.minus else 0 }}%"></span></span>
+        </span>
+        {% endfor %}
+      </span>
+      {% endif %}
       {% if tr.last_title %}
-      <span class="text-right text-xs"><span class="block text-muted">{{ tr.last_title }}</span>
-        <b class="{{ 'text-bad' if tr.last_total < 0 else 'text-good' }}">{{ tr.last_total_text }} {{ current_business.currency }}</b></span>
+      <span class="flex items-end justify-between gap-2 border-t border-line pt-3">
+        <span class="min-w-0">
+          <span class="block truncate text-xs text-muted">{{ tr.last_title }}</span>
+          {% if tr.change is not none %}<span class="text-[11px] font-semibold {{ 'text-good' if tr.change > 0 else ('text-bad' if tr.change < 0 else 'text-faint') }}">{{ '▲' if tr.change > 0 else ('▼' if tr.change < 0 else '=') }} {{ tr.change_text.lstrip('+-') }}</span>{% endif %}
+        </span>
+        <b class="text-[17px] tabular-nums {{ 'text-bad' if tr.last_total < 0 else 'text-good' }}">{{ tr.last_total_text }} <small class="text-xs font-semibold text-muted">{{ current_business.currency }}</small></b>
+      </span>
       {% endif %}
     </a>
     {% endfor %}

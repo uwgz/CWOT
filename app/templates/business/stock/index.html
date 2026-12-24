@@ -1,6 +1,6 @@
 {% extends "business/base.html" %}
 {% from "_form.html" import one_field_modal %}
-{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation, period_menu, unseen_button %}
+{% from "_ui.html" import page_head, kpi, kpis, grid, span, card_head, empty_state, list_item, meta, hint, sku, searchbox, filterbox, seen_eye, delete_with_confirmation, period_menu, unseen_button, asks_first %}
 {% macro type_filter(attrs='', chosen='') -%}
 {# a product type list for filtering (Settings → Receipts and tax: the types) #}
 <select class="input h-[34px] w-auto max-w-[200px] py-0 text-[13px]" aria-label="{{ _('Product type') }}" {{ attrs|safe }}>
@@ -185,6 +185,14 @@
           <button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted" data-open-modal="labelsModal">{{ icon('print') }}{{ _('Print labels') }}</button>
           {% if can_place %}<button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted" data-open-modal="locationModal" data-location='{"id": "", "name": ""}'>{{ icon('plus') }}{{ _('Add location') }}</button>{% endif %}
           <button type="button" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-ink hover:bg-hover [&_svg]:size-4 [&_svg]:text-muted max-lg:hidden" data-open-modal="shelvesModal" data-shelves="{{ url_for('stock.shelves') }}">{{ icon('box') }}{{ _('3D view') }}</button>
+          {% if can_place and empty_places %}
+          <form method="post" action="{{ url_for('stock.delete_empty_locations') }}" class="mt-1 border-t border-line pt-1">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] text-bad hover:bg-bad-soft [&_svg]:size-4"
+                    {{ asks_first(_m('Delete {n} empty locations?', n=empty_places) if empty_places > 1 else _('Delete 1 empty location?'), 'Delete',
+                                  explain='Every location holding no stock is removed. Bulk H/W and the locations with stock stay. This can\'t be undone.', danger=true) }}>{{ icon('trash') }}{{ _('Delete empty locations') }}</button>
+          </form>
+          {% endif %}
         </div>
       </details>
       </div>

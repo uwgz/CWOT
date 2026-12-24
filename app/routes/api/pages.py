@@ -349,7 +349,7 @@ def stock_shelves():
     """Stock → ≡ → 3D view (the website's /stock/shelves)."""
     from app.routes.business.stock.locations import shelf_map
 
-    return _need(Role.STAFF, "Stock") or shelf_map(current_user.business_id, current_user.has_role(Role.MANAGER))
+    return _need(Role.STAFF, "Stock") or shelf_map(current_user.business_id)
 
 
 @bp.route("/stock")
@@ -414,7 +414,7 @@ def stock():
                       for m in page.recent_movements[:8]],
         "locations": [{"id": loc.id, "name": loc.name, "products": n, "items": int(qty), "bulk": loc.is_bulk}
                       for loc, n, qty in found[:LOCATIONS_SHOWN]],
-        "locations_found": len(found), "locations_total": len(places),
+        "locations_found": len(found), "locations_total": len(places), "locations_empty": page.empty_locations,
         "moves": [{"name": t.product.name if t.product else "", "quantity": t.quantity, "from": t.from_name, "to": t.to_name}
                   for t in page.recent_transfers],
         "purchases": [{"id": m.id, "product_id": m.product_id, "seen": _seen(seen, "purchase", m.id),

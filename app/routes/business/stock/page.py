@@ -71,6 +71,11 @@ class StockPage:
     # ------------------------------------------------------------ lists
 
     @property
+    def empty_locations(self):
+        """How many locations hold nothing (Bulk H/W not counted): Delete empty locations."""
+        return sum(1 for loc, _, items in self.locations if not loc.is_bulk and not items)
+
+    @property
     def bulk_location(self):
         """Bulk H/W: where bought stock waits to be put in its place."""
         return next(loc for loc, _, _ in self.locations if loc.is_bulk)

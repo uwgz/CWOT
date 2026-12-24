@@ -1,0 +1,82 @@
+{% extends "personal/_base.html" %}
+{# Goal → Trackers: each tracker as a card; New tracker opens a small pop-up (personal/goals/routes.py) #}
+{% block title %}Trackers{% endblock %}
+{% block title_short %}Trackers{% endblock %}
+{% block body %}
+    {% include "personal/goals/_tabs.html" %}
+    <div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+        <div>
+            <p class="text-sm text-slate-500">Your own tables, added up each month.</p>
+        </div>
+        <button class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium shadow-sm whitespace-nowrap" data-open="tracker-modal">
+            <i class="fa-solid fa-plus mr-1"></i>New tracker</button>
+    </div>
+    {% if trackers %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+            {% for tr in trackers %}
+                <a href="{{ url_for('personal.goals.tracker', code=tr.code) }}"
+                   class="group bg-white rounded-2xl border border-slate-200 shadow-sm p-5 hover:border-teal-300 hover:shadow transition flex flex-col gap-3">
+                    <div class="flex items-start gap-3">
+                        <span class="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0"><i class="fa-solid fa-table-cells"></i></span>
+                        <span class="min-w-0">
+                            <b class="block truncate text-slate-900 group-hover:text-teal-800">{{ tr.title }}</b>
+                            <span class="text-xs text-slate-500">{{ tr['items'] }} {{ 'item' if tr['items'] == 1 else 'items' }} · {{ tr.columns }} {{ 'column' if tr.columns == 1 else 'columns' }} · {{ tr.currency }}</span>
+                        </span>
+                    </div>
+                    {% if tr.bars %}
+                        <div class="flex h-14 items-stretch gap-1" role="img" aria-label="{{ tr.bars|map(attribute='title')|join(', ') }}">
+                            {% for bar in tr.bars %}
+                                <div class="flex min-w-0 flex-1 flex-col" title="{{ bar.title }}">
+                                    <div class="flex flex-[3] items-end"><div class="w-full rounded-t {{ 'bg-emerald-400' if not bar.minus else '' }}" style="height:{{ 0 if bar.minus else [bar.h, 4]|max }}%"></div></div>
+                                    <div class="h-px bg-slate-200"></div>
+                                    <div class="flex flex-1 items-start"><div class="w-full rounded-b {{ 'bg-red-400' if bar.minus else '' }}" style="height:{{ [bar.h, 8]|max if bar.minus else 0 }}%"></div></div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                    {% if tr.last_title %}
+                        <div class="flex items-end justify-between gap-2 border-t border-slate-100 pt-3">
+                            <span class="min-w-0">
+                                <span class="block text-xs text-slate-500 truncate">{{ tr.last_title }}</span>
+                                {% if tr.change is not none %}<span class="text-[11px] font-semibold {{ 'text-emerald-600' if tr.change > 0 else ('text-red-600' if tr.change < 0 else 'text-slate-400') }}">{{ '▲' if tr.change > 0 else ('▼' if tr.change < 0 else '=') }} {{ tr.change_text.lstrip('+-') }}</span>{% endif %}
+                            </span>
+                            <b class="text-lg tabular-nums {{ 'text-red-600' if tr.last_total < 0 else 'text-emerald-600' }}">{{ '+' if tr.last_total > 0 }}{{ tr.last_total|pmoney(tr.currency) }}</b>
+                        </div>
+                    {% endif %}
+                </a>
+            {% endfor %}
+        </div>
+    {% else %}
+        <div class="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">
+            No trackers yet.</div>
+    {% endif %}
+
+    <dialog id="tracker-modal" class="fixed inset-0 z-50 flex items-center justify-center w-full h-full p-4 bg-slate-900/40 backdrop-blur-sm">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 sm:p-7 relative border border-slate-100">
+            <div class="flex items-center justify-between mb-6">
+                <h2 class="text-lg font-bold text-slate-900">New tracker</h2>
+                <button type="button" class="text-slate-400 hover:text-slate-600 transition-colors p-1" data-close aria-label="Close"><i class="fa-solid fa-xmark text-base"></i></button>
+            </div>
+            <form method="post" action="{{ url_for('personal.goals.new_tracker') }}" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="tracker-title">Name</label>
+                    <input id="tracker-title" name="title" required maxlength="80" placeholder="e.g. My businesses 2026"
+                           class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-transparent">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5" for="tracker-currency">Currency of the amounts</label>
+                    <select id="tracker-currency" name="currency" class="w-full px-3.5 py-2 border border-slate-200 rounded-lg text-sm text-slate-900 bg-white">
+                        {% for c in currencies %}<option value="{{ c }}" {{ 'selected' if c == base }}>{{ c }}</option>{% endfor %}
+                    </select>
+                </div>
+                <p class="text-xs text-slate-400">It doesn't change your accounts.</p>
+                <div class="flex items-center justify-end gap-3 pt-2">
+                    <button type="button" class="text-sm font-medium text-slate-600 hover:text-slate-900 px-4 py-2" data-close>Cancel</button>
+                    <button type="submit" class="bg-teal-700 hover:bg-teal-800 text-white font-medium text-sm px-5 py-2 rounded-lg shadow-sm">Create</button>
+                </div>
+            </form>
+        </div>
+    </dialog>
+
+{% endblock %}

@@ -222,3 +222,47 @@ def test_location_labels_print_every_name_in_capitals(client, make_user, sign_in
     too_big = client.get("/kigaliretail/stock/locations/labels.pdf?w=200&h=100&margin=30")
     assert too_big.status_code == 302                                          # back, with what to change
     assert Location.query.filter_by(business_id=user.business_id).count() >= 2
+
+
+def test_delete_empty_locations_in_one_go(client, make_user, sign_in):
+    """Locations ▸ ≡ ▸ Delete empty locations (managers): the ones holding stock and Bulk H/W stay."""
+    from app.models import Location
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    make_user(username="eric.n", role="staff", name="Eric N")
+    sign_in()
+    for name in ("SH:A-01-01", "SH:A-01-02", "SH:A-01-03"):
+        client.post("/kigaliretail/stock/locations", data={"loc-name": name})
+    place(add_product(user, "Cement 50kg", qty=4, sku="CEME1004"), **{"SH:A-01-01": 4})
+    page = client.get("/kigaliretail/stock/").get_data(as_text=True)
+    assert "Delete empty locations" in page and "Delete 2 empty locations?" in page
+    client.post("/firm/logout")
+    sign_in(username="eric.n")
+    assert client.post("/kigaliretail/stock/locations/delete-empty").status_code in (302, 403)
+    assert Location.query.filter_by(business_id=user.business_id).count() == 4
+    client.post("/firm/logout")
+    sign_in()
+    page = client.post("/kigaliretail/stock/locations/delete-empty", follow_redirects=True).get_data(as_text=True)
+    assert "2 empty locations deleted." in page and "Delete empty locations" not in page
+    assert sorted(n for (n,) in Location.query.filter_by(business_id=user.business_id).with_entities(Location.name)) == \
+        ["Bulk H/W", "SH:A-01-01"]
+
+
+def test_a_made_product_can_be_moved_out_of_bulk(client, make_user, sign_in):
+    """A product made in Manufacture waits in Bulk H/W: its Move pop-up knows it (Buy still doesn't offer it)."""
+    import json
+    import re
+
+    from app.extensions import db
+    from tests.business.test_sales import add_product
+
+    user = make_user()
+    sign_in()
+    made = add_product(user, "Bread loaf", qty=12, sku="BREA1001")
+    made.made = True
+    db.session.commit()
+    page = client.get("/kigaliretail/stock/").get_data(as_text=True)
+    assert f'data-move-product="{made.id}"' in page
+    move = json.loads(re.search(r"const products = (\[.*?\]);\n", page).group(1))
+    assert any(p["id"] == made.id and p["made"] for p in move)

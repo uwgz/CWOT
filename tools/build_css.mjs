@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { legacyCss } from './legacy_css.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const twDir = process.argv[2] || path.join(root, 'node_modules', 'tailwindcss');
@@ -40,4 +41,8 @@ for (const b of builds) {
   css = `/* Generated from ${b.input} — do not edit; run \`npm run build:css\` */\n` + css;
   fs.writeFileSync(path.join(root, b.output), css);
   console.log(`Wrote ${b.output} (${(css.length / 1024).toFixed(1)} KB) from ${files.length} files`);
+  // the same, for phones whose browser is too old for it (tools/legacy_css.mjs)
+  const old = legacyCss(css), oldPath = b.output.replace(/\.css$/, '-legacy.css');
+  fs.writeFileSync(path.join(root, oldPath), old);
+  console.log(`Wrote ${oldPath} (${(old.length / 1024).toFixed(1)} KB) for old browsers`);
 }

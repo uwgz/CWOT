@@ -1,10 +1,10 @@
-{# Stock → ≡ → 3D view (large screens): the shelves drawn from the SH:<shelf>-<level>-<place> names (js/shelves3d.js);
-   managers click a level number to draw it lower or taller (stock.shelf_height). #}
+{# Stock → ≡ → 3D view (large screens): the shelves drawn from the SH:<shelf>-<level>-<place> names (js/shelves3d.js).
+   Shelf names, level heights and wide places come from an uploaded list (Add location → Upload a list). #}
 {% from "_form.html" import modal_head %}
 <div class="modal-bg" id="shelvesModal" hidden>
     <div class="modal h-[calc(100dvh-var(--cw-top)-32px)] !max-w-[calc(100vw-48px)]" role="dialog" aria-modal="true">
         {{ modal_head('3D view', 'Your shelves, and where each product is', 'box', '#6366f1') }}
-        <div class="min-h-0 flex-1 px-5 pt-4 pb-5" data-shelves-view data-height-url="{{ url_for('stock.shelf_height') }}"
+        <div class="min-h-0 flex-1 px-5 pt-4 pb-5" data-shelves-view
              data-words='{{ {
                  "find": _("Type a SKU or a product name…"), "clear": _("Clear"), "unit": _("Shelf {u}"),
                  "zoomIn": _("Zoom in"), "zoomOut": _("Zoom out"), "reset": _("Reset view"),
@@ -16,10 +16,7 @@
                  "others": _("Other locations"), "covered": _("Under a wide place: move their stock into it"),
                  "noShelves": _("No shelf places yet. Name them SH:<shelf>-<level>-<place>, e.g. SH:A-01-01 (shelf A, level 1, place 1). A long product lying across places 1 to 3 gets one wide place: SH:A-01-01-03. Make a whole shelf at once with Add location → Upload a list: SH:A-{01-02}-{01-03}."),
                  "small": _("The 3D view needs a large screen. Make the window wider."),
-                 "failed": _("Could not load the shelves. Try again."),
-                 "height": _("Shelf {u} · level {l}: height"), "heightTip": _("Change the height of this level"),
-                 "low": _("Low"), "normal": _("Normal"), "tall": _("Tall"), "very_tall": _("Very tall"),
-                 "heightFailed": _("Could not save the height. Try again.")
+                 "failed": _("Could not load the shelves. Try again.")
              }|tojson|forceescape }}'></div>
     </div>
 </div>
@@ -30,14 +27,6 @@
     if (!box || box.dataset.ready) return;
     box.dataset.ready = '1';
     const words = JSON.parse(box.dataset.words);
-    const csrf = (document.querySelector('meta[name=csrf-token]') || {}).content || '';
-    const saveHeight = (unit, level, size) => {
-        const body = new FormData();
-        Object.entries({ unit, level, size }).forEach(([k, v]) => body.append(k, v));
-        return fetch(box.dataset.heightUrl, { method: 'POST', body, credentials: 'same-origin',
-                                              headers: { 'X-CSRFToken': csrf, 'X-Requested-With': 'fetch' } })
-            .then(r => r.ok);
-    };
     let view = null;
     document.addEventListener('click', e => {
         const b = e.target.closest('[data-shelves]');
@@ -46,7 +35,7 @@
         box.textContent = '…';
         fetch(b.dataset.shelves, { credentials: 'same-origin', headers: { Accept: 'application/json' } })
             .then(r => { if (!r.ok) throw r.status; return r.json(); })
-            .then(data => { view = Shelves3D.mount(box, data, words, { saveHeight }); })
+            .then(data => { view = Shelves3D.mount(box, data, words); })
             .catch(() => { box.textContent = words.failed; });
     });
 })();

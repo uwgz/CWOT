@@ -4,37 +4,45 @@
 {% block title %}{{ tracker.title }}{% endblock %}
 {% block title_short %}{{ tracker.title }}{% endblock %}
 {% block body %}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 mb-4">
-        <a href="{{ url_for('personal.goals.index') }}" class="text-sm text-slate-500 hover:text-slate-800 whitespace-nowrap"><i class="fa-solid fa-arrow-left mr-1"></i>Goals</a>
-        <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
-               class="min-w-0 flex-1 basis-60 text-xl sm:text-2xl font-bold text-slate-900 bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-teal-600 focus:outline-none px-0.5 py-0.5">
-        <span class="text-xs font-semibold text-slate-500 bg-slate-100 rounded-full px-2.5 py-1">{{ tracker.currency }}</span>
-        <span id="trk-status" class="text-xs text-slate-400 whitespace-nowrap" aria-live="polite"><i class="fa-solid fa-check mr-1"></i>Saved</span>
-    </div>
-
-    <div class="flex flex-wrap items-center gap-2 mb-3">
-        <button type="button" id="trk-add-row" class="bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Item</button>
-        <button type="button" id="trk-add-col" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Column</button>
-        <button type="button" id="trk-sign" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-semibold shadow-sm"
-                title="Turn the selected amount into a minus (or back into a plus)">+ / −</button>
-        <span class="mx-1 h-6 w-px bg-slate-200 hidden sm:block"></span>
-        <label class="flex items-center gap-2 text-sm text-slate-600">
-            <span class="whitespace-nowrap">Arrange</span>
-            <select id="trk-first" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white">
-                <option value="">as entered</option>
-                <option value="plus">pluses first</option>
-                <option value="minus">minuses first</option>
-            </select>
-        </label>
-        <label class="flex items-center gap-2 text-sm text-slate-600" id="trk-by-wrap">
-            <span>by</span>
-            <select id="trk-by" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white max-w-[160px]"></select>
-        </label>
-        <button type="button" class="ml-auto text-sm text-slate-400 hover:text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg" data-open="trk-delete-modal">
+    {% include "personal/goals/_tabs.html" %}
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3 mb-5">
+        <span class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0 text-lg"><i class="fa-solid fa-table-cells"></i></span>
+        <div class="min-w-0 flex-1 basis-60">
+            <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
+                   class="w-full text-xl sm:text-2xl font-bold text-slate-900 bg-transparent border-b-2 border-transparent hover:border-slate-200 focus:border-teal-600 focus:outline-none px-0.5 py-0.5">
+            <div class="flex flex-wrap items-center gap-2 mt-1 px-0.5">
+                <span class="text-[11px] font-bold text-teal-800 bg-teal-50 rounded-full px-2 py-0.5">{{ tracker.currency }}</span>
+                <span id="trk-status" class="text-xs text-slate-400 whitespace-nowrap" aria-live="polite"><i class="fa-solid fa-check mr-1"></i>Saved</span>
+            </div>
+        </div>
+        <button type="button" class="text-sm text-slate-400 hover:text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg" data-open="trk-delete-modal">
             <i class="fa-solid fa-trash-can mr-1"></i>Delete</button>
     </div>
 
+    <section id="trk-overview"></section>
+
     <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="flex flex-wrap items-center gap-2 px-3 sm:px-4 py-3 border-b border-slate-200 bg-slate-50/70">
+            <button type="button" id="trk-add-row" class="bg-teal-700 hover:bg-teal-800 text-white px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Item</button>
+            <button type="button" id="trk-add-col" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-medium shadow-sm"><i class="fa-solid fa-plus mr-1"></i>Column</button>
+            <button type="button" id="trk-sign" class="bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 px-3.5 py-2 rounded-lg text-sm font-semibold shadow-sm"
+                    title="Turn the selected amount into a minus (or back into a plus)">+ / −</button>
+            <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+                <i class="fa-solid fa-arrow-down-wide-short text-slate-400"></i>
+                <label class="flex items-center gap-2 text-sm text-slate-600">
+                    <span class="whitespace-nowrap">Arrange</span>
+                    <select id="trk-first" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white">
+                        <option value="">as entered</option>
+                        <option value="plus">pluses first</option>
+                        <option value="minus">minuses first</option>
+                    </select>
+                </label>
+                <label class="flex items-center gap-2 text-sm text-slate-600" id="trk-by-wrap">
+                    <span>by</span>
+                    <select id="trk-by" class="px-2.5 py-2 border border-slate-200 rounded-lg text-sm bg-white max-w-[160px]"></select>
+                </label>
+            </div>
+        </div>
         <div class="overflow-x-auto">
             <table id="trk" class="border-separate border-spacing-0 text-sm" style="min-width:100%"></table>
         </div>
@@ -71,7 +79,9 @@
                   "columns": _("Columns"), "items": _("Items"),
                   "rename": _("Click to rename"), "noNote": _("No explanation yet."), "save": _("Save"), "cancel": _("Cancel"),
                   "edit": _("Edit"), "noteTip": _("Press Enter for a new line: each line is shown as its own numbered line."), "noteFor": _("Explanation for"), "choose": _("Choose a column or an item…"),
-                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it.")}
+                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it."),
+                  "overview": {"grand": _("Total"), "best": _("Best item"), "worst": _("Weakest item"), "chart": _("Totals by column"),
+                               "vs": _("vs {col}"), "first": _("First column"), "size": _("{c} columns · {r} items"), "empty": _("Add items and amounts to see the overview.")}}
     }|tojson }}</script>
 {% endblock %}
 
@@ -107,6 +117,14 @@ CountWellTracker(JSON.parse(document.getElementById('trk-data').textContent), {
     noteArea: 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-600 leading-relaxed',
     x: 'text-slate-300 hover:text-red-600 px-1.5 shrink-0', xIcon: '<i class="fa-solid fa-xmark"></i>',
     savingIcon: '<i class="fa-solid fa-circle-notch fa-spin mr-1"></i>', savedIcon: '<i class="fa-solid fa-check mr-1"></i>',
+    rowHover: 'transition-colors hover:bg-slate-50',
+    ovTiles: 'grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4',
+    ovTile: 'bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3.5 flex flex-col min-w-0',
+    ovLabel: 'text-[11px] font-semibold uppercase tracking-wider text-slate-500 truncate',
+    ovValue: 'text-xl sm:text-2xl font-bold tabular-nums mt-1 truncate', ovNote: 'text-xs text-slate-500 truncate mt-0.5',
+    ovChart: 'bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5 mb-4 flex flex-col gap-3',
+    ovBarLabel: 'text-[11px] text-slate-500', ovPlus: '#10b981', ovMinus: '#ef4444', ovAxis: '#cbd5e1',
+    ovEmpty: 'bg-white rounded-2xl border border-dashed border-slate-300 p-5 mb-4 text-sm text-slate-500 text-center',
 });
 </script>
 {% endblock %}

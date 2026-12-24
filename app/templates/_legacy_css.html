@@ -1,0 +1,11 @@
+{# Right after a stylesheet link: a browser too old for it (no nesting or oklch colours: Chrome before 112, Samsung
+   Internet before 18 …) gets the old-style copy instead, or it would show a bare page (tools/legacy_css.mjs).
+   Plain old JavaScript on purpose: this runs on those old browsers. #}
+<script>
+    (function (link) {
+        try {
+            if (CSS.supports("selector(&)") && CSS.supports("color", "oklch(0 0 0)")) return;
+        } catch (e) {}
+        link.href = link.getAttribute("data-legacy");
+    })(document.currentScript.previousElementSibling);
+</script>

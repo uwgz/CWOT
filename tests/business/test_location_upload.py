@@ -79,10 +79,31 @@ def test_a_long_product_gets_one_wide_place(client, make_user, sign_in):
     sign_in()
     assert locations.shelf_place("SH:A-02-01-03") == ("A", 2, 1, 3)
     assert locations.shelf_place("SH:A-02-03") == ("A", 2, 3, 3) and locations.shelf_place("Back store") is None
-    upload(client, {"locations": ["SH:A-02-{01-04}"]})
     page = client.post("/kigaliretail/stock/locations", data={"loc-name": "SH:A-02-01-03"}, follow_redirects=True).get_data(as_text=True)
-    assert "Location SH:A-02-01-03 added" in page and "It lies over SH:A-02-01, SH:A-02-02, SH:A-02-03" in page
-    page = client.post("/kigaliretail/stock/locations", data={"loc-name": "SH:A-03-03-01"}, follow_redirects=True).get_data(as_text=True)
-    assert "the last place comes after the first" in page and "SH:A-03-03-01" not in names(user.business_id)
+    assert "Wide places come from a file" in page and "SH:A-02-01-03" not in names(user.business_id)   # file only
+    with pytest.raises(locations.LocationError, match="the last place comes after the first"):
+        locations.read_upload(b'["SH:A-03-03-01"]')
     page = upload(client, {"locations": ["SH:B-01-{01-02}", "SH:B-01-01-02"]}).get_data(as_text=True)
     assert "SH:B-01-01-02 over SH:B-01-01, SH:B-01-02" in page
+
+
+def test_the_file_can_set_level_heights(client, make_user, sign_in):
+    """{"locations": […], "heights": {"B-01": "very_tall", "{C-D}-01": "tall"}}: the 3D view's level heights."""
+    from app.models import ShelfLevel
+
+    user = make_user()
+    sign_in()
+    names, heights, shelves = locations.read_upload(
+        b'{"locations": ["SH:B-01-01-04"], "heights": {"B-01": "very tall", "{C-D}-01": "tall"}, "shelves": {"b": "Long Items"}}')
+    assert names == ["SH:B-01-01-04"] and heights == {("B", 1): "very_tall", ("C", 1): "tall", ("D", 1): "tall"}
+    assert shelves == {"B": "Long Items"}
+    with pytest.raises(locations.LocationError):
+        locations.read_upload(b'{"locations": ["Shelf A"], "heights": {"B-01": "huge"}}')
+    with pytest.raises(locations.LocationError):
+        locations.read_upload(b'{"locations": ["Shelf A"], "heights": {"Shelf B": "tall"}}')
+    page = upload(client, {"locations": ["SH:B-01-01-04"], "heights": {"B-01": "very_tall", "B-02": "low"}}).get_data(as_text=True)
+    assert "1 location added." in page and "2 level heights set" in page
+    assert {(s.unit, s.level): s.size for s in ShelfLevel.query.filter_by(business_id=user.business_id)} == \
+        {("B", 1): "very_tall", ("B", 2): "low"}
+    page = upload(client, {"locations": ["SH:B-01-01-04"], "heights": {"B-02": "normal"}}).get_data(as_text=True)
+    assert "No new locations" in page and ShelfLevel.query.count() == 1          # normal: back to the default

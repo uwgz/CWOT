@@ -37,5 +37,10 @@
   }, true);
   const file = form.querySelector('[data-upload-file]'), go = form.querySelector('[data-upload-go]');
   if (file) file.addEventListener('change', () => { go.disabled = !file.files.length; });
+  form.addEventListener('submit', e => {          // a file chosen, no name typed: Save uploads the file
+    if (!file || !file.files.length || id.value || name.value.trim() || e.submitter === go) return;
+    e.preventDefault();
+    go.click();
+  }, true);
 })();
 </script>

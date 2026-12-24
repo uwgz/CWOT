@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models import Location, Product, ProductLocation, ShelfLevel, StockTransfer
+from app.models import Location, Product, ProductLocation, ShelfLevel, ShelfName, StockTransfer
 from app.models.business.stock import BULK_LOCATION, SHELF_SIZES
 from app.utils.tenant import for_business
 
@@ -36,9 +36,15 @@ def shelf_place(name):
     return m.group(1).upper(), int(m.group(2)), first, last
 
 
-def check_shelf_name(name):
+def check_shelf_name(name, from_file=False):
+    """Wide places (a long product across places 01 to 03: SH:A-02-01-03) come only from an uploaded list, like
+    shelf names and level heights: the file is the plan of the shop."""
     place = SHELF_PLACE.match(name)
-    if place and place.group(4) and int(place.group(4)) <= int(place.group(3)):
+    if not place or not place.group(4):
+        return
+    if not from_file:
+        raise LocationError(f"{name} is a wide place. Wide places come from a file: Add location → Upload a list.")
+    if int(place.group(4)) <= int(place.group(3)):
         raise LocationError(f"{name}: the last place comes after the first, e.g. SH:A-02-01-03 for places 01 to 03.")
 
 
@@ -204,6 +210,18 @@ def delete_location(location):
     db.session.delete(location)
 
 
+def delete_empty(business_id):
+    """Locations ▸ ≡ ▸ Delete empty locations: every location holding no stock, in one go (Bulk H/W stays).
+    Returns the names removed. Moves and stock history keep the names, so nothing is lost."""
+    held = {lid for (lid,) in db.session.query(ProductLocation.location_id)
+            .filter(ProductLocation.business_id == business_id, ProductLocation.quantity > 0)}
+    empty = [loc for loc in for_business(Location, business_id).filter(Location.is_bulk.is_(False))
+             .with_for_update() if loc.id not in held]
+    for loc in empty:
+        db.session.delete(loc)
+    return sorted(loc.name for loc in empty)
+
+
 # ---- moving stock -------------------------------------------------------------------------------
 
 def move(user, product, source, destination, quantity):
@@ -236,7 +254,7 @@ def recent_transfers(business_id, limit=6):
             .limit(limit).all())
 
 
-def shelf_map(business_id, can_size=False):
+def shelf_map(business_id):
     """Stock → ≡ → 3D view: every location with what it holds, and the products to look up. Shelf places are named
     SH:<shelf>-<level>-<place>, e.g. SH:A-02-03 = shelf A, level 2 from the floor, place 3 from the left (made at
     once with SH:A-{01-02}-{01-03}); a long product across places 1 to 3 has one wide place, SH:A-02-01-03. The
@@ -253,12 +271,32 @@ def shelf_map(business_id, can_size=False):
         "products": [[sku, name] for sku, name in for_business(Product, business_id)
                      .with_entities(Product.sku, Product.name).order_by(func.lower(Product.name))],
         "heights": {f"{s.unit}-{s.level}": s.size for s in for_business(ShelfLevel, business_id)},
-        "can_size": can_size,
+        "names": {s.unit: s.name for s in for_business(ShelfName, business_id)},
     }
 
 
+SHELF_NAME_MAX = 40
+
+
+def set_shelf_name(business_id, unit, name):
+    """What shelf A is called in the 3D view. Empty: back to "Shelf A"."""
+    unit, name = (unit or "").strip().upper(), " ".join((name or "").split())
+    if not re.fullmatch(r"[A-Z]{1,2}", unit):
+        raise LocationError("Pick a shelf.")
+    if len(name) > SHELF_NAME_MAX:
+        raise LocationError(f"Keep the shelf's name under {SHELF_NAME_MAX} characters.")
+    row = for_business(ShelfName, business_id).filter_by(unit=unit).with_for_update().first()
+    if not name:
+        if row:
+            db.session.delete(row)
+    elif row:
+        row.name = name
+    else:
+        db.session.add(ShelfName(business_id=business_id, unit=unit, name=name))
+
+
 def set_level_size(business_id, unit, level, size):
-    """A level drawn lower or taller (3D view). Normal is the default, so it is simply not kept."""
+    """A level drawn lower or taller (3D view), from an uploaded list. Normal is the default, so it is not kept."""
     unit = (unit or "").strip().upper()
     if not re.fullmatch(r"[A-Z]{1,2}", unit) or not 1 <= level <= 999 or size not in SHELF_SIZES:
         raise LocationError("Pick a shelf, a level and a height.")
@@ -296,7 +334,19 @@ EXAMPLE = {                       # a hardware shop: what a real file could look
         "SH:B-02-03-04",
         "SH:B-01-01-04",              # shelf B, level 1: one place the whole width (iron sheets)
         "SH:{C-D}-{01-04}-{01-03}",   # shelves C and D: 4 levels of 3 places (cement bags, buckets)
-    ]
+    ],
+    "shelves": {                      # optional: what each shelf is called in the 3D view ("Shelf A" when left out)
+        "A": "Entrance Hall Shelf",
+        "B": "Long Items",
+        "C": "Cement",
+        "D": "Buckets and Tools",
+    },
+    "heights": {                      # optional: how tall a level is drawn in the 3D view (normal when left out)
+        "A-05": "low",                # shelf A, level 5: small boxes
+        "B-01": "very_tall",          # iron sheets stacked high
+        "B-02": "tall",               # pipes and rods
+        "{C-D}-01": "tall",           # cement bags on the bottom levels of C and D
+    },
 }
 
 
@@ -328,8 +378,60 @@ def _expand(text):
 
 
 def names_from_json(raw):
-    """The location names in an uploaded JSON file. Accepted: ["Shelf A", "Shelf B"], {"locations": [...]}, or items
-    as {"name": "Shelf A"}; each name may hold ranges ({01-05}, {A-E}). Names repeated in the file count once."""
+    return read_upload(raw)[0]
+
+
+HEIGHT_KEY = re.compile(r"^(?:SH:)?([A-Z]{1,2})-(\d{1,3})$", re.I)
+
+
+def _heights(given):
+    """The optional "heights" part: {"B-01": "tall", "{C-D}-01": "very_tall"} → {("B", 1): "tall", …}."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise LocationError('Write the heights as shelf-level and height: "heights": {"B-01": "tall"}.')
+    out = {}
+    for key, size in given.items():
+        size = str(size).strip().lower().replace(" ", "_")
+        if size not in SHELF_SIZES:
+            raise LocationError(f"“{key}”: the height is one of low, normal, tall or very_tall.")
+        for one in _expand(str(key).strip()):
+            m = HEIGHT_KEY.match(one)
+            if not m or not 1 <= int(m.group(2)) <= 999:
+                raise LocationError(f"“{one}” isn't a shelf and level: write it like B-01 (shelf B, level 1).")
+            out[(m.group(1).upper(), int(m.group(2)))] = size
+    return out
+
+
+def _shelf_names(given):
+    """The optional "shelves" part: {"A": "Entrance Hall Shelf"} → {"A": "Entrance Hall Shelf"}."""
+    if given is None:
+        return {}
+    if not isinstance(given, dict):
+        raise LocationError('Write the shelf names as letter and name: "shelves": {"A": "Entrance Hall Shelf"}.')
+    out = {}
+    for key, name in given.items():
+        key = str(key).strip().upper().removeprefix("SH:")
+        if not re.fullmatch(r"[A-Z]{1,2}", key) or not isinstance(name, str):
+            raise LocationError(f"“{key}”: a shelf is its letter (A, B …) and a name in quotes.")
+        if len(" ".join(name.split())) > SHELF_NAME_MAX:
+            raise LocationError(f"“{name[:30]}…”: keep a shelf's name under {SHELF_NAME_MAX} characters.")
+        out[key] = name
+    return out
+
+
+def set_heights(business_id, heights, names=None):
+    for (shelf, level), size in heights.items():
+        set_level_size(business_id, shelf, level, size)
+    for shelf, name in (names or {}).items():
+        set_shelf_name(business_id, shelf, name)
+
+
+def read_upload(raw):
+    """An uploaded JSON file: (location names, level heights, shelf names). Accepted: ["Shelf A", "Shelf B"], {"locations": [...]},
+    or items as {"name": "Shelf A"}; each name may hold ranges ({01-05}, {A-E}). Names repeated in the file count
+    once. With {"locations": …}, an optional "heights": {"B-01": "tall"} sets how tall levels are drawn and an optional
+    "shelves": {"A": "Entrance Hall Shelf"} what the shelves are called (3D view)."""
     import json
 
     if not raw:
@@ -341,7 +443,10 @@ def names_from_json(raw):
     except (UnicodeDecodeError, ValueError):
         raise LocationError("That isn't a JSON file we can read. It should look like the example: "
                             '{"locations": ["Shelf A", "SH:A-{01-05}-{01-05}"]}') from None
+    heights, shelves = {}, {}
     if isinstance(data, dict):
+        heights = _heights(data.get("heights"))
+        shelves = _shelf_names(data.get("shelves"))
         data = data.get("locations")
     if not isinstance(data, list) or not data:
         raise LocationError('Put the names in a list: {"locations": ["Shelf A", "Shelf B"]}.')
@@ -357,7 +462,7 @@ def names_from_json(raw):
                 continue
             if len(name) > 60:
                 raise LocationError(f"“{name[:40]}…” is longer than 60 characters.")
-            check_shelf_name(name)
+            check_shelf_name(name, from_file=True)
             if name.lower() not in seen:
                 seen.add(name.lower())
                 names.append(name)
@@ -365,7 +470,7 @@ def names_from_json(raw):
                 raise LocationError(f"The file makes more than {MAX_UPLOAD:,} locations: split it into smaller files.")
     if not names:
         raise LocationError("The file has no location names.")
-    return names
+    return names, heights, shelves
 
 
 def create_many(business_id, names):

@@ -2,36 +2,43 @@
 {% from "_ui.html" import hint, delete_with_confirmation %}
 {# A business tracker (js/tracker.js), saved as you type. #}
 {% block content %}
-<div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+<div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
   <a class="btn btn-sm" href="{{ url_for('reports.trackers') }}">{{ icon('back') }}Trackers</a>
-  <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
-         class="min-w-0 flex-1 basis-60 rounded-md border-b-2 border-transparent bg-transparent px-1 py-0.5 text-xl font-bold text-ink hover:border-line focus:border-brand focus:outline-none sm:text-2xl">
-  <span class="badge">{{ currency }}</span>
-  <span id="trk-status" class="whitespace-nowrap text-xs text-faint" aria-live="polite">✓ Saved</span>
-</div>
-
-<div class="mb-3 flex flex-wrap items-center gap-2">
-  <button type="button" id="trk-add-row" class="btn btn-pri">{{ icon('plus') }}Item</button>
-  <button type="button" id="trk-add-col" class="btn">{{ icon('plus') }}Column</button>
-  <button type="button" id="trk-sign" class="btn font-bold" data-tip="Turn the selected amount into a minus (or back)">+ / −</button>
-  <label class="flex items-center gap-2 text-[13px] text-muted">Arrange
-    <select id="trk-first" class="input w-auto py-1.5">
-      <option value="">as entered</option>
-      <option value="plus">pluses first</option>
-      <option value="minus">minuses first</option>
-    </select>
-  </label>
-  <label class="flex items-center gap-2 text-[13px] text-muted" id="trk-by-wrap">by
-    <select id="trk-by" class="input w-auto max-w-[170px] py-1.5"></select>
-  </label>
+  <span class="grid size-11 flex-none place-items-center rounded-xl bg-brand3-soft text-brand3-text [&_svg]:size-5">{{ icon('chart') }}</span>
+  <div class="min-w-0 flex-1 basis-60">
+    <input id="trk-title" value="{{ tracker.title }}" maxlength="80" aria-label="Tracker name"
+           class="w-full rounded-md border-b-2 border-transparent bg-transparent px-1 py-0.5 text-xl font-bold text-ink hover:border-line focus:border-brand focus:outline-none sm:text-2xl">
+    <div class="mt-0.5 flex flex-wrap items-center gap-2 px-1">
+      <span class="badge">{{ currency }}</span>
+      <span id="trk-status" class="whitespace-nowrap text-xs text-faint" aria-live="polite">✓ Saved</span>
+    </div>
+  </div>
   {{ delete_with_confirmation(url_for('reports.delete_tracker', code=tracker.code),
                               'Delete ' ~ tracker.title ~ '?',
                               explain="The whole table and its amounts are deleted. This can't be undone.",
-                              label='Delete',
-                              form_class='ml-auto') }}
+                              label='Delete') }}
 </div>
 
+<section id="trk-overview"></section>
+
 <div class="card overflow-hidden p-0">
+  <div class="flex flex-wrap items-center gap-2 border-b border-line bg-subtle px-3 py-2.5">
+    <button type="button" id="trk-add-row" class="btn btn-pri">{{ icon('plus') }}Item</button>
+    <button type="button" id="trk-add-col" class="btn">{{ icon('plus') }}Column</button>
+    <button type="button" id="trk-sign" class="btn font-bold" data-tip="Turn the selected amount into a minus (or back)">+ / −</button>
+    <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+      <label class="flex items-center gap-2 text-[13px] text-muted">Arrange
+        <select id="trk-first" class="input w-auto py-1.5">
+          <option value="">as entered</option>
+          <option value="plus">pluses first</option>
+          <option value="minus">minuses first</option>
+        </select>
+      </label>
+      <label class="flex items-center gap-2 text-[13px] text-muted" id="trk-by-wrap">by
+        <select id="trk-by" class="input w-auto max-w-[170px] py-1.5"></select>
+      </label>
+    </div>
+  </div>
   <div class="overflow-x-auto">
     <table id="trk" class="border-separate border-spacing-0 text-[13px]" style="min-width:100%"></table>
   </div>
@@ -54,7 +61,9 @@
                   "columns": _("Columns"), "items": _("Items"),
                   "rename": _("Click to rename"), "noNote": _("No explanation yet."), "save": _("Save"), "cancel": _("Cancel"),
                   "edit": _("Edit"), "noteTip": _("Press Enter for a new line: each line is shown as its own numbered line."), "noteFor": _("Explanation for"), "choose": _("Choose a column or an item…"),
-                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it.")}
+                  "removeNote": _("Remove explanation"), "noNotes": _("No explanations yet. Add one for any column or item that needs it."),
+                  "overview": {"grand": _("Total"), "best": _("Best item"), "worst": _("Weakest item"), "chart": _("Totals by column"),
+                               "vs": _("vs {col}"), "first": _("First column"), "size": _("{c} columns · {r} items"), "empty": _("Add items and amounts to see the overview.")}}
 }|tojson }}</script>
 <script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
 <script>
@@ -85,6 +94,14 @@ CountWellTracker(JSON.parse(document.getElementById('trk-data').textContent), {
   x: 'shrink-0 px-1.5 text-faint hover:text-bad',
   xIcon: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   savingIcon: '… ', savedIcon: '✓ ',
+  rowHover: 'transition-colors hover:bg-hover',
+  ovTiles: 'mb-4 grid grid-cols-2 gap-3 wide:grid-cols-4',
+  ovTile: 'card flex min-w-0 flex-col gap-1 py-3.5',
+  ovLabel: 'truncate text-[11px] font-semibold uppercase tracking-wide text-muted',
+  ovValue: 'truncate text-[22px] leading-tight font-semibold tabular-nums', ovNote: 'truncate text-xs text-muted',
+  ovChart: 'card mb-4 flex flex-col gap-3',
+  ovBarLabel: 'text-[11px] text-muted', ovPlus: 'var(--c-good)', ovMinus: 'var(--c-bad)', ovAxis: 'var(--c-line)',
+  ovEmpty: 'card mb-4 border-dashed text-center text-[13px] text-muted',
 });
 </script>
 {% endblock %}

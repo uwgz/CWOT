@@ -80,7 +80,8 @@
   {# Business amounts in pop-ups and charts: cwMoney(12.5) -> "12.50" (USD) or "13" (RWF, no cents) #}
   <script>window.CW_DECIMALS = {{ cur_decimals|default(0)|int }}; window.cwMoney = function (n) { var d = window.CW_DECIMALS, v = +n || 0; return (d ? v : Math.round(v)).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };</script>
   {% if csrf_token is defined %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endif %}
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}" data-legacy="{{ url_for('static', filename='css/app-legacy.css') }}">
+  {% include "_legacy_css.html" %}
   {% include "_app_head.html" %}
   {% block head %}{% endblock %}
 </head>

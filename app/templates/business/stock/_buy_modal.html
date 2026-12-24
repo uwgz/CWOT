@@ -87,7 +87,7 @@
 <script>
 (function () {
   const form = document.getElementById('buyForm'); if (!form) return;
-  const products = JSON.parse(document.getElementById('stockProducts').textContent);
+  const products = JSON.parse(document.getElementById('stockProducts').textContent).filter(p => !p.made);   // made ones come from Manufacture
   const byId = Object.fromEntries(products.map(p => [String(p.id), p]));
   const cur = {{ cur|tojson }};
   const $ = s => form.querySelector(s);

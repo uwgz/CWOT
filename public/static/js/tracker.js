@@ -128,7 +128,7 @@ window.CountWellTracker = function (cfg, theme) {
             el('th', { class: `${H} text-right align-bottom`, style: 'position:relative' }, el('span', { text: W.total }), handle('total')));
         const body = order().map(i => {
             const r = data.rows[i], t = rowTotal(r);
-            return el('tr', { 'data-row': r.id },
+            return el('tr', { 'data-row': r.id, class: theme.rowHover || '' },
                 el('td', { class: `${theme.rowLine} px-1.5 py-1 align-top`, style: PIN + 'background:' + theme.pinBg },
                     el('div', { class: 'flex items-start gap-1' },
                         chip(r.key, 'r', r.id, r.note),
@@ -156,6 +156,7 @@ window.CountWellTracker = function (cfg, theme) {
         table.replaceChildren(cols, el('thead', {}, head), el('tbody', {}, body), el('tfoot', {}, foot));
         growAll(table);
         renderNotes();
+        renderOverview();
     }
 
     // ---- explanations: only the columns and items that have one, each typed line numbered ----
@@ -252,6 +253,52 @@ window.CountWellTracker = function (cfg, theme) {
         if (r) set(table.querySelector(`[data-row-total="${r.id}"]`), rowTotal(r));
         data.columns.forEach(c => set(table.querySelector(`[data-col-total="${c.id}"]`), colTotal(c.id)));
         set(table.querySelector('[data-grand]'), data.rows.reduce((s, x) => s + rowTotal(x), 0));
+        renderOverview();
+    }
+    // ---- overview above the table (#trk-overview, if the page has it): the numbers that matter, and a bar for each
+    // column's total, redrawn as you type ----
+    const overviewBox = document.getElementById('trk-overview');
+    const OW = Object.assign({ grand: 'Total', latest: 'Latest', best: 'Best item', worst: 'Weakest item', chart: 'Totals by column',
+                               vs: 'vs {col}', first: 'First column', size: '{c} columns · {r} items', none: '—', empty: 'Add items and amounts to see the overview.' }, W.overview || {});
+    const fill = (text, v) => text.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+    function renderOverview() {
+        if (!overviewBox) return;
+        const totals = data.columns.map(c => ({ c, t: colTotal(c.id) }));
+        const items = data.rows.filter(r => r.label || Object.keys(r.cells || {}).length).map(r => ({ r, t: rowTotal(r) }));
+        const grand = totals.reduce((s, x) => s + x.t, 0);
+        const name = r => r.label || `${W.item} ${r.key}`;
+        const tile = (label, value, tn, note, noteTone) => el('div', { class: theme.ovTile || '' },
+            el('span', { class: theme.ovLabel || '', text: label }),
+            el('b', { class: `${theme.ovValue || ''} ${tn || ''}`, text: value }),
+            el('span', { class: `${theme.ovNote || ''} ${noteTone || ''}`, text: note || '\u00a0' }));
+        if (!items.length) {
+            overviewBox.replaceChildren(el('p', { class: theme.ovEmpty || theme.noteEmpty, text: OW.empty }));
+            return;
+        }
+        const last = totals[totals.length - 1], prev = totals[totals.length - 2];
+        const sorted = items.slice().sort((a, b) => b.t - a.t);
+        const best = sorted[0], worst = sorted[sorted.length - 1];
+        const change = last && prev ? last.t - prev.t : null;
+        const tiles = el('div', { class: theme.ovTiles || '' },
+            tile(OW.grand, show(grand) || '0', tone(grand), fill(OW.size, { c: data.columns.length, r: items.length })),
+            last ? tile(last.c.title || `${W.column} ${last.c.key}`, show(last.t) || '0', tone(last.t),
+                        change == null ? OW.first : `${change > 0 ? '▲' : change < 0 ? '▼' : '='} ${show(change, false) || '0'} ${fill(OW.vs, { col: prev.c.title || prev.c.key })}`,
+                        change > 0 ? theme.plus : change < 0 ? theme.minus : theme.zero) : null,
+            tile(OW.best, show(best.t) || '0', tone(best.t), name(best.r)),
+            tile(OW.worst, items.length > 1 ? (show(worst.t) || '0') : OW.none, items.length > 1 ? tone(worst.t) : theme.zero, items.length > 1 ? name(worst.r) : ''));
+        // bars: up for a plus, down for a minus, from one zero line
+        const up = Math.max(0, ...totals.map(x => x.t)), down = Math.max(0, ...totals.map(x => -x.t));
+        const bars = el('div', { class: theme.ovBars || '', style: `display:grid;grid-template-columns:repeat(${totals.length},minmax(0,1fr));gap:6px;height:150px;align-items:stretch` },
+            totals.map(x => el('div', { style: 'display:flex;flex-direction:column;min-width:0', title: `${x.c.key} · ${x.c.title || W.column}: ${show(x.t) || '0'}` },
+                el('div', { style: `flex:${up || (down ? 0 : 1)} 1 0;display:flex;align-items:flex-end;justify-content:center` },
+                    x.t > 0 ? el('div', { style: `width:min(100%,46px);height:${x.t / (up || 1) * 100}%;min-height:3px;border-radius:6px 6px 2px 2px;background:${theme.ovPlus || '#16a34a'}` }) : null),
+                el('div', { style: `height:1px;background:${theme.ovAxis || '#cbd5e1'}` }),
+                el('div', { style: `flex:${down} 1 0;display:flex;align-items:flex-start;justify-content:center` },
+                    x.t < 0 ? el('div', { style: `width:min(100%,46px);height:${-x.t / (down || 1) * 100}%;min-height:3px;border-radius:2px 2px 6px 6px;background:${theme.ovMinus || '#dc2626'}` }) : null))));
+        const labels = el('div', { style: `display:grid;grid-template-columns:repeat(${totals.length},minmax(0,1fr));gap:6px;margin-top:6px` },
+            totals.map(x => el('span', { class: theme.ovBarLabel || '', style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center', text: x.c.title || x.c.key })));
+        overviewBox.replaceChildren(tiles, totals.length
+            ? el('div', { class: theme.ovChart || '' }, el('span', { class: theme.ovLabel || '', text: OW.chart }), bars, labels) : '');
     }
     function fillBy() {
         const keep = data.sort.by;
@@ -401,6 +448,7 @@ window.CountWellTracker = function (cfg, theme) {
     let timer = null, busy = false, again = false, dirty = false;
     function changed() {
         dirty = true;
+        renderOverview();
         store.set({ data, title, at: Date.now() });
         status.innerHTML = theme.savingIcon + W.saving;
         clearTimeout(timer);

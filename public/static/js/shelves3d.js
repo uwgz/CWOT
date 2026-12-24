@@ -11,12 +11,12 @@
    the two files the same) both call:
 
        const view = Shelves3D.mount(element, {locations: [{name, bulk, items: [[sku, name, qty]]}],
-                                               products: [[sku, name]], heights: {"A-2": "tall"}, can_size},
-                                    words, {saveHeight: (unit, level, size) => Promise<boolean>});
+                                               products: [[sku, name]], heights: {"A-2": "tall"},
+                                               names: {"A": "Entrance Hall Shelf"}}, words);
        view.destroy();
 
-   Products are not all the same size, so each level can be drawn Low, Normal, Tall or Very tall: whoever may manage
-   locations clicks the level number (01, 02 …) and picks one. */
+   Products are not all the same size, so a level can be drawn Low, Normal, Tall or Very tall, and a shelf can have a
+   name instead of "Shelf A": both come only from the uploaded list ("heights", "shelves"), like the wide places. */
 (function () {
     'use strict';
 
@@ -46,13 +46,6 @@
         noShelves: 'No shelf places yet. Name them SH:<shelf>-<level>-<place>, e.g. SH:A-01-01 (shelf A, level 1, place 1). A long product lying across places 1 to 3 gets one wide place: SH:A-01-01-03. Make a whole shelf at once with Add location → Upload a list: SH:A-{01-02}-{01-03}.',
         covered: 'Under a wide place: move their stock into it',
         small: 'The 3D view needs a large screen. Make the window wider.',
-        height: 'Shelf {u} · level {l}: height',
-        heightTip: 'Change the height of this level',
-        low: 'Low',
-        normal: 'Normal',
-        tall: 'Tall',
-        very_tall: 'Very tall',
-        heightFailed: 'Could not save the height. Try again.',
     };
 
     const fill = (text, values) => text.replace(/\{(\w+)\}/g, (m, k) => (k in values ? values[k] : m));
@@ -102,19 +95,6 @@
   font-size: 12px; color: #fff; }
 .s3-level { display: flex; align-items: center; gap: 6px; }
 .s3-lvl { width: 18px; flex: none; font-size: 10px; font-weight: 600; color: var(--s3-muted); }
-button.s3-lvl { border: 0; border-radius: 4px; background: none; padding: 3px 0; font: inherit; font-size: 10px; font-weight: 600;
-  color: var(--s3-muted); cursor: pointer; }
-button.s3-lvl:hover, button.s3-lvl[aria-expanded=true] { background: color-mix(in srgb, var(--s3-brand) 15%, transparent); color: var(--s3-brand); }
-.s3-menu { position: absolute; z-index: 5; min-width: 190px; border: 1px solid var(--s3-line); border-radius: 12px;
-  background: var(--s3-surface); padding: 5px; box-shadow: 0 12px 30px -10px rgb(0 0 0 / .4); cursor: default; }
-.s3-menu h6 { margin: 5px 8px 6px; font-size: 11px; font-weight: 600; color: var(--s3-muted); }
-.s3-menu button { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: none;
-  padding: 7px 9px; font: inherit; color: var(--s3-ink); text-align: left; cursor: pointer; }
-.s3-menu button:hover { background: var(--s3-subtle); }
-.s3-menu button.s3-on { font-weight: 700; color: var(--s3-brand); }
-.s3-menu i { display: grid; width: 22px; height: 26px; align-items: end; }
-.s3-menu i::before { content: ''; display: block; height: var(--h); border-radius: 3px; background: currentColor; opacity: .35; }
-.s3-menu button.s3-on i::before { opacity: .9; }
 .s3-places { display: grid; gap: ${GAP}px; }
 .s3-board { height: 4px; margin: 4px 0 10px 24px; border-radius: 2px; background: var(--s3-board); }
 .s3-level:last-of-type + .s3-board { margin-bottom: 0; }
@@ -187,15 +167,16 @@ button.s3-row:hover { background: var(--s3-subtle); }
         return { units: list, others, covered };
     }
 
-    function mount(root, data, givenWords, options) {
+    function mount(root, data, givenWords) {
         addStyles();
         const words = Object.assign({}, WORDS, givenWords || {});
         const locations = data.locations || [];
         const products = data.products || [];
         const { units, others, covered } = readShelves(locations);
         const bins = new Map();                                 // location name → {bin, unit}
-        const heights = Object.assign({}, data.heights || {});   // "A-2" → "tall" (normal when missing)
-        const save = data.can_size && options && options.saveHeight;
+        const heights = data.heights || {};                      // "A-2" → "tall" (normal when missing)
+        const names = data.names || {};                          // "A" → "Entrance Hall Shelf" ("Shelf A" when missing)
+        const shelfName = key => names[key] || fill(words.unit, { u: key });
 
         root.textContent = '';
         const box = el('div', 's3');
@@ -249,7 +230,7 @@ button.s3-row:hover { background: var(--s3-subtle); }
             if (units.length >= 3 && i === 0) unit.classList.add('s3-wing-l');
             if (units.length >= 3 && i === units.length - 1) unit.classList.add('s3-wing-r');
             const head = el('div', 's3-head');
-            head.append(el('b', '', u.key), el('span', '', fill(words.unit, { u: u.key })));
+            head.append(el('b', '', u.key), el('span', '', shelfName(u.key)));
             unit.appendChild(head);
             for (let level = u.levels; level >= 1; level--) {
                 const row = el('div', 's3-level');
@@ -279,15 +260,7 @@ button.s3-row:hover { background: var(--s3-subtle); }
                 }
                 const key = `${u.key}-${level}`;
                 row.style.setProperty('--s3-h', BIN * (HEIGHTS[heights[key]] || 1) + 'px');
-                const lvl = el(save ? 'button' : 'span', 's3-lvl', two(level));
-                if (save) {
-                    lvl.type = 'button';
-                    lvl.title = words.heightTip;
-                    lvl.setAttribute('aria-label', fill(words.height, { u: u.key, l: two(level) }));
-                    lvl.setAttribute('aria-expanded', 'false');
-                    lvl.addEventListener('click', () => sizeMenu(lvl, row, u.key, level));
-                }
-                row.append(lvl, places);
+                row.append(el('span', 's3-lvl', two(level)), places);
                 unit.append(row, el('div', 's3-board'));
             }
             world.appendChild(unit);
@@ -324,7 +297,7 @@ button.s3-row:hover { background: var(--s3-subtle); }
 
         let drag = null;
         stage.addEventListener('pointerdown', e => {
-            if (e.button !== 0 || e.target.closest('button, .s3-menu')) return;
+            if (e.button !== 0 || e.target.closest('button')) return;
             drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch };
             stage.setPointerCapture(e.pointerId);
             stage.classList.add('s3-drag');
@@ -343,7 +316,6 @@ button.s3-row:hover { background: var(--s3-subtle); }
         stage.addEventListener('pointercancel', stop);
         stage.addEventListener('wheel', e => {
             e.preventDefault();
-            closeMenu();
             cam.zoom = Math.max(0.2, Math.min(3, cam.zoom * Math.exp(-e.deltaY * 0.0012)));
             aim();
         }, { passive: false });
@@ -352,63 +324,6 @@ button.s3-row:hover { background: var(--s3-subtle); }
         reset.addEventListener('click', () => { cam.yaw = 0; cam.pitch = 8; fit(); aim(); });
         const resize = new ResizeObserver(() => { fit(); aim(); });
         resize.observe(stage);
-
-        /* a level's height: Low / Normal / Tall / Very tall (saved right away; put back if it can't be) */
-        let menu = null;
-        function closeMenu() {
-            if (!menu) return;
-            menu.opener.setAttribute('aria-expanded', 'false');
-            menu.remove();
-            menu = null;
-        }
-        function sizeMenu(opener, row, unit, level) {
-            const again = menu && menu.opener === opener;
-            closeMenu();
-            if (again) return;
-            const key = `${unit}-${level}`;
-            const now = heights[key] || 'normal';
-            menu = el('div', 's3-menu');
-            menu.opener = opener;
-            menu.setAttribute('role', 'menu');
-            menu.appendChild(el('h6', '', fill(words.height, { u: unit, l: two(level) })));
-            for (const size of Object.keys(HEIGHTS)) {
-                const b = el('button', size === now ? 's3-on' : '');
-                b.type = 'button';
-                b.setAttribute('role', 'menuitemradio');
-                b.setAttribute('aria-checked', String(size === now));
-                const bar = el('i');
-                bar.style.setProperty('--h', Math.round(26 * HEIGHTS[size] / HEIGHTS.very_tall) + 'px');
-                b.append(bar, el('span', '', words[size]));
-                b.addEventListener('click', () => {
-                    closeMenu();
-                    if (size === now) return;
-                    const draw = s => {
-                        if (s === 'normal') delete heights[key];
-                        else heights[key] = s;
-                        row.style.setProperty('--s3-h', BIN * HEIGHTS[s] + 'px');
-                    };
-                    draw(size);
-                    setTimeout(() => { fit(); aim(); }, 280);
-                    Promise.resolve(save(unit, level, size)).catch(() => false).then(ok => {
-                        if (ok) return;
-                        draw(now);
-                        panel.prepend(el('p', '', words.heightFailed));
-                    });
-                });
-                menu.appendChild(b);
-            }
-            stage.appendChild(menu);
-            opener.setAttribute('aria-expanded', 'true');
-            const s = stage.getBoundingClientRect();
-            const r = opener.getBoundingClientRect();
-            menu.style.left = Math.min(s.width - menu.offsetWidth - 8, Math.max(8, r.right - s.left + 6)) + 'px';
-            menu.style.top = Math.min(s.height - menu.offsetHeight - 8, Math.max(8, r.top - s.top - 10)) + 'px';
-            menu.querySelector('.s3-on').focus();
-        }
-        const awayFromMenu = e => { if (menu && !menu.contains(e.target) && e.target !== menu.opener) closeMenu(); };
-        const escape = e => { if (e.key === 'Escape' && menu) { e.stopPropagation(); closeMenu(); } };
-        document.addEventListener('pointerdown', awayFromMenu, true);
-        document.addEventListener('keydown', escape, true);
 
         /* the panel */
         let picked = null;
@@ -429,6 +344,8 @@ button.s3-row:hover { background: var(--s3-subtle); }
             const loc = locations.find(l => l.name === name);
             panel.textContent = '';
             panel.appendChild(el('h4', '', name));
+            const at = SHELF.exec(name);
+            if (at) panel.appendChild(el('p', '', shelfName(at[1].toUpperCase())));
             if (!loc.items.length) panel.appendChild(el('p', '', words.empty));
             for (const [sku, pname, qty] of loc.items) panel.appendChild(row(`${pname} · ${sku}`, qty));
         }
@@ -526,8 +443,6 @@ button.s3-row:hover { background: var(--s3-subtle); }
         return {
             destroy() {
                 resize.disconnect();
-                document.removeEventListener('pointerdown', awayFromMenu, true);
-                document.removeEventListener('keydown', escape, true);
                 root.textContent = '';
             },
         };

@@ -148,8 +148,8 @@ SHELF_SIZES = ("low", "normal", "tall", "very_tall")     # how tall a level is d
 
 
 class ShelfLevel(TenantMixin, db.Model):
-    """How tall one level of a shelf unit is drawn in the 3D view, for products of different sizes (Stock → ≡ →
-    3D view → click the level number). Only levels set to something other than normal are kept."""
+    """How tall one level of a shelf is drawn in the 3D view, for products of different sizes: set only by an
+    uploaded list's "heights" part. Only levels set to something other than normal are kept."""
 
     __tablename__ = "shelf_levels"
     __table_args__ = (db.UniqueConstraint("business_id", "unit", "level", name="uq_shelf_levels_unit_level"),)
@@ -158,6 +158,18 @@ class ShelfLevel(TenantMixin, db.Model):
     unit = db.Column(db.String(2), nullable=False)
     level = db.Column(db.Integer, nullable=False)
     size = db.Column(db.String(10), nullable=False)
+
+
+class ShelfName(TenantMixin, db.Model):
+    """What a shelf is called in the 3D view ("Entrance Hall Shelf" for shelf A), set only by an uploaded list's
+    "shelves" part. Its places keep their SH:A-… names; a shelf without one is shown as "Shelf A"."""
+
+    __tablename__ = "shelf_names"
+    __table_args__ = (db.UniqueConstraint("business_id", "unit", name="uq_shelf_names_unit"),)
+
+    id = db.Column(db.Integer, primary_key=True)
+    unit = db.Column(db.String(2), nullable=False)
+    name = db.Column(db.String(40), nullable=False)
 
 
 class ProductLocation(TenantMixin, db.Model):

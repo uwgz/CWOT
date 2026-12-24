@@ -1,5 +1,6 @@
-"""Goal page: the active goal and its progress, completed goals, and set / complete / delete; and the trackers
-(a table of items × periods with + and − amounts, see trackers.py)."""
+"""Goal: three tabs. Goals (the active goal and its progress, completed goals; set / complete / delete), Trackers
+(tables of items × periods with + and − amounts, see trackers.py) and the Goal calculator (a page that works out in
+the browser how long a goal takes; nothing is sent or saved)."""
 from datetime import timedelta
 
 from flask import abort, flash, jsonify, redirect, render_template, request, url_for
@@ -31,9 +32,21 @@ def index():
     return render_template("personal/goals/index.html", s=s, goal=goal, plan=goal_plan.make(current_user, s, goal),
                            date_min=(today + timedelta(days=28)).isoformat(),
                            date_max=today.replace(year=today.year + 30, day=min(today.day, 28)).isoformat(),
-                           history=services.goal_history(current_user), rates=rates_to_base(), base=base_currency(),
+                           history=services.goal_history(current_user), rates=rates_to_base(), base=base_currency())
+
+
+@bp.route("/calculator")
+@personal_login_required
+def calculator():
+    return render_template("personal/goals/calculator.html")
+
+
+@bp.route("/trackers")
+@personal_login_required
+def trackers_page():
+    return render_template("personal/goals/trackers.html",
                            trackers=[trackers.card(t) for t in trackers.trackers_of(current_user)],
-                           currencies=sorted(RATES))
+                           currencies=sorted(RATES), base=base_currency())
 
 
 @bp.route("/set", methods=["POST"])
@@ -133,4 +146,4 @@ def delete_tracker(code):
     title = t.title
     trackers.delete(t)
     flash(f"Tracker {title} deleted.")
-    return _back()
+    return redirect(url_for("personal.goals.trackers_page"))

@@ -1,6 +1,6 @@
 """Stock: products and their locations, Buy, Move, Locations, purchases (administrators edit them and mark them seen),
 price and minimum level (administrators) and Property. Rules: locations.py, app/routes/business/rentals."""
-from flask import abort, flash, jsonify, redirect, render_template, request, url_for
+from flask import abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user
 
 from app.extensions import db
@@ -108,11 +108,12 @@ def _render(buy_form=None, price_form=None, min_form=None, open_modal=None, edit
         page_detail=_low_text(len(page.low_products)),
         products=products,
         products_json=[{"id": p.id, "sku": p.sku, "name": p.name, "qty": p.quantity, "unit": p.unit, "cost": major_number(p.unit_cost, current_user.business.currency),
-                        "min": p.min_level, "where": [[loc.id, loc.name, n] for loc, n in p.where]} for p in products
-                       if not p.made],                  # Buy: bought products only (a made one comes from Manufacture)
+                        "min": p.min_level, "where": [[loc.id, loc.name, n] for loc, n in p.where], "made": bool(p.made)}
+                       for p in products],              # Move: every product. Buy skips made ones (they come from Manufacture)
         places=places,                                   # all of them: the Move pop-up lists every location
         **_places_card(page),
         hallway=page.bulk_location,
+        empty_places=page.empty_locations,
         waiting=[(p, n) for p, _, n in page.waiting_in_bulk],
         transfers=page.recent_transfers,
         move_form=move_form or MoveForm(formdata=None, prefix="move"),
@@ -167,28 +168,9 @@ def index():
 @bp.route("/shelves")
 @require_role(Role.STAFF)
 def shelves():
-    """The 3D view's data (≡ → 3D view): locations, what each holds, the products to look up and the level heights."""
-    return locations.shelf_map(current_user.business_id, current_user.has_role(PLACES_ROLE))
-
-
-@bp.route("/shelves/height", methods=["POST"])
-@require_role(PLACES_ROLE)
-def shelf_height():
-    """3D view → a level number → Low / Normal / Tall / Very tall, for products of different sizes."""
-    unit, level, size = request.form.get("unit"), request.form.get("level", type=int) or 0, request.form.get("size")
-    try:
-        locations.set_level_size(current_user.business_id, unit, level, size)
-    except locations.LocationError as exc:
-        db.session.rollback()
-        if request.headers.get("X-Requested-With") == "fetch":
-            return jsonify(ok=False, error=str(exc)), 422
-        flash(str(exc), "error")
-    else:
-        db.session.commit()
-        if request.headers.get("X-Requested-With") == "fetch":
-            return jsonify(ok=True)
-        flash(f"Shelf {unit.upper()}, level {level:02d}: height saved.", "success")
-    return redirect(url_for("stock.index"))
+    """The 3D view's data (≡ → 3D view): locations, what each holds, the products to look up, and the shelf names and
+    level heights from the uploaded list."""
+    return locations.shelf_map(current_user.business_id)
 
 
 @bp.route("/buy", methods=["POST"])
@@ -494,10 +476,6 @@ def save_location():
             else:
                 location = locations.create_location(current_user.business_id, form.name.data)
                 message = f"Location {location.name} added. Move stock into it with Move."
-                under = locations.covered(current_user.business_id, [location.name]).get(location.name)
-                if under:
-                    message += (f" It lies over {', '.join(under)}: move their stock into {location.name}, "
-                                "then delete them.")
         except locations.LocationError as exc:
             db.session.rollback()
             form.name.errors = list(form.name.errors) + [str(exc)]
@@ -516,14 +494,16 @@ def upload_locations():
     file = request.files.get("file")
     raw = file.read(locations.MAX_FILE_BYTES + 1) if file and file.filename else (request.form.get("list") or "").encode()
     try:
-        names = locations.names_from_json(raw)
+        names, heights, shelves = locations.read_upload(raw)
         created, existing = locations.create_many(current_user.business_id, names)
+        locations.set_heights(current_user.business_id, heights, shelves)
     except locations.LocationError as exc:
         db.session.rollback()
         flash(str(exc), "error")
         return redirect(url_for("stock.index"))
-    if created:
-        audit("locations_uploaded", f"{len(created)} added, {len(existing)} already there")
+    if created or heights or shelves:
+        audit("locations_uploaded", f"{len(created)} added, {len(existing)} already there, {len(heights)} heights, "
+                                    f"{len(shelves)} shelf names")
         db.session.commit()
     skipped = f" {len(existing):,} were already there." if existing else ""
     under = locations.covered(current_user.business_id, created)
@@ -531,8 +511,13 @@ def upload_locations():
         flash("Some wide places lie over places already there: " + "; ".join(
             f"{wide} over {', '.join(names)}" for wide, names in list(under.items())[:5])
               + ". Move their stock into the wide place, then delete them.", "info")
+    tall = f" {len(heights)} level height{'' if len(heights) == 1 else 's'} set for the 3D view." if heights else ""
+    if shelves:
+        tall += f" {len(shelves)} shelf name{'' if len(shelves) == 1 else 's'} set."
     if created:
-        flash(f"{len(created):,} location{'' if len(created) == 1 else 's'} added.{skipped}", "success")
+        flash(f"{len(created):,} location{'' if len(created) == 1 else 's'} added.{skipped}{tall}", "success")
+    elif heights or shelves:
+        flash(f"No new locations: all {len(existing):,} are already there.{tall}", "success")
     else:
         flash(f"Nothing to add: all {len(existing):,} locations in the file are already there.", "info")
     return redirect(url_for("stock.index"))
@@ -591,6 +576,19 @@ def delete_location():
         db.session.commit()
         flash(f"Location {name} removed.", "success")
     return redirect(url_for("stock.index"))
+
+
+@bp.route("/locations/delete-empty", methods=["POST"])
+@require_role(PLACES_ROLE)
+def delete_empty_locations():
+    gone = locations.delete_empty(current_user.business_id)
+    if not gone:
+        flash("No empty locations: every location holds stock.", "info")
+        return redirect(url_for("stock.index", _anchor="locations"))
+    audit("locations_removed", f"{len(gone)} empty: " + ", ".join(gone[:20]) + (" …" if len(gone) > 20 else ""))
+    db.session.commit()
+    flash(f"{len(gone):,} empty location{'' if len(gone) == 1 else 's'} deleted.", "success")
+    return redirect(url_for("stock.index", _anchor="locations"))
 
 
 # ---- property: rental property (rented out instead of sold) and business equipment -------------------

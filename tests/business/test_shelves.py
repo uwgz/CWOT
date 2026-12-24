@@ -51,31 +51,32 @@ def test_the_app_and_the_website_draw_with_the_same_file():
     assert site == app
 
 
-def test_a_manager_sets_how_tall_a_level_is(client, make_user, sign_in):
-    """Products are not all the same size: a level can be drawn Low, Normal, Tall or Very tall (managers)."""
-    from app.models import ShelfLevel
-    from tests.test_api_pages import post
+def test_heights_come_only_from_the_uploaded_list(client, make_user, sign_in):
+    import io
+    import json
 
     make_user()
-    make_user(username="eric.n", role="staff", name="Eric N")
-    sign_in(username="eric.n")
-    assert client.get("/kigaliretail/stock/shelves").get_json()["can_size"] is False
-    assert client.post("/kigaliretail/stock/shelves/height", data={"unit": "A", "level": "2", "size": "tall"}).status_code == 403
-    client.post("/firm/logout")
-
     sign_in()
-    fetch = {"X-Requested-With": "fetch"}
-    res = client.post("/kigaliretail/stock/shelves/height", data={"unit": "a", "level": "2", "size": "tall"}, headers=fetch)
-    assert res.get_json() == {"ok": True}
+    assert client.post("/kigaliretail/stock/shelves/height", data={"unit": "A", "level": "2", "size": "tall"}).status_code in (404, 405)
+    body = json.dumps({"locations": ["SH:A-02-01"], "heights": {"A-02": "tall"}}).encode()
+    client.post("/kigaliretail/stock/locations/upload", data={"file": (io.BytesIO(body), "l.json")}, content_type="multipart/form-data")
     got = client.get("/kigaliretail/stock/shelves").get_json()
-    assert got["can_size"] is True and got["heights"] == {"A-2": "tall"}
-    client.post("/kigaliretail/stock/shelves/height", data={"unit": "A", "level": "2", "size": "very_tall"}, headers=fetch)
-    assert ShelfLevel.query.one().size == "very_tall"
-    assert client.post("/kigaliretail/stock/shelves/height", data={"unit": "A", "level": "2", "size": "huge"},
-                       headers=fetch).status_code == 422
-    client.post("/kigaliretail/stock/shelves/height", data={"unit": "A", "level": "2", "size": "normal"}, headers=fetch)
-    assert ShelfLevel.query.count() == 0                                                # normal: nothing kept
+    assert got["heights"] == {"A-2": "tall"} and "can_size" not in got
 
-    token = api_sign_in(client)                                                         # the Windows app
-    assert post(client, "/web/stock/shelves/height", token, {"unit": "B", "level": "1", "size": "low"}).get_json()["ok"]
-    assert client.get(API + "/stock/shelves", headers=auth(token)).get_json()["heights"] == {"B-1": "low"}
+
+def test_a_shelf_is_named_only_by_the_uploaded_list(client, make_user, sign_in):
+    """"shelves": {"A": "Entrance Hall Shelf"} in the uploaded list names shelf A; otherwise it is "Shelf A"."""
+    import io
+    import json
+
+    make_user()
+    sign_in()
+    assert client.get("/kigaliretail/stock/shelves").get_json()["names"] == {}
+    assert client.post("/kigaliretail/stock/shelves/name", data={"unit": "A", "name": "Front"}).status_code in (404, 405)
+    body = json.dumps({"locations": ["SH:A-01-01"], "shelves": {"A": " Entrance  Hall Shelf "}}).encode()
+    page = client.post("/kigaliretail/stock/locations/upload", data={"file": (io.BytesIO(body), "l.json")},
+                       content_type="multipart/form-data", follow_redirects=True).get_data(as_text=True)
+    assert "1 shelf name set." in page
+    assert client.get("/kigaliretail/stock/shelves").get_json()["names"] == {"A": "Entrance Hall Shelf"}
+    token = api_sign_in(client)                                                                 # the Windows app
+    assert client.get(API + "/stock/shelves", headers=auth(token)).get_json()["names"] == {"A": "Entrance Hall Shelf"}
