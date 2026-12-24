@@ -45,12 +45,22 @@ def first_name(user):
 
 
 def greeting(user, now=None):
-    """{"line": "Night owl mode, {name}.", "name": "Patrick", "part": "night", "icon": "moon"} (English: the website
-    translates it with translate(line, name=…), the Windows app with t())."""
+    """{"line": "Night owl mode, {name}.", "name": "Patrick", "part": "night", "icon": "moon", "text": the line in the
+    page's language with the name filled in}. The Windows app translates "line" itself, with t()."""
     local = (now or datetime.now(timezone.utc)).astimezone(zone(_zone_name(user)))
     part, icon = next((p, i) for h, p, i in reversed(PARTS) if local.hour >= h)
     line = next((text for test, parts, text in SPECIAL if part in parts and test(local.date())), None)
     if line is None:
         choices = LINES[part]
         line = choices[(local.timetuple().tm_yday + local.year) % len(choices)]
-    return {"line": line, "name": first_name(user), "part": part, "icon": icon}
+    name = first_name(user)
+    return {"line": line, "name": name, "part": part, "icon": icon, "text": _translated(line, name)}
+
+
+def _translated(line, name):
+    try:
+        from app.utils.i18n import translate
+
+        return translate(line, name=name)
+    except RuntimeError:                                   # outside a request (tests): English
+        return line.format(name=name)

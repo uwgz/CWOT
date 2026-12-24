@@ -112,6 +112,6 @@ def test_the_dashboard_greets_by_the_time_of_day(client, make_user, sign_in):
     make_user()
     sign_in()
     page = client.get("/kigaliretail/dashboard/").get_data(as_text=True)
-    assert "data-greeting=" in page
+    assert "Countwell.notice(" in page and "cw-greeted" in page
     got = client.get(API + "/dashboard", headers=auth(api_sign_in(client))).get_json()["greeting"]
     assert got["icon"] in ("sun", "moon") and got["name"] and got["line"]

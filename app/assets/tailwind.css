@@ -373,6 +373,9 @@ tr.thread-lit > td { background: var(--c-brand-soft, var(--c-hover)); }
 .joined-text { min-width: 0; flex: 1; line-height: 1.25; }
 .joined-text b { display: block; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
 .joined-text span { font-size: 12px; font-weight: 600; color: var(--c-good); }
+.joined-text span.quiet { font-weight: 500; color: var(--c-muted); }
+.joined-face.plain::after { display: none; }
+.joined-face svg { width: 20px; height: 20px; }
 .joined-x {
   display: grid; flex: none; width: 28px; height: 28px; place-items: center; border-radius: 8px;
   color: var(--c-muted); font-size: 18px; line-height: 1; cursor: pointer;

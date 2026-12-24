@@ -16,3 +16,25 @@
   button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
   dialog { margin: auto; }
 }
+
+/* the dashboard's greeting: the same card as "Joined" in CountWell Business (bottom right, × to close, goes by itself) */
+.joined-stack { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 60;
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+.joined { position: relative; display: flex; align-items: center; gap: 12px; width: 300px; max-width: calc(100vw - 36px);
+  overflow: hidden; padding: 10px 10px 12px 12px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff;
+  color: #0f172a; box-shadow: 0 12px 32px -8px rgb(15 23 42 / .25); pointer-events: auto;
+  animation: joined-in .35s cubic-bezier(.2, .9, .3, 1.2); }
+.joined.out { animation: joined-out .3s ease forwards; }
+.joined-face { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 50%; color: #fff; font-size: 17px; }
+.joined-text { min-width: 0; flex: 1; line-height: 1.25; }
+.joined-text b { display: block; font-size: 14px; }
+.joined-text span { font-size: 12px; color: #64748b; }
+.joined-x { display: grid; flex: none; width: 28px; height: 28px; place-items: center; border-radius: 8px; color: #94a3b8;
+  font-size: 18px; line-height: 1; }
+.joined-x:hover { background: #f1f5f9; color: #0f172a; }
+.joined-time { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; transform-origin: left;
+  animation: joined-time var(--joined-ms, 6000ms) linear forwards; }
+.joined:hover .joined-time { animation-play-state: paused; }
+@keyframes joined-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes joined-out { to { opacity: 0; transform: translateX(24px); } }
+@keyframes joined-time { to { transform: scaleX(0); } }

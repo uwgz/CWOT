@@ -750,7 +750,7 @@
 
       /* someone clocked in: "Patrick Uwigize · Joined" with a chime; goes by itself, or close it with × */
       const JOINED_MS = 6000;
-      let stack = null, sound = null;
+      let sound = null;
       const chime = () => {
         try {
           sound = sound || new (window.AudioContext || window.webkitAudioContext)();
@@ -766,23 +766,9 @@
         } catch (e) { /* no sound here: the notice still shows */ }
       };
       const cameIn = name => {
-        if (!stack) { stack = document.createElement('div'); stack.className = 'joined-stack'; stack.setAttribute('aria-live', 'polite'); document.body.appendChild(stack); }
-        const card = document.createElement('div'); card.className = 'joined'; card.setAttribute('role', 'status');
-        card.style.setProperty('--joined-ms', JOINED_MS + 'ms');
         const parts = name.trim().split(/\s+/), hue = [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-        const face = document.createElement('span'); face.className = 'joined-face'; face.style.background = `hsl(${hue} 55% 45%)`;
-        face.textContent = ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : (parts[0] || '?')[1] || '')).toUpperCase();
-        const text = document.createElement('div'); text.className = 'joined-text';
-        const who = document.createElement('b'); who.textContent = name;
-        const what = document.createElement('span'); what.textContent = words.joined || 'Joined';
-        text.append(who, what);
-        const x = document.createElement('button'); x.type = 'button'; x.className = 'joined-x'; x.textContent = '×';
-        x.setAttribute('aria-label', words.close || 'Close');
-        const time = document.createElement('i'); time.className = 'joined-time';
-        card.append(face, text, x, time); stack.appendChild(card);
-        const gone = () => { if (card.classList.contains('out')) return; card.classList.add('out'); setTimeout(() => card.remove(), 300); };
-        x.addEventListener('click', gone);
-        time.addEventListener('animationend', gone);
+        notice({ title: name, sub: words.joined || 'Joined', ms: JOINED_MS, faceBg: `hsl(${hue} 55% 45%)`, online: true,
+                 face: ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : (parts[0] || '?')[1] || '')).toUpperCase() });
         chime();
       };
       const ownPage = () => /\/(messages|trackers|work-reports\/(new|form|r)|surveys\/[^/]+\/(edit))(\/|$)/.test(location.pathname);
@@ -1013,5 +999,34 @@
   window.addEventListener('pageshow', e => { if (e.persisted && langChangedAt() > loadedAt) location.reload(); });
   window.addEventListener('storage', e => { if (e.key === LANG_KEY) window.cwLanguageChanged = true; });
 
-  window.Countwell = { ask, toast, openModal, closeModal, hideTip, showModal, combo, find };
+  /* a card at the bottom right that goes by itself after `ms` (a line runs down), or closes with ×: someone "Joined",
+     the dashboard's greeting. face: letters, or faceSvg (our own icons only); online: the green dot. */
+  let noticeStack = null;
+  function notice(o) {
+    if (!noticeStack || !noticeStack.isConnected) {
+      noticeStack = document.createElement('div'); noticeStack.className = 'joined-stack'; noticeStack.setAttribute('aria-live', 'polite');
+      document.body.appendChild(noticeStack);
+    }
+    const card = document.createElement('div'); card.className = 'joined'; card.setAttribute('role', 'status');
+    card.style.setProperty('--joined-ms', (o.ms || 6000) + 'ms');
+    const face = document.createElement('span'); face.className = 'joined-face' + (o.online ? '' : ' plain');
+    face.style.background = o.faceBg || 'var(--c-brand)';
+    if (o.faceSvg) face.innerHTML = o.faceSvg; else face.textContent = o.face || '';
+    const text = document.createElement('div'); text.className = 'joined-text';
+    const title = document.createElement('b'); title.textContent = o.title;
+    const sub = document.createElement('span'); sub.textContent = o.sub || '';
+    if (!o.online) sub.classList.add('quiet');
+    text.append(title, sub);
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'joined-x'; x.textContent = '×';
+    x.setAttribute('aria-label', o.close || 'Close');
+    const time = document.createElement('i'); time.className = 'joined-time';
+    if (o.faceBg && !o.online) time.style.background = o.faceBg;
+    card.append(face, text, x, time); noticeStack.appendChild(card);
+    const gone = () => { if (card.classList.contains('out')) return; card.classList.add('out'); setTimeout(() => card.remove(), 300); };
+    x.addEventListener('click', gone);
+    time.addEventListener('animationend', gone);
+    return card;
+  }
+
+  window.Countwell = { ask, toast, openModal, closeModal, hideTip, showModal, combo, find, notice };
 })();
