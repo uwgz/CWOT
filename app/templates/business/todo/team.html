@@ -12,7 +12,7 @@
 {% if people %}
 <section class="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
     <b class="text-[17px]">{{ _m('{done} of {total} done', done=done, total=total) if total else _('No tasks on this day.') }}</b>
-    <span class="text-[13px] text-muted">{{ nav.day.strftime('%A %d %B %Y') }} · {{ _('1 person') if people|length == 1 else _m('{n} people', n=people|length) }}</span>
+    <span class="text-[13px] text-muted">{{ picked.day.strftime('%A %d %B %Y') }} · {{ _('1 person') if people|length == 1 else _m('{n} people', n=people|length) }}</span>
     {% if total %}<span class="h-2 min-w-40 flex-1 overflow-hidden rounded-full bg-hover"><span class="block h-full rounded-full bg-good" style="width: {{ (done / total * 100)|round }}%"></span></span>{% endif %}
 </section>
 <div class="grid gap-3 wide:grid-cols-2">

@@ -27,7 +27,7 @@
             {% elif done == total %}{{ _('All done. Well done!') }}
             {% else %}{{ _m('{done} of {total} done', done=done, total=total) }}{% endif %}
         </b>
-        <span class="text-[13px] text-muted">{{ nav.day.strftime('%A %d %B %Y') }}{% set late = entries|selectattr('status', 'equalto', 'late')|list|length %}{% if late %} · <span class="font-semibold text-bad">{{ _m('{n} late', n=late) }}</span>{% endif %}</span>
+        <span class="text-[13px] text-muted">{{ picked.day.strftime('%A %d %B %Y') }}{% set late = entries|selectattr('status', 'equalto', 'late')|list|length %}{% if late %} · <span class="font-semibold text-bad">{{ _m('{n} late', n=late) }}</span>{% endif %}</span>
     </div>
 </section>
 
@@ -40,14 +40,14 @@
         <form method="post" action="{{ url_for('todo.untick', code=t.code) }}" class="flex-none">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="day" value="{{ tick.day.isoformat() }}">
-            <button type="submit" class="grid size-7 place-items-center rounded-full bg-good text-white [&_svg]:size-4 {{ 'hover:opacity-80' if nav.is_today else 'cursor-default' }}"
-                    aria-label="{{ _('Done') }}{% if nav.is_today %} · {{ _('tick again to undo') }}{% endif %}" {% if not nav.is_today %}disabled{% endif %}
+            <button type="submit" class="grid size-7 place-items-center rounded-full bg-good text-white [&_svg]:size-4 {{ 'hover:opacity-80' if picked.is_today else 'cursor-default' }}"
+                    aria-label="{{ _('Done') }}{% if picked.is_today %} · {{ _('tick again to undo') }}{% endif %}" {% if not picked.is_today %}disabled{% endif %}
                     data-tip="{{ _('Done') }} {{ tick.done_at|local_time }}">{{ icon('check') }}</button>
         </form>
-        {% elif nav.day <= nav.today %}
+        {% elif picked.day <= picked.today %}
         <form method="post" action="{{ url_for('todo.tick', code=t.code) }}" class="flex-none">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="day" value="{{ nav.day.isoformat() }}">
+            <input type="hidden" name="day" value="{{ picked.day.isoformat() }}">
             <button type="submit" class="grid size-7 place-items-center rounded-full border-2 {{ 'border-bad' if e.status == 'late' else 'border-faint' }} text-transparent transition hover:border-good hover:text-good [&_svg]:size-4"
                     aria-label="{{ _('Mark done') }}: {{ t.title }}">{{ icon('check') }}</button>
         </form>

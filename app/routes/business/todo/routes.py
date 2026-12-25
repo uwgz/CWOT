@@ -52,7 +52,7 @@ def index():
     today = todo.today_for(current_user)
     day = _day(request.args.get("day"), today)
     entries = todo.day_list(current_user, day)
-    return render_template("business/todo/index.html", page_title="To do", entries=entries, nav=_days_around(day, today),
+    return render_template("business/todo/index.html", page_title="To do", entries=entries, picked=_days_around(day, today),
                            done=sum(e["status"] == "done" for e in entries), day_names=DAY_NAMES,
                            team=todo.team_of(current_user) if todo.can_give(current_user) else [])
 
@@ -63,7 +63,7 @@ def team():
     today = todo.today_for(current_user)
     day = _day(request.args.get("day"), today)
     people = todo.team_day(current_user, day)
-    return render_template("business/todo/team.html", page_title="To do", people=people, nav=_days_around(day, today),
+    return render_template("business/todo/team.html", page_title="To do", people=people, picked=_days_around(day, today),
                            total=sum(len(p["entries"]) for p in people), done=sum(p["done"] for p in people),
                            day_names=DAY_NAMES, team=todo.team_of(current_user))
 

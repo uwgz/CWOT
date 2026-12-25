@@ -146,3 +146,12 @@ def test_the_pages_and_the_windows_app(client, make_user, sign_in):
     assert post(client, "/web/todo/tasks", token, {"title": "Buy a notebook", "repeat": "once", "due": today})\
         .get_json()["ok"]
     assert Task.query.filter_by(title="Buy a notebook").one().private
+
+
+def test_every_todo_page_opens_with_the_menu(client, make_user, sign_in):
+    _staff(make_user)
+    sign_in()
+    for page in ("", "team", "manage", "?day=2026-12-20", "team?day=2026-12-28"):
+        res = client.get(TODO + page)
+        assert res.status_code == 200, page
+        assert 'id="sidebar"' in res.get_data(as_text=True)          # the main menu is there too
