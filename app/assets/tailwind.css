@@ -105,6 +105,28 @@
 
   .card { @apply min-w-0 rounded-[18px] border border-line/70 bg-surface p-5 shadow-card; }
 
+  /* Sidebar sections, like YouTube's: the name with ⌃/⌄, the pages under it along a thin line (base.html) */
+  .nav-section { @apply flex flex-none flex-col gap-0.5; }
+  .nav-head {
+    @apply relative flex h-10 flex-none items-center gap-4 rounded-lg px-3 font-semibold whitespace-nowrap text-muted
+           transition-colors hover:bg-hover hover:text-ink [&>span]:text-ink [&>svg:last-child]:size-4 [&>svg:last-child]:rotate-90
+           [&>svg:last-child]:text-muted [&>svg:last-child]:transition-transform;
+  }
+  .nav-section[data-closed] .nav-head > svg:last-child { @apply -rotate-90; }
+  .nav-dot { @apply size-2 flex-none rounded-full bg-brand2 not-[.nav-section[data-closed]_&]:hidden; }
+  .nav-kids {
+    @apply relative ml-[22px] flex flex-col gap-0.5 pl-2
+           before:absolute before:top-1 before:bottom-3 before:left-0 before:w-3 before:rounded-bl-xl before:border-b
+           before:border-l before:border-line;
+  }
+  .nav-kids > a { @apply px-2.5; }
+  .nav-section[data-closed] .nav-kids { @apply hidden; }
+  /* icons only: no names and no ⌄, every page shown, a thin line between sections */
+  #sidebar.collapsed .nav-head { @apply hidden; }
+  #sidebar.collapsed .nav-kids { @apply ml-0 flex pl-0 before:hidden; }
+  #sidebar.collapsed .nav-kids > a { @apply px-3; }
+  #sidebar.collapsed .nav-section + .nav-section { @apply mt-1 border-t border-line pt-1; }
+
   /* Form controls (WTForms fields get class="input" from the field() macro) */
   .input {
     @apply h-10 w-full min-w-0 rounded-[10px] border border-line bg-subtle px-3 text-ink outline-none

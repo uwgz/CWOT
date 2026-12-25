@@ -19,7 +19,7 @@ READY = {"dashboard", "sales", "partners", "stock", "manufacture", "finance", "i
 
 
 def me_payload(user):
-    from app.navigation import visible_nav
+    from app.navigation import SECTIONS, visible_nav
     from app.routes.api.auth import business_card
     from app.routes.business.seen.services import shell_counts
 
@@ -39,8 +39,10 @@ def me_payload(user):
                      for b, _ in _places(user)],
         # "badge": the count next to a page (administrators: sales and purchases not yet seen)
         "pages": [{"key": item["key"], "label": item["label"], "icon": item["icon"], "group": item["group"],
+                   "section": item["section"],
                    "ready": item["key"] in READY, "badge": (counts[1] or {}).get(item["key"], 0)}
                   for item in visible_nav(user)],
+        "sections": {key: {"label": label, "icon": icon} for key, (label, icon) in SECTIONS.items()},
         "counts": {"notifications": counts[0], "messages": counts[2] if len(counts) > 2 else 0},
         "web": request.url_root.rstrip("/") + f"/{user.business.company.username}",
         "clock": _clock(user),

@@ -67,6 +67,28 @@
       if (e.key === 'Escape' && phone.matches && !sidebar.classList.contains('collapsed')) setCollapsed(true);
     });
     phone.addEventListener('change', restore);          // rotating a tablet / resizing a window
+
+    // Sections (Business ▾, People ▾ …): which ones are closed is kept in a cookie, so every page is drawn that way
+    const closedSections = () => (document.cookie.match(/(?:^|; )cw-nav-closed=([^;]*)/) || [, ''])[1].split(',').filter(Boolean);
+    const showSections = () => {
+      const closed = closedSections();
+      sidebar.querySelectorAll('[data-nav-section]').forEach(s => {
+        const shut = closed.includes(s.dataset.navSection) && !s.querySelector('[aria-current="page"]');
+        s.toggleAttribute('data-closed', shut);
+        s.querySelector('[data-nav-toggle]').setAttribute('aria-expanded', String(!shut));
+      });
+    };
+    document.addEventListener('cw:page', showSections);   // (a page loaded ahead of time may have the old ones)
+    sidebar.addEventListener('click', e => {
+      const head = e.target.closest('[data-nav-toggle]');
+      if (!head) return;
+      const key = head.parentElement.dataset.navSection;
+      const closed = closedSections().filter(k => k !== key);
+      if (!head.parentElement.hasAttribute('data-closed')) closed.push(key);
+      document.cookie = `cw-nav-closed=${closed.join(',')}; path=/; max-age=31536000; samesite=lax`;
+      head.parentElement.toggleAttribute('data-closed');
+      head.setAttribute('aria-expanded', String(!head.parentElement.hasAttribute('data-closed')));
+    });
   }
 
   /* ---------- Theme (light / dark, remembered) ---------- */

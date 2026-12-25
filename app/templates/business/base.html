@@ -151,8 +151,7 @@
           <small class="text-xs text-muted">@{{ current_business.username }}</small></div>
         <button type="button" data-side-close aria-label="Close the menu" class="grid size-9 flex-none place-items-center rounded-lg text-muted hover:bg-hover hover:text-ink">{{ icon('x') }}</button>
       </div>
-      {% for item in nav %}
-        {% if item.divider %}<div class="mx-2 my-1.5 h-px flex-none bg-line"></div>{% endif %}
+      {% macro nav_link(item) %}
         {% set active = request.blueprint in item.blueprints %}
         <a href="{{ url_for(item.endpoint) }}" data-nav-link data-tip="{{ _(item.label) }}" data-navtip="1"{% if active %} aria-current="page"{% endif %}
            class="relative flex h-10 flex-none items-center gap-4 rounded-lg px-3 whitespace-nowrap no-underline transition-colors
@@ -164,6 +163,27 @@
                 class="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-brand2 px-1 text-[10px] font-bold text-brand2-ink
                        group-[.collapsed]/side:absolute group-[.collapsed]/side:top-1 group-[.collapsed]/side:left-[26px] group-[.collapsed]/side:border-2 group-[.collapsed]/side:border-canvas">{{ count if count < 100 else '99+' }}</span>
         </a>
+      {% endmacro %}
+      {% for block in nav %}
+        {% if block.divider %}<div class="mx-2 my-1.5 h-px flex-none bg-line"></div>{% endif %}
+        {% if block.pages is defined %}
+          {% set holds_page = namespace(on=false) %}
+          {% for item in block.pages if request.blueprint in item.blueprints %}{% set holds_page.on = true %}{% endfor %}
+          {# like YouTube: the section's name with ⌃/⌄, its pages under it along a thin line; icons only: just the pages #}
+          <div class="nav-section" data-nav-section="{{ block.section }}"{% if block.closed and not holds_page.on %} data-closed{% endif %}>
+            <button type="button" class="nav-head" data-nav-toggle aria-expanded="{{ 'false' if block.closed and not holds_page.on else 'true' }}">
+              {{ icon(block.icon) }}
+              <span class="flex-1 text-left">{{ _(block.label) }}</span>
+              {% if block.dot %}<i class="nav-dot" data-tip="{{ _('Not seen by an administrator yet') }}"></i>{% endif %}
+              {{ icon('back') }}
+            </button>
+            <div class="nav-kids">
+              {% for item in block.pages %}{{ nav_link(item) }}{% endfor %}
+            </div>
+          </div>
+        {% else %}
+          {{ nav_link(block) }}
+        {% endif %}
       {% endfor %}
     </nav>
     {# Open the sidebar now if it was left open, before the page is drawn: no closed-then-open blink on every page #}

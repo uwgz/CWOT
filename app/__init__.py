@@ -276,7 +276,7 @@ def _register_blueprints(app):
 def _register_template_helpers(app):
     from app.routes.business.stock.returns import REASONS
     app.jinja_env.globals["return_reasons"] = REASONS          # Return pop-ups: why items come back (a list)
-    from app.navigation import NAV_BY_KEY, visible_nav
+    from app.navigation import NAV_BY_KEY, NAV_CLOSED_COOKIE, nav_blocks, visible_nav
     from app.utils import ui
 
     ui.register(app)
@@ -333,7 +333,8 @@ def _register_template_helpers(app):
             # the company (name, username, logo, colours: one for all its branches) and the branch the person is in
             "current_business": business.company,
             "current_branch": business,
-            "nav": visible_nav(current_user),
+            "nav": nav_blocks(visible_nav(current_user), request.cookies.get(NAV_CLOSED_COOKIE, "").split(","),
+                              counts[2]),
             "nav_by_key": NAV_BY_KEY,
             "unread_notifications": counts[1],
             "unread_messages": counts[3] if len(counts) > 3 else 0,
