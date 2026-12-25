@@ -255,6 +255,7 @@ def _register_blueprints(app):
     from app.routes.business.surveys import bp as surveys_bp, public_bp as survey_public_bp
     from app.routes.business.audits import bp as audits_bp, jobs_bp as audit_jobs_bp
     from app.routes.business.workreports import bp as workreports_bp
+    from app.routes.business.todo import bp as todo_bp
     from app.routes.business.media import bp as media_bp
     from app.routes.business.messages import bp as messages_bp
     from app.routes.business.reports import bp as reports_bp
@@ -264,7 +265,7 @@ def _register_blueprints(app):
     from app.routes.site import bp as site_bp
 
     for bp in (auth_bp, dashboard_bp, sales_bp, finance_bp, stock_bp, employees_bp, org_bp, partners_bp, proofs_bp, notes_bp, notifications_bp,
-               platform_bp, seen_bp, settings_bp, documents_bp, surveys_bp, survey_public_bp, audits_bp, audit_jobs_bp, workreports_bp, media_bp, reports_bp, pwa_bp,
+               platform_bp, seen_bp, settings_bp, documents_bp, surveys_bp, survey_public_bp, audits_bp, audit_jobs_bp, workreports_bp, todo_bp, media_bp, reports_bp, pwa_bp,
                messages_bp, api_bp, downloads_bp, branches_bp, site_bp, manufacture_bp, insights_bp):
         app.register_blueprint(bp)
 

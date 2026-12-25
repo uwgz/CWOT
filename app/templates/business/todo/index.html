@@ -1,0 +1,137 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head %}
+{% from "_form.html" import modal, modal_head %}
+{% from "business/todo/_how_often.html" import how_often %}
+{# To do → My tasks: the day's tasks with a tick box each; a ticked one can get a note or a photo. #}
+{% block content %}
+{% include "business/todo/_tabs.html" %}
+{% set total = entries|length %}
+{% call page_head('To do', 'Your tasks for the day. Tick them as you go.') %}
+    {% include "business/todo/_day_nav.html" %}
+    <button type="button" class="btn btn-pri" data-task-open="" data-private="1">{{ icon('plus') }}{{ _('Add a task') }}</button>
+{% endcall %}
+
+<section class="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-3">
+    {% set share = (done / total * 100) if total else 0 %}
+    <div class="relative grid size-16 flex-none place-items-center">
+        <svg viewBox="0 0 36 36" class="absolute inset-0 size-16 -rotate-90" aria-hidden="true">
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--c-hover)" stroke-width="3.5"/>
+            <circle cx="18" cy="18" r="15.5" fill="none" stroke="var(--c-good)" stroke-width="3.5" stroke-linecap="round"
+                    stroke-dasharray="{{ '%.1f'|format(share * 0.974) }} 100" pathLength="97.4"/>
+        </svg>
+        <b class="text-[15px] tabular-nums">{{ done }}/{{ total }}</b>
+    </div>
+    <div class="min-w-0 flex-1">
+        <b class="block text-[17px]">
+            {% if not total %}{{ _('Nothing on the list.') }}
+            {% elif done == total %}{{ _('All done. Well done!') }}
+            {% else %}{{ _m('{done} of {total} done', done=done, total=total) }}{% endif %}
+        </b>
+        <span class="text-[13px] text-muted">{{ nav.day.strftime('%A %d %B %Y') }}{% set late = entries|selectattr('status', 'equalto', 'late')|list|length %}{% if late %} · <span class="font-semibold text-bad">{{ _m('{n} late', n=late) }}</span>{% endif %}</span>
+    </div>
+</section>
+
+{% if entries %}
+<ul class="grid gap-2">
+    {% for e in entries %}
+    {% set t, tick = e.task, e.tick %}
+    <li class="card flex items-start gap-3.5 py-3.5 {{ 'opacity-80' if e.status == 'done' }}">
+        {% if tick %}
+        <form method="post" action="{{ url_for('todo.untick', code=t.code) }}" class="flex-none">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="day" value="{{ tick.day.isoformat() }}">
+            <button type="submit" class="grid size-7 place-items-center rounded-full bg-good text-white [&_svg]:size-4 {{ 'hover:opacity-80' if nav.is_today else 'cursor-default' }}"
+                    aria-label="{{ _('Done') }}{% if nav.is_today %} · {{ _('tick again to undo') }}{% endif %}" {% if not nav.is_today %}disabled{% endif %}
+                    data-tip="{{ _('Done') }} {{ tick.done_at|local_time }}">{{ icon('check') }}</button>
+        </form>
+        {% elif nav.day <= nav.today %}
+        <form method="post" action="{{ url_for('todo.tick', code=t.code) }}" class="flex-none">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="day" value="{{ nav.day.isoformat() }}">
+            <button type="submit" class="grid size-7 place-items-center rounded-full border-2 {{ 'border-bad' if e.status == 'late' else 'border-faint' }} text-transparent transition hover:border-good hover:text-good [&_svg]:size-4"
+                    aria-label="{{ _('Mark done') }}: {{ t.title }}">{{ icon('check') }}</button>
+        </form>
+        {% else %}
+        <span class="grid size-7 flex-none place-items-center rounded-full border-2 border-dashed border-line" aria-hidden="true"></span>
+        {% endif %}
+
+        <div class="min-w-0 flex-1">
+            <b class="block text-[14px] {{ 'text-muted line-through decoration-1' if tick }}">{{ t.title }}</b>
+            <span class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                <span>{{ how_often(t, day_names) }}</span>
+                {% if t.private %}<span class="badge">{{ _('Private') }}</span>
+                {% elif t.given_by_id != current_user.id %}<span>· {{ _m('from {name}', name=t.given_by_name) }}</span>{% endif %}
+                {% if e.late %}<span class="rounded-full bg-bad-soft px-2 py-px font-semibold text-bad">{{ _('Late') }}</span>{% endif %}
+                {% if tick %}<span class="font-semibold text-good">· {{ _('Done') }} {{ tick.done_at|local_time }}</span>{% endif %}
+            </span>
+            {% if t.details %}<p class="mt-1.5 whitespace-pre-line text-[13px] text-muted">{{ t.details }}</p>{% endif %}
+            {% if tick and (tick.note or tick.photo_code) %}
+            <div class="mt-2 flex items-start gap-2.5 rounded-lg bg-subtle p-2">
+                {% if tick.photo_code %}<a href="{{ url_for('todo.photo', done_id=tick.id, code=tick.photo_code) }}" target="_blank" rel="noopener" class="flex-none">
+                    <img src="{{ url_for('todo.photo', done_id=tick.id, code=tick.photo_code) }}" alt="{{ _('Photo') }}" class="size-14 rounded-md object-cover"></a>{% endif %}
+                {% if tick.note %}<p class="min-w-0 text-[13px]">{{ tick.note }}</p>{% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="flex flex-none items-center gap-1">
+            {% if tick %}
+            <button type="button" class="btn btn-sm" data-note-open='{{ {"action": url_for("todo.note", done_id=tick.id), "note": tick.note or "", "title": t.title}|tojson }}'
+                    data-tip="{{ _('Add a note or photo') }}">{{ icon('camera') }}<span class="max-sm:hidden">{{ _('Note') if not (tick.note or tick.photo_code) else _('Edit note') }}</span></button>
+            {% endif %}
+            {% if t.private %}
+            <form method="post" action="{{ url_for('todo.delete_task', code=t.code) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="btn btn-sm px-2!" aria-label="{{ _('Delete') }}"
+                        data-confirm="{{ _('Delete this task?') }}" data-confirm-text="{{ t.title }}" data-confirm-ok="{{ _('Delete') }}" data-confirm-tone="danger">{{ icon('trash') }}</button>
+            </form>
+            {% endif %}
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<div class="card flex flex-col items-center gap-2 py-14 text-center">
+    <span class="mb-1 grid size-14 place-items-center rounded-2xl bg-brand3-soft text-brand3-text [&_svg]:size-7">{{ icon('todo') }}</span>
+    <b class="text-[15px]">{{ _('No tasks for this day.') }}</b>
+    <p class="max-w-sm text-[13px] text-muted">{{ _('Tasks your manager gives you show up here. You can also add your own: only you see them.') }}</p>
+    <button type="button" class="btn btn-pri mt-2" data-task-open="" data-private="1">{{ icon('plus') }}{{ _('Add a task') }}</button>
+</div>
+{% endif %}
+
+{% call modal('noteModal', false, action='', size='narrow', attrs='enctype="multipart/form-data" data-loading="Saving…"') %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="todo.index">
+    {{ modal_head('Note or photo', 'Optional: what you did, or a picture of it', 'camera', '#16a34a') }}
+    <div class="m-body grid gap-3">
+        <p class="text-[13px] font-semibold" data-note-title></p>
+        <textarea class="input min-h-24" name="note" maxlength="500" placeholder="{{ _('e.g. Counted 3 times, all correct.') }}" data-note-text></textarea>
+        <label class="flex flex-col gap-1.5 text-[13px] font-semibold">{{ _('Photo') }} <span class="-mt-1 text-xs font-normal text-muted">{{ _('optional') }}</span>
+            <input class="input" type="file" name="photo" accept="image/*" capture="environment"></label>
+    </div>
+    <div class="m-foot">
+        <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-pri">{{ icon('check') }}{{ _('Save') }}</button>
+    </div>
+{% endcall %}
+{% set back = 'todo.index' %}
+{% include "business/todo/_task_modal.html" %}
+<script>
+(function () {
+    const box = document.getElementById('noteModal');
+    if (!box || box.dataset.ready) return;
+    box.dataset.ready = '1';
+    const form = box.querySelector('form') || box;
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-note-open]');
+        if (!b) return;
+        const n = JSON.parse(b.dataset.noteOpen);
+        form.reset();
+        form.setAttribute('action', n.action);
+        form.querySelector('[data-note-title]').textContent = n.title;
+        form.querySelector('[data-note-text]').value = n.note;
+        Countwell.showModal('noteModal');
+    });
+})();
+</script>
+{% endblock %}

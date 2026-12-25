@@ -103,4 +103,4 @@ def init_app(app):
     csrf.exempt(bp)
 
 
-from app.routes.api import auth, bridge, dashboard, extras, inbox, library, me, offline, pages, people, reports, setup  # noqa: E402,F401
+from app.routes.api import auth, bridge, dashboard, extras, inbox, library, me, offline, pages, people, reports, setup, todo  # noqa: E402,F401

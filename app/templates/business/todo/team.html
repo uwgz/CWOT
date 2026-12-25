@@ -1,0 +1,67 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head %}
+{% from "business/todo/_how_often.html" import how_often %}
+{# To do → Team (managers and administrators): each person's given tasks for a day, done (when, note, photo) or not. #}
+{% block content %}
+{% include "business/todo/_tabs.html" %}
+{% call page_head('Team', 'Who did what today, and what is still open.') %}
+    {% include "business/todo/_day_nav.html" %}
+    <button type="button" class="btn btn-pri" data-task-open="">{{ icon('plus') }}{{ _('New task') }}</button>
+{% endcall %}
+
+{% if people %}
+<section class="card mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+    <b class="text-[17px]">{{ _m('{done} of {total} done', done=done, total=total) if total else _('No tasks on this day.') }}</b>
+    <span class="text-[13px] text-muted">{{ nav.day.strftime('%A %d %B %Y') }} · {{ _('1 person') if people|length == 1 else _m('{n} people', n=people|length) }}</span>
+    {% if total %}<span class="h-2 min-w-40 flex-1 overflow-hidden rounded-full bg-hover"><span class="block h-full rounded-full bg-good" style="width: {{ (done / total * 100)|round }}%"></span></span>{% endif %}
+</section>
+<div class="grid gap-3 wide:grid-cols-2">
+    {% for p in people %}
+    {% set n = p.entries|length %}
+    <section class="card">
+        <div class="mb-3 flex items-center gap-3">
+            {{ avatar(p.user.full_name) }}
+            <div class="min-w-0 flex-1">
+                <b class="block truncate">{{ p.user.full_name }}</b>
+                <span class="text-xs text-muted">{{ _(p.user.role_label) }}</span>
+            </div>
+            <span class="text-[13px] font-semibold tabular-nums {{ 'text-good' if n and p.done == n else 'text-muted' }}">{{ p.done }}/{{ n }}</span>
+            <button type="button" class="btn btn-sm px-2!" data-task-open="" data-for="{{ p.user.id }}" aria-label="{{ _m('New task for {name}', name=p.user.full_name) }}" data-tip="{{ _m('New task for {name}', name=p.user.full_name) }}">{{ icon('plus') }}</button>
+        </div>
+        {% if p.entries %}
+        <ul class="grid gap-1.5">
+            {% for e in p.entries %}
+            {% set t, tick = e.task, e.tick %}
+            <li class="flex items-start gap-2.5 rounded-lg px-2 py-1.5 {{ 'bg-bad-soft/50' if e.status == 'late' }}">
+                {% if tick %}<span class="mt-0.5 grid size-5 flex-none place-items-center rounded-full bg-good text-white [&_svg]:size-3">{{ icon('check') }}</span>
+                {% elif e.status == 'late' %}<span class="mt-0.5 grid size-5 flex-none place-items-center rounded-full bg-bad text-[11px] font-bold text-white">!</span>
+                {% else %}<span class="mt-0.5 size-5 flex-none rounded-full border-2 border-faint"></span>{% endif %}
+                <div class="min-w-0 flex-1">
+                    <span class="block text-[13px] {{ 'font-semibold' if not tick }}">{{ t.title }}</span>
+                    <span class="text-[11px] text-muted">{{ how_often(t, day_names) }}
+                        {% if tick %} · <span class="font-semibold text-good">{{ _('Done') }} {{ tick.done_at|local_time }}{% if tick.late %} ({{ _('late') }}){% endif %}</span>
+                        {% elif e.status == 'late' %} · <span class="font-semibold text-bad">{{ _('Late') }}</span>
+                        {% else %} · {{ _('Not done yet') }}{% endif %}</span>
+                    {% if tick and (tick.note or tick.photo_code) %}
+                    <div class="mt-1 flex items-start gap-2">
+                        {% if tick.photo_code %}<a href="{{ url_for('todo.photo', done_id=tick.id, code=tick.photo_code) }}" target="_blank" rel="noopener" class="flex-none">
+                            <img src="{{ url_for('todo.photo', done_id=tick.id, code=tick.photo_code) }}" alt="{{ _('Photo') }}" class="size-12 rounded-md object-cover"></a>{% endif %}
+                        {% if tick.note %}<p class="min-w-0 text-xs italic text-muted">“{{ tick.note }}”</p>{% endif %}
+                    </div>
+                    {% endif %}
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="rounded-lg border border-dashed border-line px-3 py-4 text-center text-[13px] text-muted">{{ _('No tasks on this day.') }}</p>
+        {% endif %}
+    </section>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card py-14 text-center text-[13px] text-muted">{{ _('Nobody is in your team yet. People under you in the Org chart show up here.') }}</div>
+{% endif %}
+{% set back = 'todo.team' %}
+{% include "business/todo/_task_modal.html" %}
+{% endblock %}

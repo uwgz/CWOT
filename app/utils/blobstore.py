@@ -156,14 +156,14 @@ def raw(column_attr):
 def file_columns():
     """Every (model, column name) holding a file."""
     from app.models import (BlogPost, Business, BusinessAudit, BusinessAuditPhoto, BusinessDocument, ProductPhoto, Proof,
-                            User, WorkReportFile)
+                            TaskDone, User, WorkReportFile)
     from app.models.personal.property import PersonalPropertyDocument
     from app.models.personal.user import PersonalProfilePhoto
 
     return [(Business, "logo"), (User, "photo"), (BusinessDocument, "data"), (WorkReportFile, "data"),
             (BusinessAudit, "signature"), (BusinessAuditPhoto, "data"), (PersonalPropertyDocument, "data"),
             (PersonalProfilePhoto, "data"), (ProductPhoto, "data"), (Business, "chat_photo"), (BlogPost, "cover"),
-            (Proof, "data")]
+            (Proof, "data"), (TaskDone, "photo")]
 
 
 def referenced():

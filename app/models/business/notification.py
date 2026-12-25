@@ -23,6 +23,7 @@ class Notification(TenantMixin, TimestampMixin, db.Model):
         "subscription": ("wallet", "#a855f7"),
         "quote": ("sparkle", "#f59e0b"),
         "report": ("note", "#0ea5e9"),
+        "task": ("todo", "#0d9488"),
         "info": ("bell", "#64748b"),
     }
 

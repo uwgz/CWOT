@@ -1,0 +1,57 @@
+{% extends "business/base.html" %}
+{% from "_ui.html" import page_head %}
+{% from "business/todo/_how_often.html" import how_often %}
+{# To do → Manage tasks (managers and administrators): the tasks they gave that still run; Edit and Delete in ⋮.
+   Administrators see everyone's given tasks. #}
+{% block content %}
+{% include "business/todo/_tabs.html" %}
+{% call page_head('Manage tasks', 'Tasks you give: once, every day, or on chosen days.') %}
+    <button type="button" class="btn btn-pri" data-task-open="">{{ icon('plus') }}{{ _('New task') }}</button>
+{% endcall %}
+
+{% if tasks %}
+<div class="tbl"><table>
+    <thead><tr>
+        <th>{{ _('Task') }}</th>
+        <th>{{ _('For') }}</th>
+        <th>{{ _('How often') }}</th>
+        {% if current_user.has_role('admin') %}<th class="max-md:hidden">{{ _('Given by') }}</th>{% endif %}
+        <th><span class="sr-only">{{ _('Actions') }}</span></th>
+    </tr></thead>
+    <tbody>
+    {% for t in tasks %}
+    <tr>
+        <td><b class="block font-semibold">{{ t.title }}</b>{% if t.details %}<span class="line-clamp-1 text-xs text-muted">{{ t.details }}</span>{% endif %}</td>
+        <td><span class="flex items-center gap-2">{{ avatar(t.user.full_name if t.user else '?') }}{{ t.user.full_name if t.user else '' }}</span></td>
+        <td>
+            <span class="rounded-full bg-subtle px-2.5 py-1 text-xs font-semibold">{{ how_often(t, day_names) }}</span>
+            {% if t.repeat == 'once' and t.due < today and not t.done %}<span class="ml-1 text-xs font-semibold text-bad">{{ _('Late') }}</span>{% endif %}
+        </td>
+        {% if current_user.has_role('admin') %}<td class="max-md:hidden text-muted">{{ t.given_by_name }}</td>{% endif %}
+        <td class="row-actions">
+            {% if t.given_by_id == current_user.id or current_user.has_role('admin') %}
+            <button type="button" aria-label="{{ _('Edit') }}" data-task-open='{{ {"edit": url_for("todo.edit_task", code=t.code), "title": t.title, "details": t.details or "", "repeat": t.repeat, "days": t.day_numbers, "due": t.due.isoformat() if t.due else "", "user_id": t.user_id}|tojson }}'>{{ icon('edit') }}</button>
+            <form method="post" action="{{ url_for('todo.delete_task', code=t.code) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="back" value="todo.manage">
+                <button type="submit" class="danger" aria-label="{{ _('Delete') }}"
+                        data-confirm="{{ _('Delete this task?') }}" data-confirm-text="{{ _m('{task}, for {name}. Its done history stays in the weekly reports.', task=t.title, name=t.user.full_name if t.user else '') }}"
+                        data-confirm-ok="{{ _('Delete') }}" data-confirm-tone="danger">{{ icon('trash') }}</button>
+            </form>
+            {% endif %}
+        </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+</table></div>
+{% else %}
+<div class="card flex flex-col items-center gap-2 py-14 text-center">
+    <span class="mb-1 grid size-14 place-items-center rounded-2xl bg-brand3-soft text-brand3-text [&_svg]:size-7">{{ icon('todo') }}</span>
+    <b class="text-[15px]">{{ _('No tasks given yet.') }}</b>
+    <p class="max-w-sm text-[13px] text-muted">{{ _('Give your team their daily tasks: Count the cash drawer every day, Clean the shelves on Mondays…') }}</p>
+    <button type="button" class="btn btn-pri mt-2" data-task-open="">{{ icon('plus') }}{{ _('New task') }}</button>
+</div>
+{% endif %}
+{% set back = 'todo.manage' %}
+{% include "business/todo/_task_modal.html" %}
+{% endblock %}

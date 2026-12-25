@@ -20,6 +20,8 @@ NAV = [
     # Business reports (managers and up) and work reports (everyone) on one page with two tabs
     {"key": "reports", "label": "Reports", "icon": "chart", "min_role": Role.VIEW_ONLY, "group": 1,
      "also": ("workreports",)},
+    # everyone: their tasks for the day; managers and administrators also give tasks and see their team's
+    {"key": "todo", "label": "To do", "icon": "todo", "min_role": Role.VIEW_ONLY, "group": 1},
     {"key": "employees", "label": "Team", "icon": "people", "min_role": Role.MANAGER, "group": 2},
     {"key": "org", "label": "Org chart", "icon": "org", "min_role": Role.VIEW_ONLY, "group": 2},
     {"key": "documents", "label": "Documentation", "icon": "folder", "min_role": Role.VIEW_ONLY, "group": 2},

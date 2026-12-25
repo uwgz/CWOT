@@ -364,6 +364,7 @@ def weekly_report(code):
         "owing": [dict(x, owed=m(x["owed"])) for x in n["owing"]], "owing_total": m(n["owing_total"]),
         "days": [dict(d, total=m(d["total"])) for d in n["days"]],
         "products": [dict(x, revenue=m(x["revenue"]), profit=m(x["profit"])) for x in n["products"]],
+        "tasks": n.get("tasks") or [],
         "sent": [{"name": s.get("name", ""), "email": s["email"], "by": s.get("by", ""),
                   "at": _clock(datetime.fromisoformat(s["at"])), "day": s["at"][:10]} for s in sent],
         "people_to_email": [{"id": u.id, "name": u.full_name, "role": Role.LABELS.get(u.role, ""), "email": u.email or "",

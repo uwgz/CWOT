@@ -1,0 +1,7 @@
+{# ‹ day › for My tasks and Team #}
+<div class="flex items-center gap-1">
+    <a class="btn btn-sm w-9! justify-center px-0!" href="{{ url_for(request.endpoint, day=nav.prev.isoformat()) }}" aria-label="{{ _('Day before') }}" data-tip="{{ _('Day before') }}">{{ icon('back') }}</a>
+    <span class="min-w-[150px] max-sm:min-w-[84px] px-1 text-center text-[13px] font-semibold">{{ _('Today') if nav.is_today else nav.day.strftime('%a %d %b %Y') }}</span>
+    <a class="btn btn-sm w-9! justify-center px-0! [&_svg]:rotate-180" href="{{ url_for(request.endpoint, day=nav.next.isoformat()) }}" aria-label="{{ _('Day after') }}" data-tip="{{ _('Day after') }}">{{ icon('back') }}</a>
+    {% if not nav.is_today %}<a class="ml-1 text-[13px] font-semibold" href="{{ url_for(request.endpoint) }}">{{ _('Today') }}</a>{% endif %}
+</div>

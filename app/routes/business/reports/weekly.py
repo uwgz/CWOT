@@ -45,6 +45,13 @@ def week_label(start, end):
 
 
 # ---------------------------------------------------------------- the numbers
+def _tasks(business, start, end):
+    """To do: each person's given tasks that week, done and missed (app/routes/business/todo/services.py)."""
+    from app.routes.business.todo.services import week_numbers
+
+    return week_numbers(business.id, start, end)
+
+
 def numbers(business, start, end):
     """Everything in the report for [start, end] (both days in), in the smallest unit of the currency."""
     from app.routes.business.finance.profit import profit_by_product, profit_summary
@@ -108,6 +115,7 @@ def numbers(business, start, end):
                    "net": p["net"]},
         "people": sorted(people.values(), key=lambda x: (-x["order_total"], -x["purchase_total"], x["name"].lower())),
         "owing": owing, "owing_total": sum(o["owed"] for o in owing),
+        "tasks": _tasks(business, start, end),
         "days": [{"day": d.isoformat(), "orders": n, "total": t} for d, (n, t) in days.items()],
         "products": [{"name": x["name"], "quantity": x["quantity"], "revenue": x["revenue"], "profit": x["profit"]}
                      for x in profit_by_product(bid, start, after, limit=5)],
@@ -206,6 +214,8 @@ def as_pdf(report, business, user=None):
     if owing:
         owing.append(row("Total", "", sum(x["orders"] for x in n["owing"]), None, n["owing_total"], style="total"))
     days = [row(date.fromisoformat(d["day"]), d["orders"], d["total"]) for d in n["days"]]
+    tasks = [row(x["name"], x["done"], x["missed"], x["done"] * 100 / (x["done"] + x["missed"]) if x["done"] + x["missed"] else None)
+             for x in n.get("tasks") or []]
     sections = [
         Section("This week", [Column("What"), Column("How many", "int"), Column("Amount", "money")], summary),
         Section("Profit or loss", [Column("Line"), Column("Amount", "money"), Column("% of sales", "pct")], pl,
@@ -215,6 +225,9 @@ def as_pdf(report, business, user=None):
                                  Column("Purchase value", "money")], people,
                 note="Profit on orders: what the orders sold for minus what the goods cost (before returns, running "
                      "costs and salaries)."),
+        *([Section("Tasks", [Column("Person"), Column("Done", "int"), Column("Missed", "int"), Column("Done %", "pct")], tasks,
+                   note="Tasks given in To do: each day a repeating task was due counts once; private tasks don't count.")]
+          if tasks else []),
         Section("Customers who owe us", [Column("Customer"), Column("Phone"), Column("Orders", "int"),
                                          Column("Oldest unpaid", "date"), Column("Owed", "money")], owing,
                 note="As it was when the report was prepared."),

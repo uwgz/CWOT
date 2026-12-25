@@ -14,7 +14,7 @@ from config import BUSINESS_PREFIX
 
 # The first part of a business page's address after /<biz>/ (what /firm/<page>… may point to)
 SIGN_IN_PAGES = {"workspace_login", "workspace_news", "workspace_code", "workspace_code_resend", "workspace_forgot", "workspace_reset"}
-PAGES = ("dashboard", "sales", "stock", "finance", "employees", "org-chart", "documents", "reports", "notes", "notifications", "surveys", "seen", "work-reports", "settings")
+PAGES = ("dashboard", "sales", "stock", "finance", "employees", "org-chart", "documents", "reports", "notes", "notifications", "surveys", "seen", "work-reports", "settings", "todo")
 
 
 class BusinessConverter(BaseConverter):

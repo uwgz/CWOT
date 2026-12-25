@@ -1,0 +1,6 @@
+{# "Every day" · "Mon, Thu" · "Once · Fri 26 Dec" #}
+{%- macro how_often(t, day_names) -%}
+{%- if t.repeat == 'daily' -%}{{ _('Every day') }}
+{%- elif t.repeat == 'days' -%}{% for d in t.day_numbers %}{{ _(day_names[d]) }}{{ ', ' if not loop.last }}{% endfor %}
+{%- else -%}{{ _('Once') }} · {{ t.due.strftime('%a %d %b') }}{%- endif -%}
+{%- endmacro %}

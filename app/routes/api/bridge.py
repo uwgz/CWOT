@@ -51,6 +51,8 @@ ALLOWED = [
     r"^work-reports/new$", r"^work-reports/[^/]+$", r"^work-reports/[^/]+/(active|delete)$",
     r"^work-reports/[^/]+/step/(details|who|questions)$",
     r"^work-reports/r/[^/]+/delete$", r"^work-reports/file/[^/]+/delete$",
+    # To do: add, change and delete tasks; tick, undo; a note or photo on a tick
+    r"^todo/tasks$", r"^todo/tasks/[0-9a-f]+/(edit|delete|done|undo)$", r"^todo/done/\d+/note$",
     # Documents and Notes
     r"^documents/upload$", r"^documents/\d+/(edit|delete)$",
     r"^notes/quotes$", r"^notes/quotes/\d+/(edit|delete)$",
@@ -71,7 +73,7 @@ FILES = [re.compile(p) for p in (r"^stock/locations/labels\.pdf$", r"^stock/loca
                                  # Proof: the list of a line's files (JSON), and one file
                                  r"^proofs/(order|purchase|transaction)/\d+$", r"^proofs/file/[0-9a-f]+$",
                                  r"^messages/background\.jpg$", r"^reports/download$", r"^reports/data$", r"^reports/weekly/[^/]+/pdf$",
-                                 r"^work-reports/file/[^/]+$", r"^documents/\d+/file$",
+                                 r"^work-reports/file/[^/]+$", r"^documents/\d+/file$", r"^todo/done/\d+/photo/[0-9a-f]+\.jpg$",
                                  r"^surveys/[^/]+/excel$",
                                  r"^surveys/audits/[^/]+/(report\.(pdf|xlsx)|sheet\.pdf|signature\.png|photos/[^/]+\.jpg)$")]
 # The person's own account (the /firm/account/… pages)

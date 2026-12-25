@@ -1,0 +1,96 @@
+{# New task / Edit task. Managers and administrators pick who does it (Me = a private task of their own); everyone
+   else adds their own private tasks. One pop-up for both: script below fills it for Edit. #}
+{% from "_form.html" import modal, modal_head %}
+{% set back = back or request.endpoint %}
+{% call modal('taskModal', false, action=url_for('todo.new_task'), attrs='data-loading="Saving…" data-new-action="' ~ url_for('todo.new_task') ~ '"') %}
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    {{ modal_head('Task', 'Something to do: once, every day, or on chosen days', 'todo', '#db2777') }}
+    <div class="m-body grid gap-4">
+        <label class="flex flex-col gap-1.5 text-[13px] font-semibold">{{ _('Task') }}
+            <input class="input" name="title" maxlength="120" required placeholder="{{ _('e.g. Count the cash drawer') }}" data-task="title"></label>
+        <label class="flex flex-col gap-1.5 text-[13px] font-semibold">{{ _('Details') }} <span class="-mt-1 text-xs font-normal text-muted">{{ _('optional') }}</span>
+            <textarea class="input min-h-20" name="details" maxlength="1000" placeholder="{{ _('How to do it, what to check…') }}" data-task="details"></textarea></label>
+        {% if team %}
+        <label class="flex flex-col gap-1.5 text-[13px] font-semibold" data-task-who>{{ _('For') }}
+            <select class="input" name="user_id" data-task="user_id">
+                {% for u in team %}
+                <option value="{{ u.id }}">{{ _('Me') ~ ' (' ~ u.full_name ~ ')' if u.id == current_user.id else u.full_name }}</option>
+                {% endfor %}
+            </select></label>
+        <label class="flex items-center gap-2 text-[13px]" data-task-private>
+            <input type="checkbox" name="private" value="1" data-task="private"> {{ _('Private: only I see it') }}</label>
+        {% else %}
+        <input type="hidden" name="private" value="1">
+        <p class="text-xs text-muted">{{ _('Your own task: only you see it.') }}</p>
+        {% endif %}
+        <fieldset class="grid gap-2">
+            <legend class="mb-1.5 text-[13px] font-semibold">{{ _('How often') }}</legend>
+            <div class="grid grid-cols-3 gap-1 rounded-xl bg-subtle p-1" role="radiogroup">
+                {% for value, label in [('once', 'Once'), ('daily', 'Every day'), ('days', 'Chosen days')] %}
+                <label class="cursor-pointer">
+                    <input type="radio" name="repeat" value="{{ value }}" class="peer sr-only" {{ 'checked' if value == 'once' }} data-task-repeat>
+                    <span class="block rounded-lg px-2 py-2 text-center text-[13px] font-semibold text-muted peer-checked:bg-surface peer-checked:text-ink peer-checked:shadow-sm peer-focus-visible:ring-2 peer-focus-visible:ring-brand">{{ _(label) }}</span>
+                </label>
+                {% endfor %}
+            </div>
+            <label class="flex flex-col gap-1.5 text-[13px] font-semibold" data-show="once">{{ _('On') }}
+                <input class="input" type="date" name="due" data-task="due"></label>
+            <div class="flex flex-wrap gap-1.5" data-show="days">
+                {% for name in day_names %}
+                <label class="cursor-pointer">
+                    <input type="checkbox" name="days" value="{{ loop.index0 }}" class="peer sr-only" data-task-day>
+                    <span class="grid h-9 w-12 place-items-center rounded-lg border border-line text-[13px] font-semibold text-muted peer-checked:border-brand peer-checked:bg-brand peer-checked:text-white">{{ _(name) }}</span>
+                </label>
+                {% endfor %}
+            </div>
+        </fieldset>
+    </div>
+    <div class="m-foot">
+        <button type="button" class="btn" data-close>{{ _('Cancel') }}</button>
+        <button type="submit" class="btn btn-pri">{{ icon('check') }}<span data-task-save>{{ _('Add task') }}</span></button>
+    </div>
+{% endcall %}
+<script>
+(function () {
+    const box = document.getElementById('taskModal');
+    if (!box || box.dataset.ready) return;
+    box.dataset.ready = '1';
+    const form = box.querySelector('form') || box;
+    const f = k => form.querySelector(`[data-task="${k}"]`);
+    const show = () => {
+        const how = (form.querySelector('[data-task-repeat]:checked') || {}).value;
+        form.querySelectorAll('[data-show]').forEach(el => { el.hidden = el.dataset.show !== how; });
+        const due = f('due');
+        if (due) due.required = how === 'once';
+        const who = f('user_id'), priv = form.querySelector('[data-task-private]');
+        if (who && priv) priv.hidden = who.value !== '{{ current_user.id }}';
+    };
+    form.addEventListener('change', show);
+    const today = new Date();
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    document.addEventListener('click', e => {
+        const b = e.target.closest('[data-task-open]');
+        if (!b) return;
+        const t = b.dataset.taskOpen ? JSON.parse(b.dataset.taskOpen) : null;
+        form.reset();
+        form.setAttribute('action', t ? t.edit : box.dataset.newAction);
+        f('title').value = t ? t.title : '';
+        f('details').value = t ? (t.details || '') : '';
+        if (f('due')) { f('due').min = iso(today); f('due').value = t && t.due ? t.due : iso(today); }
+        if (f('user_id')) {
+            f('user_id').value = t ? t.user_id : (b.dataset.for || '{{ current_user.id }}');
+            f('user_id').closest('[data-task-who]').hidden = !!t;
+        }
+        const priv = form.querySelector('[data-task-private]');
+        if (priv) { priv.querySelector('input').checked = !t && b.dataset.private === '1'; if (t) priv.hidden = true; }
+        form.querySelectorAll('[data-task-repeat]').forEach(r => { r.checked = r.value === (t ? t.repeat : 'once'); });
+        form.querySelectorAll('[data-task-day]').forEach(c => { c.checked = !!t && t.days.includes(Number(c.value)); });
+        form.querySelector('[data-task-save]').textContent = t ? '{{ _("Save") }}' : '{{ _("Add task") }}';
+        show();
+        Countwell.showModal('taskModal');
+        setTimeout(() => f('title').focus(), 50);
+    });
+    show();
+})();
+</script>
